@@ -4,7 +4,7 @@
 
 MeusVeiculos é um aplicativo Flutter de gestão pessoal de veículos para o mercado brasileiro, com interface em português brasileiro e valores em reais. O produto completo centralizará garagem, abastecimentos, despesas, receitas, manutenção, lembretes, indicadores e relatórios; a primeira entrega autorizada concentra-se na fundação local e no módulo Garagem.
 
-A primeira entrega será totalmente funcional offline no Android, sem login obrigatório, backend, PostgreSQL ou sincronização em nuvem. O armazenamento local deverá ficar atrás de abstrações que permitam adicionar contas, API e sincronização posteriormente, após decisões específicas sobre autenticação, conflitos e persistência remota.
+A primeira entrega será totalmente funcional offline na plataforma confirmada, com Android como proposta inicial ainda pendente de confirmação, sem login obrigatório, backend, PostgreSQL ou sincronização em nuvem. O armazenamento local deverá ficar atrás de abstrações que permitam adicionar contas, API e sincronização posteriormente, após decisões específicas sobre autenticação, conflitos e persistência remota.
 
 ## Core Value
 
@@ -27,7 +27,7 @@ O proprietário consegue cadastrar e controlar seus veículos localmente, sem de
 - [ ] O aplicativo persiste os dados localmente e mantém as operações disponíveis offline.
 - [ ] A arquitetura separa o armazenamento local por abstração para permitir API e sincronização futuras sem acoplamento da UI.
 - [ ] O fluxo inicial sem veículos apresenta estado vazio orientado para o primeiro cadastro.
-- [ ] A primeira entrega é validada no Android.
+- [ ] A primeira entrega é validada na plataforma confirmada; Android permanece como proposta inicial pendente de confirmação.
 
 ### Out of Scope
 
@@ -46,11 +46,11 @@ O proprietário consegue cadastrar e controlar seus veículos localmente, sem de
 - O produto completo será entregue de forma modular e incremental. A primeira entrega corresponde à validação local da fundação e da Garagem, não ao MVP funcional completo descrito no catálogo.
 - O comportamento de inativação com recuperação mantém os dados locais e remove o veículo da lista ativa.
 - No primeiro acesso sem veículos, o aplicativo mostra uma tela vazia orientada com ação clara para cadastrar o primeiro veículo.
-- O primeiro alvo de validação é Android; outras plataformas ficam para decisão posterior.
+- Android é o primeiro alvo de validação proposto; a plataforma ainda aguarda confirmação.
 
 ## Constraints
 
-- **Plataforma**: Flutter com primeira validação em Android — prioridade para uso real em dispositivo móvel.
+- **Plataforma**: Flutter; Android é a plataforma inicial proposta para validação, ainda pendente de confirmação.
 - **Localização**: PT-BR e BRL — alinhamento ao mercado brasileiro definido no catálogo oficial.
 - **Offline**: cadastro, consulta, edição e inativação devem funcionar sem conectividade — a garagem não pode depender de servidor.
 - **Persistência**: local, atrás de uma abstração de repositório — preserva a evolução para API e sincronização futuras.
@@ -63,7 +63,7 @@ O proprietário consegue cadastrar e controlar seus veículos localmente, sem de
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Primeira entrega local, sem login | Validar o valor da garagem sem complexidade prematura de conta e rede | — Pending |
-| Android como plataforma inicial | Concentrar a validação no cenário móvel prioritário | — Pending |
+| Android como plataforma inicial proposta | Concentrar a validação no cenário móvel prioritário, sujeito à confirmação da plataforma | — Pending |
 | Identificação essencial com placa opcional | Reduz atrito sem perder os dados necessários para reconhecer o veículo | — Pending |
 | Inativação com recuperação | Preserva histórico e evita perda irreversível de dados | — Pending |
 | Catálogo funcional como fonte oficial do produto completo | Evita roadmap paralelo ou contraditório | — Pending |
