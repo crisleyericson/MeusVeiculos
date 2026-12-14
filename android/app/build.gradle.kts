@@ -49,11 +49,8 @@ android {
 
     buildTypes {
         release {
-            check(releaseStoreFile.isPresent && releaseStorePassword.isPresent &&
-                releaseKeyAlias.isPresent && releaseKeyPassword.isPresent) {
-                "Release signing is not configured. Provide release keystore properties or " +
-                    "MEUSVEICULOS_RELEASE_* environment variables; refusing to use debug signing."
-            }
+            // Keep the release variant fail-closed without evaluating credentials during
+            // project configuration, so debug and Windows tasks remain usable.
             signingConfig = signingConfigs.getByName("release")
         }
     }
