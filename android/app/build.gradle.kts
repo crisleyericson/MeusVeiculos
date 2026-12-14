@@ -29,11 +29,32 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseStoreFile = providers.gradleProperty("releaseStoreFile")
+        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_STORE_FILE"))
+    val releaseStorePassword = providers.gradleProperty("releaseStorePassword")
+        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_STORE_PASSWORD"))
+    val releaseKeyAlias = providers.gradleProperty("releaseKeyAlias")
+        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_ALIAS"))
+    val releaseKeyPassword = providers.gradleProperty("releaseKeyPassword")
+        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_PASSWORD"))
+
+    signingConfigs {
+        create("release") {
+            storeFile = releaseStoreFile.map(::file).orNull
+            storePassword = releaseStorePassword.orNull
+            keyAlias = releaseKeyAlias.orNull
+            keyPassword = releaseKeyPassword.orNull
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            check(releaseStoreFile.isPresent && releaseStorePassword.isPresent &&
+                releaseKeyAlias.isPresent && releaseKeyPassword.isPresent) {
+                "Release signing is not configured. Provide release keystore properties or " +
+                    "MEUSVEICULOS_RELEASE_* environment variables; refusing to use debug signing."
+            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
