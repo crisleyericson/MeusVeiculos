@@ -1,0 +1,76 @@
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo.dart';
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+
+/// Simula falha de leitura do armazenamento local.
+class _FalhaNaLeitura extends QueryInterceptor {
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) =>
+      Future.error(StateError('falha simulada de leitura'));
+}
+
+void main() {
+  late BancoLocal banco;
+  late VeiculoRepositorioLocal repositorio;
+
+  setUp(() {
+    banco = BancoLocal.comExecutor(NativeDatabase.memory());
+    repositorio = VeiculoRepositorioLocal(banco);
+  });
+
+  tearDown(() => banco.close());
+
+  test('garagem sem registros devolve lista vazia sem lancar erro', () async {
+    expect(await repositorio.listarAtivos(), isEmpty);
+  });
+
+  test('registros persistidos sao mapeados para o dominio', () async {
+    final id = await banco.inserirVeiculo();
+
+    final veiculos = await repositorio.listarAtivos();
+
+    expect(veiculos, hasLength(1));
+    expect(veiculos.single, isA<Veiculo>());
+    expect(veiculos.single.id, id);
+    expect(veiculos.single.ativo, isTrue);
+    expect(veiculos.single.principal, isFalse);
+  });
+
+  test('veiculos inativos nao aparecem na garagem ativa', () async {
+    await banco.inserirVeiculo();
+    await banco.into(banco.veiculos).insert(
+          VeiculosCompanion.insert(id: 'inativo-1', ativo: const Value(false)),
+        );
+
+    final veiculos = await repositorio.listarAtivos();
+
+    expect(veiculos.map((v) => v.id), isNot(contains('inativo-1')));
+    expect(veiculos, hasLength(1));
+  });
+
+  test('falha de leitura propaga excecao em vez de devolver lista vazia',
+      () async {
+    final bancoComFalha = BancoLocal.comExecutor(
+      NativeDatabase.memory().interceptWith(_FalhaNaLeitura()),
+    );
+    addTearDown(bancoComFalha.close);
+
+    expect(
+      VeiculoRepositorioLocal(bancoComFalha).listarAtivos(),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('schema de producao esta versionado desde a primeira versao', () {
+    expect(banco.schemaVersion, 1);
+    // O upgrade entre versoes e provado por fixture sintetica em
+    // test/nucleo/armazenamento/migracao_test.dart (D-06).
+  });
+}
