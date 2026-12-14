@@ -23,7 +23,9 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
   3. A aplicação acessa a persistência por um contrato de repositório, sem a interface depender diretamente do banco local.
   4. O armazenamento local possui schema versionado e uma migração testável sem apagar silenciosamente dados existentes.
   5. Textos e formatação apresentados pela garagem estão em português brasileiro e seguem a convenção brasileira aplicável.
-**Plans**: TBD
+**Plans**: 1/2 plans executed
+- [x] 01-01-PLAN.md
+- [ ] 01-02-PLAN.md
 **UI hint**: yes
 
 ### Phase 2: Cadastro e consulta da garagem
@@ -70,7 +72,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Fundação local e experiência base | 0/TBD | Not started | - |
+| 1. Fundação local e experiência base | 1/2 | In Progress | - |
 | 2. Cadastro e consulta da garagem | 0/TBD | Not started | - |
 | 3. Edição e veículo principal | 0/TBD | Not started | - |
 | 4. Inativação, recuperação e validação da plataforma inicial | 0/TBD | Not started | - |
@@ -86,4 +88,3 @@ Este roadmap não cria fases para autenticação, contas, backend, API REST, Pos
 - Riverpod/Notifier ou estado mais simples.
 - Limites funcionais de ano, normalização/formato de placa e precisão/limites do odômetro, além do que já está explicitamente definido nos requisitos.
 - Confirmação do ambiente Android representativo para validação.
-
