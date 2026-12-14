@@ -1,0 +1,61 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# IDEs
+.vscode/
+.idea/
+*.iml
+*.code-workspace
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Artefatos de distribuição e assinatura
+*.apk
+*.aab
+*.apks
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.cer
+*.crt
+*.der
+*.sig
+
+# Bancos locais, dumps e backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.bak
+*.backup
+
+# Artefatos gerados
+coverage/
+*.log
+*.cache
+*.tmp
+*.temp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+.claude/
