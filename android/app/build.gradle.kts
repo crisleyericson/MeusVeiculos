@@ -31,12 +31,9 @@ android {
 
     val releaseStoreFile = providers.gradleProperty("releaseStoreFile")
         .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_STORE_FILE"))
-    val releaseStorePassword = providers.gradleProperty("releaseStorePassword")
-        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_STORE_PASSWORD"))
-    val releaseKeyAlias = providers.gradleProperty("releaseKeyAlias")
-        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_ALIAS"))
-    val releaseKeyPassword = providers.gradleProperty("releaseKeyPassword")
-        .orElse(providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_PASSWORD"))
+    val releaseStorePassword = providers.environmentVariable("MEUSVEICULOS_RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = providers.environmentVariable("MEUSVEICULOS_RELEASE_KEY_PASSWORD")
 
     signingConfigs {
         create("release") {
