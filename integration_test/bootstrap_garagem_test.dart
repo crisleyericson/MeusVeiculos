@@ -58,6 +58,10 @@ void main() {
         break;
       }
     }
+    if (find.byType(MeusVeiculosApp).evaluate().isNotEmpty) {
+      estadoApp = tester.state(find.byType(MeusVeiculosApp))
+          as FechamentoBancoObservavel;
+    }
     expect(find.byType(GaragemPage), findsOneWidget);
     expect(find.byKey(chaveGaragemCarregando), findsNothing);
     expect(find.byKey(chaveGaragemErro), findsNothing);
@@ -66,8 +70,5 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(NetworkPolicy.attempts, isEmpty);
     expect(await arquivo.exists(), isTrue);
-
-    estadoApp = tester.state(find.byType(MeusVeiculosApp))
-        as FechamentoBancoObservavel;
   });
 }
