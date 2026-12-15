@@ -77,7 +77,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     } on CadastroVeiculoInvalido catch (e) {
       setState(() => _erro = e.erros.values.first);
     } on PlacaDuplicada {
-      setState(() => _erro = 'Já existe um veículo com esta placa.');
+      setState(() => _erro = 'Já existe um veículo cadastrado com esta placa.');
     } catch (_) {
       setState(() => _erro = 'Não foi possível salvar o veículo. Tente novamente.');
     } finally {

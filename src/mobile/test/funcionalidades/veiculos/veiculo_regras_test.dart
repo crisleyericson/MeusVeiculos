@@ -41,6 +41,7 @@ void main() {
 
   test('normaliza e valida placas antiga e Mercosul', () {
     expect(VeiculoRegras.normalizarPlaca(' abc-1234 '), 'ABC1234');
+    expect(VeiculoRegras.normalizarPlaca(' abc 1d23 '), 'ABC1D23');
     expect(VeiculoRegras.placa('abc-1234'), isNull);
     expect(VeiculoRegras.placa('ABC1D23'), isNull);
     expect(VeiculoRegras.placa('ABC-12É4'), isNotNull);
