@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
 
 /// Simula falha de leitura do armazenamento local.
@@ -66,6 +67,12 @@ void main() {
       VeiculoRepositorioLocal(bancoComFalha).listarAtivos(),
       throwsA(isA<StateError>()),
     );
+  });
+
+  test('placa duplicada gera erro de domínio inclusive em inativo', () async {
+    await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1234'));
+    await banco.update(banco.veiculos).write(const VeiculosCompanion(ativo: Value(false)));
+    expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'abc-1234')), throwsA(isA<PlacaDuplicada>()));
   });
 
   test('schema de producao esta versionado desde a primeira versao', () {

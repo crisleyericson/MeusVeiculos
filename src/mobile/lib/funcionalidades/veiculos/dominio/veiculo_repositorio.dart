@@ -9,8 +9,9 @@ class CadastroVeiculo {
     required String modelo,
     required this.ano,
     required this.odometroInicialKm,
-    this.placaNormalizada,
-  }) : apelido = apelido.trim(),
+    String? placaNormalizada,
+  }) : placaNormalizada = VeiculoRegras.normalizarPlaca(placaNormalizada ?? ''),
+       apelido = apelido.trim(),
        marca = marca.trim(),
        modelo = modelo.trim() {
     final erros = {
@@ -19,6 +20,7 @@ class CadastroVeiculo {
       'modelo': VeiculoRegras.textoObrigatorio(modelo, 'modelo'),
       'ano': VeiculoRegras.ano(ano.toString()),
       'odometroInicialKm': VeiculoRegras.odometro(odometroInicialKm.toString()),
+      'placaNormalizada': VeiculoRegras.placa(this.placaNormalizada ?? ''),
     }..removeWhere((_, valor) => valor == null);
     if (erros.isNotEmpty) {
       throw CadastroVeiculoInvalido(erros.cast<String, String>());

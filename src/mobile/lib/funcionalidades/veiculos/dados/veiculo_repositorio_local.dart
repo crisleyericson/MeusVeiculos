@@ -16,7 +16,8 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   @override
   Future<String> cadastrar(CadastroVeiculo cadastro) async {
     final id = gerarIdOpaco();
-    await _banco.into(_banco.veiculos).insert(
+    try {
+      await _banco.into(_banco.veiculos).insert(
           VeiculosCompanion.insert(
             id: id,
             apelido: Value(cadastro.apelido),
@@ -27,6 +28,13 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
             placaNormalizada: Value(cadastro.placaNormalizada),
           ),
         );
+    } catch (e) {
+      if (e.toString().contains('veiculos.placa_normalizada') ||
+          e.toString().contains('veiculos_placa_normalizada_unica')) {
+        throw PlacaDuplicada();
+      }
+      rethrow;
+    }
     return id;
   }
 

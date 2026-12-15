@@ -39,6 +39,16 @@ void main() {
     }
   });
 
+  test('normaliza e valida placas antiga e Mercosul', () {
+    expect(VeiculoRegras.normalizarPlaca(' abc-1234 '), 'ABC1234');
+    expect(VeiculoRegras.placa('abc-1234'), isNull);
+    expect(VeiculoRegras.placa('ABC1D23'), isNull);
+    expect(VeiculoRegras.placa('ABC-12É4'), isNotNull);
+    expect(VeiculoRegras.placa(''), isNull);
+    expect(VeiculoRegras.formatarPlaca('abc1234'), 'ABC-1234');
+    expect(VeiculoRegras.formatarPlaca('abc1d23'), 'ABC1D23');
+  });
+
   test('ordena sem distinção de caixa e desempata por id', () {
     final lista = [
       const Veiculo(id: '2', ativo: true, principal: false, apelido: 'carro'),

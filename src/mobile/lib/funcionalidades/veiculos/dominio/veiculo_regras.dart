@@ -21,6 +21,28 @@ class VeiculoRegras {
     return null;
   }
 
+  static String? placa(String valor) {
+    final normalizada = normalizarPlaca(valor);
+    if (normalizada == null) return null;
+    final antiga = RegExp(r'^[A-Z]{3}[0-9]{4}$');
+    final mercosul = RegExp(r'^[A-Z]{3}[0-9][A-Z][0-9]{2}$');
+    return antiga.hasMatch(normalizada) || mercosul.hasMatch(normalizada)
+        ? null
+        : 'Informe uma placa válida.';
+  }
+
+  static String? normalizarPlaca(String valor) {
+    final normalizada = valor.replaceAll(RegExp(r'[ -]'), '').toUpperCase();
+    return normalizada.isEmpty ? null : normalizada;
+  }
+
+  static String formatarPlaca(String placa) {
+    final normalizada = normalizarPlaca(placa)!;
+    return RegExp(r'^[A-Z]{3}[0-9]{4}$').hasMatch(normalizada)
+        ? '${normalizada.substring(0, 3)}-${normalizada.substring(3)}'
+        : normalizada;
+  }
+
   static int comparar(Veiculo a, Veiculo b) {
     final resultado = (a.apelido ?? '').toLowerCase().compareTo(
       (b.apelido ?? '').toLowerCase(),
