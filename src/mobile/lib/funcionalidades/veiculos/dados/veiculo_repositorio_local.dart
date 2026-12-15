@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show OrderingTerm, Value;
+import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
 
 import '../../../nucleo/armazenamento/banco_local.dart' hide Veiculo;
@@ -29,9 +30,16 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
             placaNormalizada: Value(cadastro.placaNormalizada),
           ),
         );
-    } on SqliteException catch (e) {
-      if (e.extendedResultCode == 2067 &&
-          e.message.contains('placa_normalizada')) {
+    } catch (e) {
+      // Em producao o banco roda num isolate de fundo (drift_flutter); nesse
+      // caso o Drift propaga as excecoes do isolate como DriftRemoteException
+      // envolvendo a SqliteException real em `remoteCause`. Sem este
+      // desembrulho, `e` chega como DriftRemoteException e a checagem abaixo
+      // nunca casava, fazendo a duplicidade de placa cair no erro generico.
+      final causa = e is DriftRemoteException ? e.remoteCause : e;
+      if (causa is SqliteException &&
+          causa.extendedResultCode == 2067 &&
+          causa.message.contains('placa_normalizada')) {
         throw PlacaDuplicada();
       }
       rethrow;
