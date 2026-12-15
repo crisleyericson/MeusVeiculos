@@ -18,11 +18,11 @@ Requisitos da primeira entrega autorizada: fundação local e módulo Garagem, c
 ### Cadastro e consulta de veículos
 
 - [ ] **VEIC-01**: O usuário consegue cadastrar um veículo informando apelido, marca, modelo, ano e odômetro inicial; o campo `ano` é único, obrigatório, inteiro e aceita valores entre 1886 e o ano corrente + 1.
-- [ ] **VEIC-02**: A placa é opcional e, quando informada, aceita formatos brasileiros antigo ou Mercosul após normalização.
+- [ ] **VEIC-02**: A placa é opcional e, quando informada, usa caracteres ASCII, aceita os formatos brasileiros antigo ou Mercosul após normalização e é única entre todos os veículos cadastrados; ausência de placa não participa da unicidade.
 - [ ] **VEIC-03**: O aplicativo rejeita ano inválido e odômetro inválido com mensagens claras em português brasileiro.
 - [ ] **VEIC-04**: O aplicativo exibe um estado vazio orientado quando não há veículos ativos, com ação clara para cadastrar o primeiro veículo.
-- [ ] **VEIC-05**: O usuário consegue listar e visualizar veículos ativos com resumo dos dados.
-- [ ] **VEIC-06**: O usuário consegue editar os dados de um veículo preservando sua identidade.
+- [ ] **VEIC-05**: O usuário consegue listar e visualizar veículos ativos com resumo dos dados; registros legados com campos ausentes permanecem visíveis com a representação aprovada, sem valores fictícios.
+- [ ] **VEIC-06**: O usuário consegue editar os dados de um veículo preservando sua identidade, inclusive complementar campos ausentes de registros legados.
 - [ ] **VEIC-07**: O odômetro informado na edição não pode ser menor que o valor atual do veículo.
 
 ### Veículo principal e inativação
@@ -39,6 +39,14 @@ Requisitos da primeira entrega autorizada: fundação local e módulo Garagem, c
 - [ ] **QUAL-01**: As operações de cadastro, edição, definição de principal, inativação e recuperação possuem testes automatizados.
 - [ ] **QUAL-02**: A primeira entrega é validada na plataforma confirmada, cobrindo cold start, fechamento e reabertura do aplicativo, persistência real dos veículos e funcionamento offline; Android é a proposta inicial, ainda pendente de confirmação.
 - [ ] **QUAL-03**: A aplicação diferencia os estados de carregamento, vazio, dados disponíveis e erro.
+
+## Reorganização estrutural independente
+
+- [x] **MONO-01**: O projeto Flutter móvel é organizado integralmente em `src/mobile`, preservando seus artefatos autorizados.
+- [x] **MONO-02**: A raiz mantém somente `.claude`, `.planning`, `docs`, `README.md` e `.gitignore`, sem criação de backend.
+- [x] **MONO-03**: O projeto continua executável a partir de `src/mobile`, com comportamento existente preservado.
+- [x] **MONO-04**: Schema, migrations, persistência local e assinatura/application ID permanecem preservados após a reorganização.
+- [x] **MONO-05**: A reorganização não introduz credenciais versionadas e possui cinco checks de validação registrados.
 
 ## Evolução futura
 
@@ -73,6 +81,11 @@ Será preenchida durante a criação do roadmap. Cada requisito v1 deve ser asso
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| MONO-01 | Phase 00 | Complete |
+| MONO-02 | Phase 00 | Complete |
+| MONO-03 | Phase 00 | Complete |
+| MONO-04 | Phase 00 | Complete |
+| MONO-05 | Phase 00 | Complete |
 | FUND-01 | Phase 1 | Complete |
 | FUND-02 | Phase 1 | Complete |
 | FUND-03 | Phase 1 | Complete |

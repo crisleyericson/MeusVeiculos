@@ -25,7 +25,9 @@ Entregar o fluxo de garagem vazia, cadastro de veículos válidos e consulta dos
 - **D-07:** Odômetro inicial é obrigatório e inteiro em quilômetros; aceita zero; rejeita negativos, frações e valores inválidos; não recebe limite máximo arbitrário além dos limites seguros do tipo de dado.
 - **D-08:** Apresentar odômetro com formatação brasileira, como “27.600 km”, mas persistir numericamente sem separadores.
 - **D-09:** Placa é opcional; normalizar para maiúsculas, removendo espaços e hífen; validar os padrões brasileiro antigo e Mercosul; armazenar sem máscara; exibir antiga como `ABC-1234` e Mercosul como `ABC1D23`; não consultar serviços externos.
-- **D-10:** Não permitir dois veículos com a mesma placa normalizada. A unicidade deve ser garantida também na persistência, com compatibilidade avaliada para futura inativação/recuperação sem implementar essas capacidades antecipadamente.
+- **D-10:** Não permitir dois veículos com a mesma placa normalizada, entre todos os veículos cadastrados, inclusive inativos. Placa ausente não participa da unicidade. A futura inativação não libera automaticamente a placa e a recuperação preservará a identidade original; não implementar esses fluxos agora.
+- **D-26:** Após a normalização de D-09, aceitar apenas caracteres ASCII e os padrões `^[A-Z]{3}[0-9]{4}$` (antiga) ou `^[A-Z]{3}[0-9][A-Z][0-9]{2}$` (Mercosul).
+- **D-27:** Registros legados do schema v1 preservam id, ativo, principal e timestamps; os seis campos inexistentes permanecem ausentes/null. Registros ativos legados aparecem na garagem e no detalhe como `Veículo com cadastro incompleto` quando não houver apelido e `Não informado` para marca, modelo, ano e odômetro ausentes; placa ausente segue D-09. Não exibir odômetro ausente como zero. Ordenar também esses registros de forma determinística. A complementação desses dados pertence à edição da Fase 3, sem iniciar essa capacidade agora.
 - **D-11:** Exibir mensagens específicas de validação em PT-BR próximas aos campos correspondentes; preservar os dados preenchidos após erro de validação ou falha de persistência.
 
 ### Garagem ativa e detalhes
