@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dominio/veiculo.dart';
+import '../dominio/veiculo_regras.dart';
 import 'formatadores_veiculo.dart';
 
 class DetalhesVeiculoPage extends StatelessWidget {
@@ -19,7 +20,12 @@ class DetalhesVeiculoPage extends StatelessWidget {
             _campo('Modelo', veiculo.modelo),
             _campo('Ano', veiculo.ano?.toString()),
             _campo('Odômetro inicial', formatarOdometro(veiculo.odometroInicialKm)),
-            _campo('Placa', veiculo.placaNormalizada),
+            _campo(
+              'Placa',
+              veiculo.placaNormalizada == null
+                  ? null
+                  : VeiculoRegras.formatarPlaca(veiculo.placaNormalizada!),
+            ),
           ],
         ),
       );
