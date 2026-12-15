@@ -3,7 +3,7 @@ status: partial
 phase: 02-cadastro-e-consulta-da-garagem
 source: [02-01-SUMMARY.md, 02-02-SUMMARY.md, 02-03-SUMMARY.md, 02-04-SUMMARY.md, 02-05-SUMMARY.md]
 started: 2026-12-15T00:00:00Z
-updated: 2026-12-15T18:20:00Z
+updated: 2026-12-15T19:57:00Z
 ---
 
 ## Current Test
@@ -38,9 +38,8 @@ reported: "APK corrigido expôs Cadastrar outro veículo; Uno Teste foi salvo of
 
 ### 4a. Duplicidade de placa
 expected: Placa já usada é rejeitada sem criar registro duplicado.
-result: pending
-blocked_by: physical-device
-reason: "Após o APK corrigido, duplicidade permanece PENDING UAT final; não há resultado manual novo e não houve confirmação de duplicação criada."
+result: pass
+reported: "Plano 261215-qoe (reabertura do gap). Causa real: produção abre o banco via drift_flutter num isolate de fundo; ao violar a UNIQUE index de placa_normalizada, o Drift propaga a SqliteException embrulhada em DriftRemoteException, que o `on SqliteException catch` original não reconhecia, caindo no erro genérico. Corrigido em veiculo_repositorio_local.dart para desembrulhar DriftRemoteException.remoteCause antes de checar o SqliteException. Validado no dispositivo físico (SM_S938B) via ADB, update do APK com `adb install -r` preservando o banco (CBR Antiga ABC-1234 e CBR Teste ABC1D23 continuaram presentes): preenchido apelido=CarroDuplicidadeQOE, marca=MarcaQOE, modelo=ModeloQOE, ano=2013, placa=abc1234 (minúscula) contra ABC-1234 já cadastrado, odômetro=200; ao tocar Salvar veículo apareceu exatamente \"Já existe um veículo cadastrado com esta placa.\" com todos os campos preservados; nenhum veículo duplicado foi criado (garagem seguiu com exatamente 2 veículos); persistência confirmada após `am force-stop` + reabertura via adb. Ver .planning/quick/261215-qoe-reabrir-gap-de-duplicidade-de-placa-no-a/261215-qoe-SUMMARY.md para evidências completas."
 
 ### 4b. Ano e odômetro inválidos
 expected: Ano e odômetro inválidos são rejeitados em PT-BR sem persistência.
@@ -87,9 +86,9 @@ reported: "Captura 03-offline-current.png em 1440x3120; campos e botões foram i
 ## Summary
 
 total: 13
-passed: 11
+passed: 12
 issues: 0
-pending: 2
+pending: 1
 skipped: 0
 blocked: 0
 

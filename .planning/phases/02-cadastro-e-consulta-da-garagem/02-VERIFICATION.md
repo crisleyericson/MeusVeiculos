@@ -112,7 +112,7 @@ Data flow: `BancoLocal/Veiculos` → `VeiculoRepositorioLocal` → `VeiculoRepos
 |---|---|---|---|
 | Static analysis | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter analyze` | `No issues found!` | PASS |
 | Full automated suite | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter test` | `All tests passed!` (31 tests) | PASS |
-| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | Usuário forneceu evidência de modo avião, force-stop, reabertura e veículo persistido; duplicidade e descarte aguardam UAT final após APK corrigido | PARTIAL / HUMAN UAT PENDING |
+| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | Usuário forneceu evidência de modo avião, force-stop, reabertura e veículo persistido; duplicidade de placa (4a) validada e corrigida via plano 261215-qoe — PASS (ver 02-UAT.md e 261215-qoe-SUMMARY.md); descarte (item 6) ainda aguarda UAT final | PARTIAL / HUMAN UAT PENDING |
 
 ## Probe Execution
 
@@ -137,6 +137,22 @@ A Drift debug warning about multiple `BancoLocal` instances appeared during the 
 3. Confirm visual layout, keyboard/input behavior, Portuguese messages, back/discard confirmation, and no visible opaque identifier.
 
 This gate is **BLOCKED**, not waived and not approved: no app, device, or DTD was available during verification.
+
+## Atualização 261215-qoe — reabertura do gap de duplicidade de placa
+
+Causa real identificada e corrigida (ver `.planning/quick/261215-qoe-reabrir-gap-de-duplicidade-de-placa-no-a/261215-qoe-SUMMARY.md`
+para evidências completas): em produção o banco Drift abre num isolate de fundo
+(`drift_flutter`'s `driftDatabase`); ao violar a UNIQUE index de `placa_normalizada`, o Drift
+propaga a `SqliteException` embrulhada em `DriftRemoteException`, que o tratamento original em
+`veiculo_repositorio_local.dart` (`on SqliteException catch`) não reconhecia, fazendo a
+duplicidade cair no erro genérico em vez da mensagem específica. Corrigido para desembrulhar
+`DriftRemoteException.remoteCause` antes de checar a `SqliteException`. Regressão real
+(Drift/SQLite, isolate de fundo real) adicionada em `veiculo_repositorio_local_test.dart`; novo
+teste de formulário real em `cadastro_veiculo_page_test.dart`. Validado no dispositivo físico
+(SM_S938B) via ADB, atualização do APK com `adb install -r` preservando o banco existente. Ver
+subcenário **4a** em `02-UAT.md` (agora PASS). O item **6 (Proteção contra descarte)** desta
+verificação permanece pendente de UAT humana — não foi alterado nem reavaliado por este plano,
+e o status geral desta verificação **permanece `human_needed`** por esse motivo.
 
 ## Gaps Summary
 
