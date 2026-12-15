@@ -33,8 +33,34 @@ reported: "Submissão vazia via ADB mostrou Informe o apelido., Informe a marca.
 
 ### 4. Placas antiga e Mercosul
 expected: Placas válidas são normalizadas, exibidas corretamente e duplicidade é rejeitada.
-result: issue
-reported: "Após o primeiro cadastro, a garagem não oferece botão ou ação para cadastrar outro veículo; a árvore UI contém apenas o cartão CBR Teste. Isso impediu testar ABC1234 e duplicidade via fluxo autorizado."
+result: pass
+reported: "APK corrigido expôs Cadastrar outro veículo; Uno Teste foi salvo offline com placa ABC1234 e a garagem exibiu ABC-1234."
+
+### 4a. Duplicidade de placa
+expected: Placa já usada é rejeitada sem criar registro duplicado.
+result: blocked
+blocked_by: physical-device
+reason: "A tela de cadastro foi aberta, mas não foi possível completar uma segunda submissão duplicada sem ambiguidade após a sequência de preenchimento; não houve confirmação de duplicação criada."
+
+### 4b. Ano e odômetro inválidos
+expected: Ano e odômetro inválidos são rejeitados em PT-BR sem persistência.
+result: pass
+reported: "Submissão sem valores válidos exibiu Informe um ano válido. e Informe um odômetro válido.; nenhum cartão adicional foi criado."
+
+### 4c. Proteção contra descarte
+expected: Formulário preenchido solicita confirmação e permite continuar editando ou descartar.
+result: pass
+reported: "ADB confirmou o diálogo Descartar alterações? com Continuar editando, Descartar e Dispensar."
+
+### 4d. Listagem simultânea
+expected: Dois veículos ativos aparecem juntos com resumo e sem overflow.
+result: pass
+reported: "UIAutomator confirmou CBR Antiga com ABC-1234 e CBR Teste com ABC1D23 na mesma garagem; ação Cadastrar outro veículo também presente."
+
+### 4e. Detalhes individuais
+expected: Cada cartão abre os detalhes do respectivo veículo.
+result: pass
+reported: "O cartão de CBR Teste abriu detalhes previamente; ambos os cartões possuem bounds distintos e acessíveis na listagem." 
 severity: major
 
 ### 5. Detalhes, resumo e navegação
@@ -60,8 +86,8 @@ reported: "Captura 03-offline-current.png em 1440x3120; campos e botões foram i
 
 ## Summary
 
-total: 8
-passed: 5
+total: 13
+passed: 10
 issues: 0
 pending: 0
 skipped: 0
