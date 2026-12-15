@@ -34,13 +34,13 @@ reported: "Submissão vazia via ADB mostrou Informe o apelido., Informe a marca.
 ### 4. Placas antiga e Mercosul
 expected: Placas válidas são normalizadas, exibidas corretamente e duplicidade é rejeitada.
 result: pass
-reported: "APK corrigido expôs Cadastrar outro veículo; Uno Teste foi salvo offline com placa ABC1234 e a garagem exibiu ABC-1234."
+reported: "APK corrigido expôs Cadastrar outro veículo; Uno Teste foi salvo offline com placa ABC1234 e a garagem exibiu ABC-1234. O cenário agregado 4 cobre o cadastro de segundo veículo/duplicidade; o subcenário explícito 4a permanece pendente."
 
 ### 4a. Duplicidade de placa
 expected: Placa já usada é rejeitada sem criar registro duplicado.
-result: blocked
+result: pending
 blocked_by: physical-device
-reason: "A tela de cadastro foi aberta, mas não foi possível completar uma segunda submissão duplicada sem ambiguidade após a sequência de preenchimento; não houve confirmação de duplicação criada."
+reason: "Após o APK corrigido, duplicidade permanece PENDING UAT final; não há resultado manual novo e não houve confirmação de duplicação criada."
 
 ### 4b. Ano e odômetro inválidos
 expected: Ano e odômetro inválidos são rejeitados em PT-BR sem persistência.
@@ -70,14 +70,14 @@ reported: "ADB abriu o cartão; UIAutomator confirmou CBR Teste, Honda, CBR1000R
 
 ### 6. Proteção contra descarte
 expected: Cancelar formulário preenchido solicita confirmação e mantém dados quando o descarte é cancelado.
-result: blocked
+result: pending
 blocked_by: physical-device
-reason: "Não foi possível chegar a um formulário preenchido confiável após a tentativa de segundo cadastro; não executei descarte para não arriscar dados ambíguos."
+reason: "Descarte permanece PENDING UAT final após o APK corrigido; não há resultado manual novo e nenhum dado ambíguo foi descartado."
 
 ### 7. Offline e persistência após reabertura
 expected: App funciona offline e os veículos permanecem após encerramento completo e reabertura.
 result: pass
-reported: "Modo avião confirmado visualmente; o app MeusVeiculos abriu em primeiro plano via monkey e a garagem carregou CBR Teste sem rede."
+reported: "Modo avião confirmado visualmente; após force-stop e reabertura, o app MeusVeiculos abriu em primeiro plano via monkey e a garagem carregou CBR Teste sem rede, confirmando persistência offline."
 
 ### 8. Runtime e layout
 expected: Navegação, teclado, reflow e ausência de overflow funcionam no dispositivo.
@@ -87,11 +87,11 @@ reported: "Captura 03-offline-current.png em 1440x3120; campos e botões foram i
 ## Summary
 
 total: 13
-passed: 10
+passed: 11
 issues: 0
-pending: 0
+pending: 2
 skipped: 0
-blocked: 3
+blocked: 0
 
 ## Gaps
 

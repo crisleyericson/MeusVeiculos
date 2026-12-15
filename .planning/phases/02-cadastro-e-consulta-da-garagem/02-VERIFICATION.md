@@ -112,7 +112,7 @@ Data flow: `BancoLocal/Veiculos` → `VeiculoRepositorioLocal` → `VeiculoRepos
 |---|---|---|---|
 | Static analysis | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter analyze` | `No issues found!` | PASS |
 | Full automated suite | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter test` | `All tests passed!` (31 tests) | PASS |
-| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | App/device/DTD unavailable; not executed | BLOCKED / HUMAN NEEDED |
+| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | Usuário forneceu evidência de modo avião, force-stop, reabertura e veículo persistido; duplicidade e descarte aguardam UAT final após APK corrigido | PARTIAL / HUMAN UAT PENDING |
 
 ## Probe Execution
 
