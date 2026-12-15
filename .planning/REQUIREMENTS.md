@@ -91,11 +91,11 @@ Será preenchida durante a criação do roadmap. Cada requisito v1 deve ser asso
 | FUND-03 | Phase 1 | Complete |
 | FUND-04 | Phase 1 | Complete |
 | FUND-05 | Phase 1 | Complete |
-| VEIC-01 | Phase 2 | Pending |
-| VEIC-02 | Phase 2 | Pending |
-| VEIC-03 | Phase 2 | Pending |
-| VEIC-04 | Phase 2 | Pending |
-| VEIC-05 | Phase 2 | Pending |
+| VEIC-01 | Phase 2 | Complete |
+| VEIC-02 | Phase 2 | Complete |
+| VEIC-03 | Phase 2 | Complete |
+| VEIC-04 | Phase 2 | Complete |
+| VEIC-05 | Phase 2 | Complete |
 | VEIC-06 | Phase 3 | Pending |
 | VEIC-07 | Phase 3 | Pending |
 | VEIC-08 | Phase 3 | Pending |

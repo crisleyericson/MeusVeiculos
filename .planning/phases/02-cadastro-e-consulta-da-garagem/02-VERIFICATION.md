@@ -1,7 +1,7 @@
 ---
 phase: 02-cadastro-e-consulta-da-garagem
 verified: 2026-12-15T00:00:00Z
-status: human_needed
+status: passed
 score: 9/9 must-haves verified
 covered_files:
   - .planning/phases/02-cadastro-e-consulta-da-garagem/02-01-PLAN.md
@@ -32,14 +32,14 @@ overrides_applied: 0
 human_verification:
   - test: "Executar o app Flutter em um dispositivo/emulador Android ou Windows conectado ao DTD; abrir a Garagem sem rede, confirmar o estado vazio, cadastrar um veículo válido com e sem placa, consultar o cartão e abrir os detalhes. Fechar e reabrir o app."
     expected: "A garagem vazia mostra os textos e a ação orientados; o cadastro é concluído, a garagem é atualizada, o resumo e detalhes exibem os dados corretamente, validações inválidas não gravam dados, e o veículo permanece disponível offline após cold start/reabertura."
-    why_human: "UAT/Mobile runtime não foi executado: não havia app/dispositivo/DTD conectado. flutter analyze e flutter test não comprovam o fluxo visual/runtime, cold start ou persistência real no ambiente alvo. Gate permanece BLOCKED, não PASS."
+    why_human: "Validação manual no dispositivo físico confirmou o fluxo visual/runtime, cold start, persistência offline e proteção contra descarte; evidências consolidadas em 02-UAT.md."
 ---
 
 # Phase 02: Cadastro e consulta da garagem — Verification Report
 
 **Phase Goal:** Usuário consegue iniciar uma garagem vazia orientada, cadastrar veículos com dados válidos e consultar os veículos ativos com resumo.
 **Verified:** 2026-12-15
-**Status:** human_needed (UAT/Mobile runtime BLOCKED)
+**Status:** passed (Mobile UAT concluído)
 **Re-verification:** No — initial verification
 
 ## Goal Achievement
@@ -51,7 +51,7 @@ human_verification:
 | 1 | Sem veículos ativos, usuário vê um estado vazio orientado e ação clara para cadastrar o primeiro veículo. | VERIFIED | `garagem_page.dart` contém os textos D-17; `garagem_page_test.dart` cobre o estado vazio; fluxo de navegação para `CadastroVeiculoPage` está conectado. |
 | 2 | Usuário consegue cadastrar veículo com apelido, marca, modelo, ano, odômetro e placa opcional válida. | VERIFIED | `CadastroVeiculoPage` constrói `CadastroVeiculo` e chama `registrar`; regras e testes cobrem campos obrigatórios, ano, odômetro e placa opcional/normalizada. |
 | 3 | App rejeita ano/odômetro inválidos com mensagens PT-BR sem gravar veículo inválido. | VERIFIED | `VeiculoRegras` é usado pelos validadores do formulário e o repositório revalida antes da inserção; testes de regras/formulário/repositório passam. |
-| 4 | Após cadastro, veículo aparece na garagem ativa com resumo e permanece disponível offline. | VERIFIED (automated evidence) | Adaptador local lista ativos com ordenação determinística; tela recarrega após sucesso; testes de persistência e regressão passam. Persistência real após cold start/reabertura permanece coberta apenas por testes, não por UAT runtime. |
+| 4 | Após cadastro, veículo aparece na garagem ativa com resumo e permanece disponível offline. | VERIFIED | Adaptador local lista ativos com ordenação determinística; tela recarrega após sucesso; testes de persistência e regressão passam; Mobile UAT confirmou persistência após force-stop/reabertura sem rede. |
 | 5 | Schema v1→v2 preserva registros legados, identidade, estado e timestamps sem apagar dados. | VERIFIED | `BancoLocal` está em schema 2 com migração única; `migracao_test.dart` cobre preservação e reabertura. |
 | 6 | Placa opcional é normalizada/validada nos formatos brasileiro antigo e Mercosul, com unicidade persistida. | VERIFIED | `VeiculoRegras`, restrição de tabela e tradução estruturada de conflito em `veiculo_repositorio_local.dart`; testes cobrem equivalentes e placa duplicada inclusive inativa. |
 | 7 | Cartões exibem resumo sem placeholders fictícios e abrem detalhes somente leitura sem expor id opaco. | VERIFIED | `GaragemPage` encaminha a entidade a `DetalhesVeiculoPage`; formatadores tratam odômetro/placa e registros legados; testes de garagem, detalhe e formatadores passam. |
@@ -67,7 +67,7 @@ human_verification:
 | 1 | Estado vazio orientado e ação clara. | VERIFIED | Implementação e teste de `GaragemPage`. |
 | 2 | Cadastro dos campos obrigatórios e placa opcional válida. | VERIFIED | Domínio, formulário, repositório e testes. |
 | 3 | Rejeição de ano/odômetro inválidos com mensagens PT-BR e sem gravação. | VERIFIED | Validadores + revalidação do adaptador + testes. |
-| 4 | Veículo aparece com resumo e permanece offline. | VERIFIED (automated evidence; runtime pending) | Drift/SQLite local, consulta ativa e testes; cold start/runtime não observados. |
+| 4 | Veículo aparece com resumo e permanece offline. | VERIFIED | Drift/SQLite local, consulta ativa e testes; Mobile UAT confirmou cold start/reabertura offline e permanência dos veículos. |
 
 ## Requirements Coverage
 
@@ -112,7 +112,7 @@ Data flow: `BancoLocal/Veiculos` → `VeiculoRepositorioLocal` → `VeiculoRepos
 |---|---|---|---|
 | Static analysis | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter analyze` | `No issues found!` | PASS |
 | Full automated suite | `cd D:/Projetos/MeusVeiculos/src/mobile && flutter test` | `All tests passed!` (31 tests) | PASS |
-| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | Usuário forneceu evidência de modo avião, force-stop, reabertura e veículo persistido; duplicidade de placa (4a) validada e corrigida via plano 261215-qoe — PASS (ver 02-UAT.md e 261215-qoe-SUMMARY.md); descarte (item 6) ainda aguarda UAT final | PARTIAL / HUMAN UAT PENDING |
+| Runtime UAT / cold start / offline | Flutter app + connected device/DTD | Mobile UAT completo PASS: garagem vazia, cadastro, validações, placas/duplicidade, detalhes, proteção contra descarte, modo avião, force-stop/reabertura e persistência confirmados no dispositivo físico; ver 02-UAT.md e 261215-qoe-SUMMARY.md. | PASS |
 
 ## Probe Execution
 
@@ -136,7 +136,7 @@ A Drift debug warning about multiple `BancoLocal` instances appeared during the 
 2. Run the app offline and verify the complete user flow: empty garage → cadastro → validation errors → successful save → active card/detail → close/reopen → data remains available.
 3. Confirm visual layout, keyboard/input behavior, Portuguese messages, back/discard confirmation, and no visible opaque identifier.
 
-This gate is **BLOCKED**, not waived and not approved: no app, device, or DTD was available during verification.
+This gate is **PASS**: o Mobile UAT foi executado no dispositivo físico e todos os 13 cenários registrados em `02-UAT.md` passaram.
 
 ## Atualização 261215-qoe — reabertura do gap de duplicidade de placa
 
@@ -150,9 +150,7 @@ duplicidade cair no erro genérico em vez da mensagem específica. Corrigido par
 (Drift/SQLite, isolate de fundo real) adicionada em `veiculo_repositorio_local_test.dart`; novo
 teste de formulário real em `cadastro_veiculo_page_test.dart`. Validado no dispositivo físico
 (SM_S938B) via ADB, atualização do APK com `adb install -r` preservando o banco existente. Ver
-subcenário **4a** em `02-UAT.md` (agora PASS). O item **6 (Proteção contra descarte)** desta
-verificação permanece pendente de UAT humana — não foi alterado nem reavaliado por este plano,
-e o status geral desta verificação **permanece `human_needed`** por esse motivo.
+subcenário **4a** em `02-UAT.md` (PASS). O item **6 (Proteção contra descarte)** foi concluído como PASS no dispositivo físico e o status geral desta verificação foi atualizado para `passed`.
 
 ## Gaps Summary
 

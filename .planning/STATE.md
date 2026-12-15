@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Cadastro e consulta da garagem
-status: pending_execution_authorization
-stopped_at: Phase 2 plan-check independente PASSED (iteração 2, 0 blocker/warning); aguardando autorização explícita do usuário para /gsd-execute-phase 02
-last_updated: "2026-12-15T18:11:08.000Z"
+status: phase_complete
+stopped_at: Fase 02 concluída; aguardando autorização explícita para iniciar a Fase 03
+last_updated: "2026-12-15T20:15:00.000Z"
 last_activity: 2026-12-15
-last_activity_desc: Plan-check independente da Fase 2 concluído com PASSED após 1 ciclo de correção (warning em 02-01 resolvido via gsd-planner, commit 78a26f5)
+last_activity_desc: Mobile UAT concluído com PASS; suíte completa e análise Flutter passaram; artefatos administrativos reconciliados; nenhum push ou avanço para a Fase 03
 state_head: 78a26f50aa1a686ed5eaf12835547eedc4e7904d
 progress:
   total_phases: 5
   completed_phases: 2
-  total_plans: 3
-  completed_plans: 3
-  percent: 40
+  total_plans: 8
+  completed_plans: 8
+  percent: 60
 ---
 
 # Project State
@@ -23,16 +23,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** O proprietário consegue cadastrar e controlar seus veículos localmente, sem depender de internet ou conta, com dados persistidos de forma confiável e prontos para sustentar os módulos futuros.
-**Current focus:** Phase 2 — plan-check independente PASSED (5 planos válidos); aguarda autorização explícita do usuário para iniciar a execução.
+**Current focus:** Phase 02 concluída — cadastro e consulta da garagem entregues e validados; aguarda autorização explícita para iniciar a Fase 03.
 
 ## Current Position
 
-Phase: 2 planning gate after completed Phase 00
-Plan: 5 plans verified independently — PASSED (iteração 2, 0 blocker/warning/info)
-Status: Pending — plan-check concluído; nenhuma implementação da Fase 2 autorizada ainda
-Last activity: 2026-12-15 — Plan-check independente da Fase 2 concluído com PASSED (ver 02-REVIEW.md)
+Phase: 2 — Cadastro e consulta da garagem
+Plan: 5/5 planos executados; verificação, Code Review e Mobile UAT concluídos
+Status: Complete — todos os gates aplicáveis passaram
+Last activity: 2026-12-15 — suíte completa/análise PASS e Mobile UAT 13/13 PASS
 
-Progress: [████░░░░░░] 40% (Phases 1 and 00 complete; Phase 2 planned and verified, execution not yet authorized)
+Progress: [██████░░░░] 60% (Phases 1, 00 and 2 complete; Phase 3 not started)
 
 ## Performance Metrics
 
@@ -63,11 +63,13 @@ Progress: [████░░░░░░] 40% (Phases 1 and 00 complete; Phase 
 
 ### Pending Todos
 
-Nenhum.
+- Iniciar Fase 03 somente após autorização explícita do usuário.
 
 ### Blockers/Concerns
 
-- Fase 00 concluída em 2026-12-15: movimentação, cinco checks técnicos, revisão de segurança e validação humana Android registrados em `00-01-SUMMARY.md`; execução excepcional pelo Codex, sem aprovação GSD alegada.
+- Fase 00 concluída em 2026-12-15: movimentação, cinco checks técnicos, revisão de segurança e validação humana Android registrados em `00-01-SUMMARY.md`.
+- Fase 02 concluída em 2026-12-15: 5/5 planos, Code Review PASS, Verification PASS, Mobile UAT 13/13 PASS, `flutter analyze` PASS e `flutter test` PASS (44 testes).
+- Build release não é gate obrigatório da Fase 02: o workflow exige suíte/build aplicável; a fase foi validada com build debug/APK usado no Mobile UAT e não há critério de aceite ou plano exigindo `flutter build apk --release`.
 - A validação da plataforma confirmada requer ambiente representativo quando a fase 4 for executada; Android permanece a proposta inicial, sem compromisso definitivo antes da confirmação.
 
 ## Deferred Items

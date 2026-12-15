@@ -8,7 +8,7 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
 
 - [x] **Phase 1: Fundação local e experiência base** - Usuário abre o app offline com persistência local versionada, contrato de repositório e experiência pt-BR.
 - [x] **Phase 00: Reorganização estrutural do monorepo** - Atividade técnica independente que move o projeto Flutter para `src/mobile` sem alterar comportamento ou código de produto.
-- [ ] **Phase 2: Cadastro e consulta da garagem** - Usuário cadastra veículos válidos e consulta a garagem ativa, inclusive o primeiro estado vazio.
+- [x] **Phase 2: Cadastro e consulta da garagem** - Usuário cadastra veículos válidos e consulta a garagem ativa, inclusive o primeiro estado vazio.
 - [ ] **Phase 3: Edição e veículo principal** - Usuário edita veículos e controla, de forma consistente, o veículo principal.
 - [ ] **Phase 4: Inativação, recuperação e validação da plataforma inicial** - Usuário gerencia o ciclo de vida dos veículos e a primeira entrega é validada na plataforma confirmada.
 
@@ -52,12 +52,12 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
   2. Usuário consegue cadastrar veículo com apelido, marca, modelo, ano e odômetro inicial obrigatórios, e placa opcional quando válida.
   3. O app rejeita ano ou odômetro inválidos com mensagens claras em português brasileiro, sem gravar o veículo inválido.
   4. Após o cadastro, o veículo aparece na garagem ativa com resumo dos dados e permanece disponível offline.
-**Plans**: 5 plans
-- [ ] 02-01-PLAN.md — Domínio, validação e contrato de repositório
-- [ ] 02-02-PLAN.md — Drift, adaptador, migração única v1→v2 e testes de persistência
-- [ ] 02-03-PLAN.md — Formulário de cadastro e garagem orientada
-- [ ] 02-04-PLAN.md — Validação, normalização e unicidade da placa
-- [ ] 02-05-PLAN.md — Experiência, proteção contra descarte e detalhes
+**Plans**: 5/5 plans executed
+- [x] 02-01-PLAN.md — Domínio, validação e contrato de repositório
+- [x] 02-02-PLAN.md — Drift, adaptador, migração única v1→v2 e testes de persistência
+- [x] 02-03-PLAN.md — Formulário de cadastro e garagem orientada
+- [x] 02-04-PLAN.md — Validação, normalização e unicidade da placa
+- [x] 02-05-PLAN.md — Experiência, proteção contra descarte e detalhes
 **UI hint**: yes
 
 ### Phase 3: Edição e veículo principal
@@ -94,7 +94,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. Fundação local e experiência base | 2/2 | Complete | 2026-12-14 |
 | 00. Reorganização estrutural do monorepo | 1/1 | Complete | 2026-12-15 |
-| 2. Cadastro e consulta da garagem | 0/5 | Awaiting independent gsd-plan-checker approval and Git consolidation | - |
+| 2. Cadastro e consulta da garagem | 5/5 | Complete | 2026-12-15 |
 | 3. Edição e veículo principal | 0/TBD | Not started | - |
 | 4. Inativação, recuperação e validação da plataforma inicial | 0/TBD | Not started | - |
 

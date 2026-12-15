@@ -14,7 +14,7 @@ O proprietário consegue cadastrar e controlar seus veículos localmente, sem de
 
 ### Validated
 
-(None yet — ship to validate)
+- [x] Cadastro e consulta local de veículos, com validação, placas, garagem ativa, detalhes e persistência offline — Fase 02 concluída em 2026-12-15.
 
 ### Active
 
