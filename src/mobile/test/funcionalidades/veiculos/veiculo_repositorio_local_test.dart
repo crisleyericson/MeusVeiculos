@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +76,67 @@ void main() {
     await banco.update(banco.veiculos).write(const VeiculosCompanion(ativo: Value(false)));
     expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'abc-1234')), throwsA(isA<PlacaDuplicada>()));
   });
+
+  for (final variante in ['ABC1234', 'abc1234', 'ABC-1234', 'abc-1234', 'ABC 1234']) {
+    test('placa formato antigo duplicada ($variante) gera PlacaDuplicada', () async {
+      await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1234'));
+      expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: variante)), throwsA(isA<PlacaDuplicada>()));
+    });
+  }
+
+  for (final variante in ['ABC1D23', 'abc1d23', 'ABC 1D23', 'abc-1d23']) {
+    test('placa Mercosul duplicada ($variante) gera PlacaDuplicada', () async {
+      await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1D23'));
+      expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: variante)), throwsA(isA<PlacaDuplicada>()));
+    });
+  }
+
+  test('veiculos sem placa nao conflitam entre si', () async {
+    await banco.inserirVeiculo();
+    await banco.inserirVeiculo();
+
+    final veiculos = await repositorio.listarAtivos();
+
+    expect(veiculos, hasLength(2));
+  });
+
+  test(
+    'placa duplicada gera PlacaDuplicada mesmo atraves do isolate de fundo usado em producao',
+    () async {
+      final diretorioTemporario =
+          Directory.systemTemp.createTempSync('qoe_db_');
+      addTearDown(() => diretorioTemporario.deleteSync(recursive: true));
+      final arquivoBanco =
+          File('${diretorioTemporario.path}${Platform.pathSeparator}db.sqlite');
+
+      final bancoReal = BancoLocal.comExecutor(
+        NativeDatabase.createInBackground(arquivoBanco),
+      );
+      addTearDown(bancoReal.close);
+      final repositorioReal = VeiculoRepositorioLocal(bancoReal);
+
+      await repositorioReal.cadastrar(CadastroVeiculo(
+        apelido: 'A',
+        marca: 'M',
+        modelo: 'X',
+        ano: 2026,
+        odometroInicialKm: 0,
+        placaNormalizada: 'ABC1234',
+      ));
+
+      expect(
+        () => repositorioReal.cadastrar(CadastroVeiculo(
+          apelido: 'B',
+          marca: 'M',
+          modelo: 'X',
+          ano: 2026,
+          odometroInicialKm: 0,
+          placaNormalizada: 'abc-1234',
+        )),
+        throwsA(isA<PlacaDuplicada>()),
+      );
+    },
+  );
 
   test('schema de producao esta versionado desde a primeira versao', () {
     expect(banco.schemaVersion, 2);
