@@ -33,10 +33,8 @@ QueryExecutor _abrirConexaoLocal() {
 /// pasta do projeto). Nenhuma camada de UI deve importar este arquivo
 /// diretamente; a composicao acontece no bootstrap (`lib/main.dart`).
 ///
-/// `schemaVersion` permanece em 1: esta e a primeira versao de producao,
-/// sem historico anterior inventado (D-06). O mecanismo de migracao em si
-/// e exercitado por uma fixture sintetica isolada em testes, nunca por um
-/// upgrade forjado aqui.
+/// O schema v2 preserva os registros v1 e acrescenta os campos de cadastro
+/// opcionais para permitir a leitura de legados sem inventar dados.
 @DriftDatabase(tables: [Veiculos])
 class BancoLocal extends _$BancoLocal {
   BancoLocal() : super(_abrirConexaoLocal());
@@ -44,11 +42,25 @@ class BancoLocal extends _$BancoLocal {
   BancoLocal.comExecutor(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) => m.createAll(),
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await m.addColumn(veiculos, veiculos.apelido);
+            await m.addColumn(veiculos, veiculos.marca);
+            await m.addColumn(veiculos, veiculos.modelo);
+            await m.addColumn(veiculos, veiculos.ano);
+            await m.addColumn(veiculos, veiculos.odometroInicialKm);
+            await m.addColumn(veiculos, veiculos.placaNormalizada);
+            await customStatement(
+              'CREATE UNIQUE INDEX veiculos_placa_normalizada_unica '
+              'ON veiculos (placa_normalizada)',
+            );
+          }
+        },
       );
 
   /// Insere um veiculo minimo (usado pelos testes de durabilidade) e

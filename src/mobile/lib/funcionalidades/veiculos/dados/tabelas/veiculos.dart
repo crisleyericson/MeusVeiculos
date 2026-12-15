@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+@TableIndex(name: 'veiculos_placa_normalizada_unica', columns: {#placaNormalizada}, unique: true)
+
 /// Tabela local dos veiculos cadastrados pelo usuario.
 ///
 /// Mantida isolada em `nucleo/armazenamento` via composicao: nenhuma camada
@@ -21,6 +23,18 @@ class Veiculos extends Table {
 
   DateTimeColumn get atualizadoEm =>
       dateTime().withDefault(currentDateAndTime)();
+
+  TextColumn get apelido => text().nullable()();
+
+  TextColumn get marca => text().nullable()();
+
+  TextColumn get modelo => text().nullable()();
+
+  IntColumn get ano => integer().nullable()();
+
+  IntColumn get odometroInicialKm => integer().nullable()();
+
+  TextColumn get placaNormalizada => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

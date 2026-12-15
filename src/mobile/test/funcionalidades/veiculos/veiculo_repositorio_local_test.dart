@@ -69,8 +69,6 @@ void main() {
   });
 
   test('schema de producao esta versionado desde a primeira versao', () {
-    expect(banco.schemaVersion, 1);
-    // O upgrade entre versoes e provado por fixture sintetica em
-    // test/nucleo/armazenamento/migracao_test.dart (D-06).
+    expect(banco.schemaVersion, 2);
   });
 }
