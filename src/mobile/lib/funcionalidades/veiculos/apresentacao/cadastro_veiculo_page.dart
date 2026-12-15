@@ -22,6 +22,9 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   final _placa = TextEditingController();
   bool _salvando = false;
   String? _erro;
+  late final Map<TextEditingController, String> _iniciais = {
+    _apelido: '', _marca: '', _modelo: '', _ano: '', _odometro: '', _placa: '',
+  };
 
   @override
   void dispose() {
@@ -33,6 +36,26 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
 
   String? _texto(String? value, String campo) =>
       value == null || value.trim().isEmpty ? 'Informe $campo.' : null;
+
+  Future<void> _cancelar() async {
+    final alterado = _iniciais.entries.any((e) => e.key.text != e.value);
+    if (!alterado || !mounted) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    final descartar = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Descartar alterações?'),
+        content: const Text('Os dados preenchidos serão perdidos.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Continuar editando')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Descartar')),
+        ],
+      ),
+    );
+    if (descartar == true && mounted) Navigator.pop(context);
+  }
 
   Future<void> _salvar() async {
     if (!_formKey.currentState!.validate()) return;
@@ -79,7 +102,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
               if (_erro != null) ...[const SizedBox(height: 16), Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
               const SizedBox(height: 24),
               FilledButton(onPressed: _salvando ? null : _salvar, child: Text(_salvando ? 'Salvando...' : 'Salvar veículo')),
-              TextButton(onPressed: _salvando ? null : () => Navigator.pop(context), child: const Text('Cancelar')),
+              TextButton(onPressed: _salvando ? null : _cancelar, child: const Text('Cancelar')),
             ],
           ),
         ),
