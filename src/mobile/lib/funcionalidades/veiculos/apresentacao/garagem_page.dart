@@ -52,15 +52,28 @@ class GaragemPage extends StatelessWidget {
                 ),
               ),
             ),
-          GaragemComDados(:final veiculos) => ListView.builder(
+          GaragemComDados(:final veiculos) => ListView(
               key: chaveGaragemDados,
-              itemCount: veiculos.length,
-              itemBuilder: (context, i) => ListTile(
-                leading: const Icon(Icons.directions_car),
-                title: Text(veiculos[i].apelido ?? 'Veículo com cadastro incompleto'),
-                subtitle: Text('${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}'),
-                onTap: () => Navigator.push<void>(context, MaterialPageRoute(builder: (_) => DetalhesVeiculoPage(veiculo: veiculos[i]))),
-              ),
+              children: [
+                for (var i = 0; i < veiculos.length; i++)
+                  ListTile(
+                    leading: const Icon(Icons.directions_car),
+                    title: Text(veiculos[i].apelido ?? 'Veículo com cadastro incompleto'),
+                    subtitle: Text('${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}'),
+                    onTap: () => Navigator.push<void>(context, MaterialPageRoute(builder: (_) => DetalhesVeiculoPage(veiculo: veiculos[i]))),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final salvo = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CadastroVeiculoPage(repositorio: repositorio)));
+                      if (salvo == true) await controlador.carregar();
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('Cadastrar outro veículo'),
+                  ),
+                ),
+              ],
             ),
           GaragemComErro(:final mensagem) => Center(
               key: chaveGaragemErro,

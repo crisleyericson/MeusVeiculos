@@ -48,6 +48,22 @@ void main() {
     controlador.dispose();
   });
 
+  testWidgets('oferece cadastrar outro veículo quando há dados', (tester) async {
+    final controlador = ControladorGaragem(RepositorioTeste([
+      () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
+    ]));
+    final repositorio = RepositorioTeste([() async => []]);
+    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: repositorio)));
+    await tester.pump();
+
+    await tester.tap(find.text('Cadastrar outro veículo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cadastrar veículo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    controlador.dispose();
+  });
+
   testWidgets('mostra erro seguro e tentar novamente refaz leitura', (tester) async {
     final repositorio = RepositorioTeste([
       () async => throw Exception('SELECT segredo C:/dados'),
