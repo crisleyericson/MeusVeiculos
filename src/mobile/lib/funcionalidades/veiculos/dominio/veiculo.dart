@@ -1,17 +1,24 @@
-/// Veiculo da garagem, sem qualquer dependencia de persistencia.
-///
-/// O [id] e opaco (D-02): nao deve ser exibido nem interpretado pela
-/// interface. Os demais campos de cadastro pertencem a fases futuras.
+/// Veículo da garagem, independente de persistência.
 class Veiculo {
   const Veiculo({
     required this.id,
     required this.ativo,
     required this.principal,
+    this.apelido,
+    this.marca,
+    this.modelo,
+    this.ano,
+    this.odometroInicialKm,
+    this.placaNormalizada,
   });
-
-  String? get apelido => '';
 
   final String id;
   final bool ativo;
   final bool principal;
+  final String? apelido;
+  final String? marca;
+  final String? modelo;
+  final int? ano;
+  final int? odometroInicialKm;
+  final String? placaNormalizada;
 }
