@@ -15,13 +15,16 @@ class RepositorioTeste implements VeiculoRepositorio {
   int leituras = 0;
   @override
   Future<List<Veiculo>> listarAtivos() => respostas[leituras++]();
+
+  @override
+  Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
 }
 
 void main() {
   testWidgets('apresenta carregamento e garagem vazia em português', (tester) async {
     final espera = Completer<List<Veiculo>>();
     final controlador = ControladorGaragem(RepositorioTeste([() => espera.future]));
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador)));
+    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
     expect(find.text('Minha garagem'), findsOneWidget);
     expect(find.byKey(chaveGaragemCarregando), findsOneWidget);
     espera.complete([]);
@@ -36,9 +39,9 @@ void main() {
     final controlador = ControladorGaragem(RepositorioTeste([
       () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
     ]));
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador)));
+    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
     await tester.pump();
-    expect(find.text('Veículo 1'), findsOneWidget);
+    expect(find.text('Veículo com cadastro incompleto'), findsOneWidget);
     expect(find.text('Principal'), findsOneWidget);
     expect(find.text('opaco'), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -51,7 +54,7 @@ void main() {
       () async => [],
     ]);
     final controlador = ControladorGaragem(repositorio);
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador)));
+    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
     await tester.pump();
     expect(find.text(mensagemErroLeituraGaragem), findsOneWidget);
     expect(find.textContaining('SELECT'), findsNothing);

@@ -13,6 +13,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
 
   final BancoLocal _banco;
 
+  @override
   Future<String> cadastrar(CadastroVeiculo cadastro) async {
     final id = gerarIdOpaco();
     await _banco.into(_banco.veiculos).insert(

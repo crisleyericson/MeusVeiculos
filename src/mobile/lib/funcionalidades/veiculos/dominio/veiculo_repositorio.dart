@@ -48,4 +48,6 @@ abstract interface class VeiculoRepositorio {
   /// lista vazia; qualquer falha de leitura deve ser sinalizada por
   /// excecao, nunca por lista vazia.
   Future<List<Veiculo>> listarAtivos();
+
+  Future<String> cadastrar(CadastroVeiculo cadastro);
 }

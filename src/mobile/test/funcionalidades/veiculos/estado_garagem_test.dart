@@ -11,6 +11,9 @@ class _RepositorioFake implements VeiculoRepositorio {
   int leituras = 0;
 
   @override
+  Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
+
+  @override
   Future<List<Veiculo>> listarAtivos() async {
     final resposta = _respostas[leituras < _respostas.length ? leituras : _respostas.length - 1];
     leituras++;

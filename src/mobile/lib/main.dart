@@ -81,7 +81,7 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: GaragemPage(controlador: _controlador),
+      home: GaragemPage(controlador: _controlador, repositorio: VeiculoRepositorioLocal(_bancoLocal)),
     );
   }
 }
