@@ -1,11 +1,18 @@
 # Revisão de correção dos planos — Fase 2
 
 **Data:** 2026-12-15
-**Escopo:** somente os achados remanescentes da reverificação independente.
+**Escopo:** achados da reverificação independente e seu fechamento.
 
-## Resultado: PENDING INDEPENDENT REVIEW
+## Resultado final: PLAN-CHECK PASSED
 
-A dependência administrativa da Fase 00 foi resolvida em 2026-12-15: `00-01-SUMMARY.md` registra as evidências dos cinco checks, a revisão estrutural/segurança e a validação humana Android explicitamente confirmada pelo usuário. A execução material foi realizada pelo Codex com autorização excepcional; isto não simula aprovação de agente GSD. A Fase 2 permanece aguardando verificação independente pelo `gsd-plan-checker` e consolidação Git.
+Verificação independente pelo `gsd-plan-checker` concluída em duas iterações:
+
+- **Iteração 1:** 0 BLOCKER, 1 WARNING (truth não observável/testável diretamente em `02-01-PLAN.md`, em `must_haves.truths`), 1 INFO. Correção delegada ao `gsd-planner` em modo revisão: os truths de `02-01-PLAN.md` foram reescritos como comportamentais/testáveis ("Novos cadastros aceitam somente apelido, marca, modelo, ano e odometro inicial validos." / "Registros legados podem representar explicitamente os seis campos v2 ausentes."), verificáveis via `veiculo_regras_test.dart` (Task 1). `02-02-PLAN.md` foi ajustado em conjunto para manter coerência. Commit: `78a26f5` ("fix(02): revisar plano 02-01 apos feedback do checker").
+- **Iteração 2 (independente, re-check completo dos 5 planos a partir do estado pós-fix, não modo revisão):** 0 BLOCKER, 0 WARNING, 0 INFO. Confirmado: warning da iteração 1 resolvido; `02-02-PLAN.md` permanece coerente com `02-01` (key_links intactos); nenhum must_have quebrado; cobertura de VEIC-01 a VEIC-05 e dos 5 critérios de sucesso do ROADMAP confirmada; grafo de dependências linear sem ciclos; nenhuma ideia da seção "Deferred" do `02-CONTEXT.md` aparece em qualquer plano; termos v1/v2 restritos a terminologia de schema de migração (não redução de escopo).
+
+**Resultado:** os 5 planos da Fase 2 estão aprovados e prontos para execução. A implementação (`/gsd-execute-phase 02`) permanece **não autorizada** até autorização explícita do usuário — este documento registra a aprovação do plano, não autorização de execução.
+
+A dependência administrativa da Fase 00 foi resolvida em 2026-12-15: `00-01-SUMMARY.md` registra as evidências dos cinco checks, a revisão estrutural/segurança e a validação humana Android explicitamente confirmada pelo usuário. A execução material foi realizada pelo Codex com autorização excepcional; isto não simula aprovação de agente GSD.
 
 ## Achados resolvidos
 
@@ -27,5 +34,5 @@ Os mecanismos oficiais estão instalados: `gsd_run check verify-failure-directio
 
 ## Pendências reais
 
-- Consolidar/publicar a reorganização Git quando autorizada.
-- Aguardar nova verificação independente; este documento não declara aprovação do `gsd-plan-checker`.
+- Consolidar/publicar a reorganização Git quando autorizada (push/merge remoto/promoção seguem exigindo autorização explícita separada; merge/integração entre branches locais já autorizada quando necessária ao funcionamento oficial do GSD).
+- Aguardar autorização explícita do usuário para iniciar `/gsd-execute-phase 02`. O plan-check está concluído (`PASSED`); a execução não.
