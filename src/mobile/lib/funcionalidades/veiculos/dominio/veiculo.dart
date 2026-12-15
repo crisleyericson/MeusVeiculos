@@ -9,6 +9,8 @@ class Veiculo {
     required this.principal,
   });
 
+  String? get apelido => '';
+
   final String id;
   final bool ativo;
   final bool principal;
