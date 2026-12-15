@@ -42,7 +42,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
     await tester.pump();
     expect(find.text('Veículo com cadastro incompleto'), findsOneWidget);
-    expect(find.text('Principal'), findsOneWidget);
+    expect(find.textContaining('Não informado'), findsOneWidget);
     expect(find.text('opaco'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controlador.dispose();
