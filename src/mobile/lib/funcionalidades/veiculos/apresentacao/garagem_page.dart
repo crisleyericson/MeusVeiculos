@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'estado_garagem.dart';
 import 'cadastro_veiculo_page.dart';
+import 'detalhes_veiculo_page.dart';
+import 'formatadores_veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 import '../dominio/veiculo_regras.dart';
 
@@ -56,7 +58,8 @@ class GaragemPage extends StatelessWidget {
               itemBuilder: (context, i) => ListTile(
                 leading: const Icon(Icons.directions_car),
                 title: Text(veiculos[i].apelido ?? 'Veículo com cadastro incompleto'),
-                subtitle: Text('${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}'),
+                subtitle: Text('${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}'),
+                onTap: () => Navigator.push<void>(context, MaterialPageRoute(builder: (_) => DetalhesVeiculoPage(veiculo: veiculos[i]))),
               ),
             ),
           GaragemComErro(:final mensagem) => Center(
