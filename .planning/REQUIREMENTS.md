@@ -9,11 +9,11 @@ Requisitos da primeira entrega autorizada: fundação local e módulo Garagem, c
 
 ### Fundação local
 
-- [ ] **FUND-01**: O usuário consegue abrir e utilizar o aplicativo sem autenticação e sem conexão com a internet.
-- [ ] **FUND-02**: Os dados dos veículos permanecem disponíveis após fechar e reabrir o aplicativo.
-- [ ] **FUND-03**: A persistência é acessada pela aplicação por meio de um contrato de repositório, sem acoplamento da interface ao banco local.
-- [ ] **FUND-04**: O banco local possui schema versionado e migrações testáveis.
-- [ ] **FUND-05**: A interface e as mensagens da garagem usam português brasileiro e formatação brasileira.
+- [x] **FUND-01**: O usuário consegue abrir e utilizar o aplicativo sem autenticação e sem conexão com a internet.
+- [x] **FUND-02**: Os dados dos veículos permanecem disponíveis após fechar e reabrir o aplicativo.
+- [x] **FUND-03**: A persistência é acessada pela aplicação por meio de um contrato de repositório, sem acoplamento da interface ao banco local.
+- [x] **FUND-04**: O banco local possui schema versionado e migrações testáveis.
+- [x] **FUND-05**: A interface e as mensagens da garagem usam português brasileiro e formatação brasileira.
 
 ### Cadastro e consulta de veículos
 
@@ -73,11 +73,11 @@ Será preenchida durante a criação do roadmap. Cada requisito v1 deve ser asso
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FUND-01 | Phase 1 | Pending |
-| FUND-02 | Phase 1 | Pending |
-| FUND-03 | Phase 1 | Pending |
-| FUND-04 | Phase 1 | Pending |
-| FUND-05 | Phase 1 | Pending |
+| FUND-01 | Phase 1 | Complete |
+| FUND-02 | Phase 1 | Complete |
+| FUND-03 | Phase 1 | Complete |
+| FUND-04 | Phase 1 | Complete |
+| FUND-05 | Phase 1 | Complete |
 | VEIC-01 | Phase 2 | Pending |
 | VEIC-02 | Phase 2 | Pending |
 | VEIC-03 | Phase 2 | Pending |
