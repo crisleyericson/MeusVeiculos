@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show OrderingTerm, Value;
+import 'package:drift/native.dart' show SqliteException;
 
 import '../../../nucleo/armazenamento/banco_local.dart' hide Veiculo;
 import '../dominio/veiculo.dart';
@@ -28,9 +29,9 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
             placaNormalizada: Value(cadastro.placaNormalizada),
           ),
         );
-    } catch (e) {
-      if (e.toString().contains('veiculos.placa_normalizada') ||
-          e.toString().contains('veiculos_placa_normalizada_unica')) {
+    } on SqliteException catch (e) {
+      if (e.extendedResultCode == 2067 &&
+          e.message.contains('placa_normalizada')) {
         throw PlacaDuplicada();
       }
       rethrow;
