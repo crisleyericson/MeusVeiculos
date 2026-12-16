@@ -35,6 +35,12 @@ class RepositorioPersistente implements VeiculoRepositorio {
   int leituras = 0;
   int atualizacoes = 0;
 
+  /// Ids recebidos por [definirPrincipal], registrados no início da chamada.
+  final List<String> principaisDefinidos = [];
+
+  /// Quando definido, [definirPrincipal] só conclui após o completer (WR-05).
+  Completer<void>? bloqueioDefinirPrincipal;
+
   @override
   Future<void> atualizar(String id, CadastroVeiculo cadastro) async {
     atualizacoes++;
@@ -54,7 +60,24 @@ class RepositorioPersistente implements VeiculoRepositorio {
   }
 
   @override
-  Future<void> definirPrincipal(String id) async {}
+  Future<void> definirPrincipal(String id) async {
+    principaisDefinidos.add(id);
+    await bloqueioDefinirPrincipal?.future;
+    for (var i = 0; i < veiculos.length; i++) {
+      final atual = veiculos[i];
+      veiculos[i] = Veiculo(
+        id: atual.id,
+        ativo: atual.ativo,
+        principal: atual.id == id,
+        apelido: atual.apelido,
+        marca: atual.marca,
+        modelo: atual.modelo,
+        ano: atual.ano,
+        odometroInicialKm: atual.odometroInicialKm,
+        placaNormalizada: atual.placaNormalizada,
+      );
+    }
+  }
 
   @override
   Future<List<Veiculo>> listarAtivos() async {
@@ -249,6 +272,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Carro 2'), findsOneWidget);
       expect(repositorio.leituras, 2);
+      await _encerrar(tester, controlador);
+    },
+  );
+
+  testWidgets(
+    'voltar do sistema durante definir principal em andamento nao sai dos '
+    'detalhes e a garagem recarrega ao concluir',
+    (tester) async {
+      final repositorio = _repositorioUnico(principal: false)
+        ..bloqueioDefinirPrincipal = Completer<void>();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Definir como principal'),
+      );
+      await tester.pumpAndSettle();
+      expect(repositorio.principaisDefinidos, ['v1']);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Editar'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Carro'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.star_border),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      repositorio.bloqueioDefinirPrincipal!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Principal'), findsOneWidget);
+      await _encerrar(tester, controlador);
+    },
+  );
+
+  testWidgets(
+    'voltar da AppBar durante definir principal em andamento apos editar '
+    'nao sai dos detalhes',
+    (tester) async {
+      final repositorio = _repositorioUnico(principal: false)
+        ..bloqueioDefinirPrincipal = Completer<void>();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await _editarApelido(tester, 'Carro 2');
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Definir como principal'),
+      );
+      await tester.pumpAndSettle();
+      expect(repositorio.principaisDefinidos, ['v1']);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Editar'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Carro 2'), findsOneWidget);
+
+      repositorio.bloqueioDefinirPrincipal!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Carro 2'), findsOneWidget);
+      expect(find.text('Principal'), findsOneWidget);
       await _encerrar(tester, controlador);
     },
   );
