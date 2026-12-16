@@ -25,6 +25,9 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
   // D-20: após salvar a edição permanece-se nos detalhes; a garagem só
   // precisa recarregar quando o usuário voltar.
   bool _alterado = false;
+  // WR-05: enquanto definirPrincipal escreve, o voltar é ignorado e a estrela
+  // fica desabilitada, para a recarga da garagem não se perder.
+  bool _processando = false;
 
   Future<void> _editar() async {
     final atualizado = await Navigator.push<Object?>(
@@ -58,9 +61,9 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
     final repositorio = widget.repositorio;
     final veiculo = _veiculo;
     return PopScope<Object?>(
-      canPop: !_alterado,
+      canPop: !_alterado && !_processando,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) Navigator.pop(context, true);
+        if (!didPop && !_processando) Navigator.pop(context, true);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -70,49 +73,55 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
               IconButton(
                 icon: const Icon(Icons.star_border),
                 tooltip: 'Definir como principal',
-                onPressed: () async {
-                  try {
-                    final possuiPrincipal =
-                        (await repositorio.listarAtivos()).any(
-                          (outro) => outro.principal && outro.id != veiculo.id,
-                        );
-                    if (!context.mounted) return;
-                    final confirmar = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: Text(
-                          possuiPrincipal
-                              ? 'Substituir veículo principal?'
-                              : 'Definir este veículo como principal?',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: const Text('Cancelar'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Definir como principal'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmar == true) {
-                      await repositorio.definirPrincipal(veiculo.id);
-                      if (!context.mounted) return;
-                      Navigator.pop(context, true);
-                    }
-                  } catch (_) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Não foi possível definir o veículo como principal.',
-                        ),
-                      ),
-                    );
-                  }
-                },
+                onPressed: _processando
+                    ? null
+                    : () async {
+                        try {
+                          final possuiPrincipal =
+                              (await repositorio.listarAtivos()).any(
+                                (outro) =>
+                                    outro.principal && outro.id != veiculo.id,
+                              );
+                          if (!context.mounted) return;
+                          final confirmar = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: Text(
+                                possuiPrincipal
+                                    ? 'Substituir veículo principal?'
+                                    : 'Definir este veículo como principal?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('Cancelar'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Definir como principal'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmar == true) {
+                            setState(() => _processando = true);
+                            await repositorio.definirPrincipal(veiculo.id);
+                            if (!context.mounted) return;
+                            Navigator.pop(context, true);
+                          }
+                        } catch (_) {
+                          if (!context.mounted) return;
+                          setState(() => _processando = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Não foi possível definir o veículo como principal.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
               ),
             if (repositorio != null)
               IconButton(
