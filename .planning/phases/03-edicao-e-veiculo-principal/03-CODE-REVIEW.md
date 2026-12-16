@@ -2,11 +2,9 @@
 phase: 03-edicao-e-veiculo-principal
 reviewed: 2026-12-16T00:00:00Z
 depth: standard
-files_reviewed: 4
+files_reviewed: 2
 files_reviewed_list:
   - src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart
-  - src/mobile/lib/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart
-  - src/mobile/lib/funcionalidades/veiculos/apresentacao/garagem_page.dart
   - src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart
 findings:
   critical: 0
@@ -19,10 +17,77 @@ status: issues_found
 
 # Phase 03: Code Review Report
 
-Este arquivo contem DUAS revisoes, em ordem cronologica inversa:
+Este arquivo contem TRES revisoes, em ordem cronologica inversa:
 
-1. **Revisao do plano 03-04 (gap D-20)** — estado material `4c09f23..a04b780` (esta secao; frontmatter acima refere-se a ela).
-2. **Revisao original dos planos 03-01..03-03** — preservada integralmente mais abaixo, com sua "Resolução" (historico; nao alterado).
+1. **Rodada 3 — re-revisao apos a correcao de WR-05/WR-06 (quick 261216-lst)** — estado material `785326e..9f3fdaf` (esta secao; frontmatter acima refere-se a ela).
+2. **Revisao do plano 03-04 (gap D-20)** — estado material `4c09f23..a04b780` — preservada integralmente abaixo (WR-05/WR-06 originais agora anotados como RESOLVIDOS na rodada 3; o texto original nao foi alterado).
+3. **Revisao original dos planos 03-01..03-03** — preservada integralmente mais abaixo, com sua "Resolução".
+
+---
+
+# Rodada 3 — re-revisao pos-correcao de WR-05 e WR-06
+
+**Reviewed:** 2026-12-16T00:00:00Z
+**Depth:** standard
+**Escopo:** commits cc55e72 (RED), 8c8a8ab (fix), a543f4e (teste WR-06), 8560f86 (SUMMARY) — intervalo `785326e..9f3fdaf`. Codigo: `detalhes_veiculo_page.dart`, `garagem_page_test.dart`. Contexto: `261216-lst-PLAN.md`, `261216-lst-SUMMARY.md`, `cadastro_veiculo_page.dart`, `garagem_page.dart`.
+**Status:** issues_found (0 Critical, 2 Warning, 2 Info)
+
+## Summary
+
+**WR-05: RESOLVIDO** no cenario especificado. `_processando` (linha 30) e ligado por `setState` antes do `await definirPrincipal` (108-109); `canPop: !_alterado && !_processando` (64) bloqueia o voltar do sistema/AppBar nos dois casos (sem e com edicao previa); `onPopInvokedWithResult` ignora o voltar enquanto `_processando` (66), entao nao ha pop duplicado (o `pop(context, true)` programatico da linha 111 nao passa por `didPop == false`); a estrela fica com `onPressed: null` (76). No sucesso a pagina sai com `true` e a garagem recarrega depois do commit da escrita; no erro, o `catch` restaura `_processando = false` (115), exibe a SnackBar e o voltar volta a funcionar (com `_alterado` devolve `true`). `context` apos `await` e guardado por `context.mounted` nas linhas 85, 110 e 114.
+
+**WR-06: RESOLVIDO.** O fake registra `principaisDefinidos` e passa a mutar `principal` (linhas 38-81 do teste); o teste "definir principal apos editar" asserta `principaisDefinidos == ['v1']`, parte de `principal: false` e exige o selo "Principal" apos a recarga (prova que recarregou depois da escrita), sem depender da contagem de `leituras`; novo teste com `principal: true` prova estrela ausente, `id` estavel e `principal` preservado apos editar.
+
+**Execucao:** `flutter test --no-pub test/funcionalidades/veiculos` em `src/mobile` — **53/53 aprovados**. RED verificado de forma independente: o conteudo de `cc55e72` (apenas testes novos, sobre o codigo de `785326e`) extraido por `git archive` em diretorio temporario (removido) executa com 11 aprovados e exatamente 2 falhas (os 2 testes novos A e B de voltar durante definir principal), compativel com a assercao de permanencia nos detalhes registrada no SUMMARY. Nenhum arquivo do repositorio foi alterado alem deste Markdown.
+
+Restam, porem, uma brecha residual na mesma classe de defeito (WR-07), uma lacuna de teste no caminho de erro que o proprio fix tocou (WR-08) e dois itens menores. Nenhuma regressao em 03-01..03-04 encontrada (cadastro/edicao, D-20, recarga da garagem, PopScope do formulario intactos; 53/53).
+
+## Warnings
+
+### WR-07: Voltar pode ficar preso para sempre se o usuario abrir "Editar" enquanto `definirPrincipal` esta em andamento
+
+**File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:109-111` (interacao com `:126-131` e `:64-66`)
+**Issue:** O botao Editar continua habilitado durante `_processando` (observacao ja registrada como fora de escopo de UX), mas ela produz um defeito real no fix: se o usuario tocar Editar entre o `setState(_processando = true)` e o fim de `definirPrincipal`, a rota `CadastroVeiculoPage` fica no topo. Ao concluir, `Navigator.pop(context, true)` (111) usa `Navigator.of(context)`, que remove a rota do TOPO (o formulario), nao a pagina de detalhes. `_editar` recebe `true`, ignora (`is! CadastroVeiculo`, linha 42) e a pagina de detalhes permanece com `_processando == true` e a estrela desabilitada: `canPop` fica `false` e `onPopInvokedWithResult` ignora o voltar (66) — o usuario nao consegue mais sair dos detalhes (AppBar e voltar do sistema bloqueados) e a garagem nao recarrega. O caminho de sucesso nunca restaura `_processando`, que so e restaurado no `catch`. A janela e curta (transacao sqlite local), mas e exatamente a janela que o WR-05 pretendia fechar, e o criterio "o voltar nunca fica preso" nao e atendido. Confianca: alta por analise da semantica de `Navigator.pop`; nao reproduzido por teste (revisor nao altera testes).
+**Fix:** Sem mudar UX, tornar o sucesso robusto a rota atual: antes do pop, verificar `ModalRoute.of(context)?.isCurrent == true`; caso contrario, nao dar pop no topo, e sim sinalizar o resultado e liberar a pagina:
+```dart
+await repositorio.definirPrincipal(veiculo.id);
+if (!context.mounted) return;
+if (ModalRoute.of(context)?.isCurrent ?? false) {
+  Navigator.pop(context, true);
+} else {
+  setState(() {
+    _processando = false;
+    _alterado = true; // garante recarga da garagem quando sair
+  });
+}
+```
+(alternativa: desabilitar Editar com `_processando`, o que exige decisao de UX do usuario.) Adicionar teste: tocar Editar durante o bloqueio, completar, e assertar que o formulario nao e fechado indevidamente / o voltar continua funcional.
+
+### WR-08: Caminho de erro de `definirPrincipal` (restauracao de `_processando`) sem nenhum teste
+
+**File:** `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart:279-326` (testes A/B cobrem so sucesso); `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:113-123`
+**Issue:** O ponto de maior risco do fix de WR-05 — `_processando` ser restaurado e o voltar/estrela voltarem a funcionar apos falha — nao e exercitado: nao ha teste que faca `definirPrincipal` lancar (busca por `Não foi possível definir`/`throw` em `test/funcionalidades/veiculos` so encontra o erro de leitura da garagem). Remover a linha 115 (`setState(() => _processando = false)`) mantem os 53 testes verdes e prenderia o usuario nos detalhes apos qualquer falha de escrita. O mesmo vale para o WR-01 original (SnackBar sem teste).
+**Fix:** Acrescentar teste com o fake lancando em `definirPrincipal` (ex.: completer que completa com `completeError`): apos o erro, assertar a SnackBar "Não foi possível definir o veículo como principal.", estrela com `onPressed != null` e que `handlePopRoute`/`pageBack` sai dos detalhes (e, com edicao previa, devolve `true`/recarrega).
+
+## Info
+
+### IN-05: `_processando` nao cobre a janela de `listarAtivos` + dialogo de confirmacao
+
+**File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:76-108`
+**Issue:** A flag so e ligada apos a confirmacao. Durante `await listarAtivos()` (80-84) a estrela ainda esta habilitada: toque duplo rapido abre dois dialogos empilhados, e confirmar ambos chama `definirPrincipal` duas vezes (idempotente, sem corrupcao, mas redundante). Outro efeito: `setState` na linha 108 roda sem `mounted` apos `await showDialog`; se a pagina tiver sido desmontada, o `setState` lanca e o erro e engolido pelo `catch` (que retorna por `!context.mounted`) — correto por acaso, nao por construcao.
+**Fix:** (opcional) ligar `_processando` ja no inicio do `onPressed` (try/finally que restaura quando cancelar o dialogo) e checar `context.mounted` antes do `setState` da linha 108.
+
+### IN-06: Itens IN-03 e IN-04 da rodada anterior permanecem em aberto (fora de escopo por decisao do orquestrador)
+
+**File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart` / `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart`
+**Issue:** Nao tratados nesta rodada, conforme decisao do orquestrador. Observacao: o teste "edição retorna aos detalhes..." (141-197) continua com fixture/abertura inline duplicada em vez de `_repositorioUnico`/`_abrirDetalhes`, e `_encerrar` ainda so roda se as `expect` passarem (IN-04).
+**Fix:** Sem acao nesta fase; registrado apenas para rastreabilidade (nao contado no total desta rodada alem deste item informativo).
+
+---
+
+_Reviewed (rodada 3): 2026-12-16T00:00:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
 
 ---
 
@@ -49,6 +114,8 @@ Restam dois pontos de robustez (um deles preexistente mas agora ao lado do `PopS
 
 ### WR-05: Voltar durante `definirPrincipal` em andamento deixa a garagem stale (ou recarrega antes do commit)
 
+> **RESOLVIDO na rodada 3** (fix `8c8a8ab`, teste RED `cc55e72`; ver brecha residual WR-07).
+
 **File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:100-104` (interacao com `:60-64`)
 **Issue:** Entre o fechamento do dialogo de confirmacao e o fim de `await repositorio.definirPrincipal(veiculo.id)` a tela continua interativa. Se o usuario acionar o voltar nesse intervalo:
 - sem edicao previa (`_alterado == false`): `canPop` e `true`, a rota sai com `null`; ao terminar a escrita, `context.mounted` e `false` (linha 102) e a garagem nunca recarrega, ficando com o principal antigo apesar do sucesso da escrita (mesmo padrao do WR-02 original, agora na estrela);
@@ -64,6 +131,8 @@ onPopInvokedWithResult: (didPop, _) {
 e `onPressed: _processando ? null : () async { ... }` com `_processando = true/false` em `try/finally`.
 
 ### WR-06: Teste "definir principal apos editar" nao prova identidade/principal preservados e acopla-se a contagem interna de leituras
+
+> **RESOLVIDO na rodada 3** (`a543f4e`).
 
 **File:** `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart:56-57, 69-82, 256-278`
 **Issue:** O requisito do D-20 inclui preservar `id`/`ativo`/`principal` apos editar. Na cobertura atual:
