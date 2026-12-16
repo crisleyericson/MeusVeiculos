@@ -138,4 +138,60 @@ void main() {
     expect(app.locale, const Locale('pt', 'BR'));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'definir principal nos detalhes recarrega a lista da garagem',
+    (tester) async {
+      const veiculo = Veiculo(
+        id: 'v1',
+        ativo: true,
+        principal: false,
+        apelido: 'Carro',
+      );
+      const veiculoPrincipal = Veiculo(
+        id: 'v1',
+        ativo: true,
+        principal: true,
+        apelido: 'Carro',
+      );
+      final controladorRepo = RepositorioTeste([
+        () async => [veiculo],
+        () async => [veiculoPrincipal],
+      ]);
+      final controlador = ControladorGaragem(controladorRepo);
+      final paginaRepo = RepositorioTeste([
+        () async => [veiculo],
+      ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GaragemPage(
+            controlador: controlador,
+            repositorio: paginaRepo,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Carro'), findsOneWidget);
+      expect(find.text('Principal'), findsNothing);
+
+      await tester.tap(find.text('Carro'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Definir como principal'));
+      await tester.pumpAndSettle();
+
+      expect(
+        controladorRepo.leituras,
+        2,
+        reason:
+            'controlador.carregar() deve recarregar apos definir principal',
+      );
+      expect(find.text('Principal'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      controlador.dispose();
+    },
+  );
 }

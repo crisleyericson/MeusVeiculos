@@ -4,6 +4,7 @@ import 'estado_garagem.dart';
 import 'cadastro_veiculo_page.dart';
 import 'detalhes_veiculo_page.dart';
 import 'formatadores_veiculo.dart';
+import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 import '../dominio/veiculo_regras.dart';
 
@@ -25,6 +26,17 @@ class GaragemPage extends StatelessWidget {
 
   final ControladorGaragem controlador;
   final VeiculoRepositorio repositorio;
+
+  Future<void> _abrirDetalhes(BuildContext context, Veiculo veiculo) async {
+    final atualizado = await Navigator.push<Object?>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            DetalhesVeiculoPage(veiculo: veiculo, repositorio: repositorio),
+      ),
+    );
+    if (atualizado != null) await controlador.carregar();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,20 +101,7 @@ class GaragemPage extends StatelessWidget {
                     subtitle: Text(
                       '${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}',
                     ),
-                    onTap: () async {
-                      final atualizado = await Navigator.push<Object?>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DetalhesVeiculoPage(
-                            veiculo: veiculos[i],
-                            repositorio: repositorio,
-                          ),
-                        ),
-                      );
-                      if (atualizado is CadastroVeiculo) {
-                        await controlador.carregar();
-                      }
-                    },
+                    onTap: () => _abrirDetalhes(context, veiculos[i]),
                   ),
               if (veiculos.any((v) => v.principal))
                 const Padding(
@@ -119,20 +118,7 @@ class GaragemPage extends StatelessWidget {
                     title: Text(
                       veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
                     ),
-                    onTap: () async {
-                      final atualizado = await Navigator.push<Object?>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DetalhesVeiculoPage(
-                            veiculo: veiculos[i],
-                            repositorio: repositorio,
-                          ),
-                        ),
-                      );
-                      if (atualizado is CadastroVeiculo) {
-                        await controlador.carregar();
-                      }
-                    },
+                    onTap: () => _abrirDetalhes(context, veiculos[i]),
                   ),
               Padding(
                 padding: const EdgeInsets.all(16),
