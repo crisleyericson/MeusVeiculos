@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show OrderingTerm, Value;
+import 'package:drift/drift.dart' show Expression, OrderingTerm, Value;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
 
@@ -11,9 +11,10 @@ import '../dominio/veiculo_repositorio.dart';
 /// Os tipos gerados pelo Drift ficam restritos a este arquivo; o contrato
 /// devolve apenas entidades de dominio.
 class VeiculoRepositorioLocal implements VeiculoRepositorio {
-  VeiculoRepositorioLocal(this._banco);
+  VeiculoRepositorioLocal(this._banco, {this.antesDeMarcarPrincipal});
 
   final BancoLocal _banco;
+  final void Function()? antesDeMarcarPrincipal;
 
   @override
   Future<String> cadastrar(CadastroVeiculo cadastro) async {
@@ -76,6 +77,20 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<void> definirPrincipal(String id) async {
+    await _banco.transaction(() async {
+      await (_banco.update(_banco.veiculos)
+            ..where((t) => t.ativo.equals(true)))
+          .write(const VeiculosCompanion(principal: Value(false)));
+      antesDeMarcarPrincipal?.call();
+      final alteradas = await (_banco.update(_banco.veiculos)
+            ..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(true)])))
+          .write(const VeiculosCompanion(principal: Value(true)));
+      if (alteradas == 0) throw StateError('Veículo ativo não encontrado.');
+    });
   }
 
   @override

@@ -138,6 +138,37 @@ void main() {
     },
   );
 
+  test('define o primeiro principal e substitui somente ativos', () async {
+    final primeiro = await banco.inserirVeiculo();
+    final segundo = await banco.inserirVeiculo();
+    await banco.into(banco.veiculos).insert(
+          VeiculosCompanion.insert(id: 'inativo', ativo: const Value(false)),
+        );
+
+    await repositorio.definirPrincipal(primeiro);
+    await repositorio.definirPrincipal(segundo);
+
+    final linhas = await banco.select(banco.veiculos).get();
+    expect(linhas.singleWhere((l) => l.id == primeiro).principal, isFalse);
+    expect(linhas.singleWhere((l) => l.id == segundo).principal, isTrue);
+    expect(linhas.singleWhere((l) => l.id == 'inativo').principal, isFalse);
+  });
+
+  test('rollback preserva principal quando a marcação falha', () async {
+    final primeiro = await banco.inserirVeiculo();
+    final segundo = await banco.inserirVeiculo();
+    await repositorio.definirPrincipal(primeiro);
+    final comFalha = VeiculoRepositorioLocal(
+      banco,
+      antesDeMarcarPrincipal: () => throw StateError('falha injetada'),
+    );
+
+    expect(() => comFalha.definirPrincipal(segundo), throwsStateError);
+    final linhas = await banco.select(banco.veiculos).get();
+    expect(linhas.singleWhere((l) => l.id == primeiro).principal, isTrue);
+    expect(linhas.singleWhere((l) => l.id == segundo).principal, isFalse);
+  });
+
   test('schema de producao esta versionado desde a primeira versao', () {
     expect(banco.schemaVersion, 2);
   });

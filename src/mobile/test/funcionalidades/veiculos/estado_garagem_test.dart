@@ -17,6 +17,9 @@ class _RepositorioFake implements VeiculoRepositorio {
   Future<void> atualizar(String id, CadastroVeiculo cadastro) async {}
 
   @override
+  Future<void> definirPrincipal(String id) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() async {
     final resposta =
         _respostas[leituras < _respostas.length
