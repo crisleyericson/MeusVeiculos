@@ -36,16 +36,36 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     text: widget.veiculo?.placaNormalizada ?? '',
   );
   late final _controles = [_apelido, _marca, _modelo, _ano, _odometro, _placa];
-  late final _iniciais = _controles.map((c) => c.text).toList();
+  late final _iniciais = _controles.map(_normalizar).toList();
   bool _salvando = false;
   String? _erro;
   bool get _alterado => _controles.asMap().entries.any(
-    (e) => e.value.text.trim() != _iniciais[e.key].trim(),
+    (e) => _normalizar(e.value) != _iniciais[e.key],
   );
+
+  String _normalizar(TextEditingController controller) {
+    final valor = controller.text.trim();
+    return controller == _placa
+        ? (VeiculoRegras.normalizarPlaca(valor) ?? '')
+        : valor;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final controller in _controles) controller.addListener(_formularioAlterado);
+  }
+
+  void _formularioAlterado() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
-    for (final c in _controles) c.dispose();
+    for (final c in _controles) {
+      c.removeListener(_formularioAlterado);
+      c.dispose();
+    }
     super.dispose();
   }
 

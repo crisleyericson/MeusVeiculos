@@ -35,6 +35,39 @@ void main() {
 
   tearDown(() => banco.close());
 
+  testWidgets('edição habilita salvar após digitação e limpa ao restaurar', (
+    tester,
+  ) async {
+    await repositorio.cadastrar(CadastroVeiculo(
+      apelido: 'Original',
+      marca: 'Marca',
+      modelo: 'Modelo',
+      ano: 2024,
+      odometroInicialKm: 100,
+      placaNormalizada: 'ABC1234',
+    ));
+    final veiculo = (await repositorio.listarAtivos()).single;
+
+    await tester.pumpWidget(MaterialApp(
+      home: CadastroVeiculoPage(repositorio: repositorio, veiculo: veiculo),
+    ));
+    final botao = find.widgetWithText(FilledButton, 'Salvar veículo');
+    expect(tester.widget<FilledButton>(botao).onPressed, isNull);
+
+    final apelido = find.byType(TextFormField).at(0);
+    await tester.enterText(apelido, 'Alterado');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
+
+    await tester.enterText(apelido, 'Original');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(botao).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextFormField).at(4), 'abc-1234');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(botao).onPressed, isNull);
+  });
+
   testWidgets(
     'placa duplicada exibe mensagem especifica e preserva os campos preenchidos',
     (tester) async {
