@@ -71,46 +71,67 @@ class GaragemPage extends StatelessWidget {
           GaragemComDados(:final veiculos) => ListView(
             key: chaveGaragemDados,
             children: [
-              if (veiculos.any((v) => v.principal)) const Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text('Principal', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ),
+              if (veiculos.any((v) => v.principal))
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Text(
+                    'Principal',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
               for (var i = 0; i < veiculos.length; i++)
                 if (!veiculos.any((v) => v.principal) || veiculos[i].principal)
                   ListTile(
-                  leading: const Icon(Icons.directions_car),
-                  title: Text(
-                    veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
-                  ),
-                  subtitle: Text(
-                    '${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}',
-                  ),
-                  onTap: () async {
-                    final atualizado = await Navigator.push<Object?>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => DetalhesVeiculoPage(
-                          veiculo: veiculos[i],
-                          repositorio: repositorio,
+                    leading: const Icon(Icons.directions_car),
+                    title: Text(
+                      veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
+                    ),
+                    subtitle: Text(
+                      '${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}',
+                    ),
+                    onTap: () async {
+                      final atualizado = await Navigator.push<Object?>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DetalhesVeiculoPage(
+                            veiculo: veiculos[i],
+                            repositorio: repositorio,
+                          ),
                         ),
-                      ),
-                    );
-                    if (atualizado is CadastroVeiculo)
-                      await controlador.carregar();
-                  },
+                      );
+                      if (atualizado is CadastroVeiculo) {
+                        await controlador.carregar();
+                      }
+                    },
+                  ),
+              if (veiculos.any((v) => v.principal))
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Text(
+                    'Outros veículos',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ),
-              if (veiculos.any((v) => v.principal)) const Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-                child: Text('Outros veículos', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ),
               for (var i = 0; i < veiculos.length; i++)
                 if (veiculos.any((v) => v.principal) && !veiculos[i].principal)
                   ListTile(
                     leading: const Icon(Icons.directions_car),
-                    title: Text(veiculos[i].apelido ?? 'Veículo com cadastro incompleto'),
+                    title: Text(
+                      veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
+                    ),
                     onTap: () async {
-                      final atualizado = await Navigator.push<Object?>(context, MaterialPageRoute(builder: (_) => DetalhesVeiculoPage(veiculo: veiculos[i], repositorio: repositorio)));
-                      if (atualizado is CadastroVeiculo) await controlador.carregar();
+                      final atualizado = await Navigator.push<Object?>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DetalhesVeiculoPage(
+                            veiculo: veiculos[i],
+                            repositorio: repositorio,
+                          ),
+                        ),
+                      );
+                      if (atualizado is CadastroVeiculo) {
+                        await controlador.carregar();
+                      }
                     },
                   ),
               Padding(

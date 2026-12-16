@@ -53,7 +53,9 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   @override
   void initState() {
     super.initState();
-    for (final controller in _controles) controller.addListener(_formularioAlterado);
+    for (final controller in _controles) {
+      controller.addListener(_formularioAlterado);
+    }
   }
 
   void _formularioAlterado() {
@@ -112,12 +114,14 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
         odometroInicialKm: int.parse(_odometro.text.trim()),
         placaNormalizada: _placa.text,
       );
-      if (widget.veiculo == null)
+      if (widget.veiculo == null) {
         await widget.repositorio.cadastrar(cadastro);
-      else
+      } else {
         await widget.repositorio.atualizar(widget.veiculo!.id, cadastro);
-      if (mounted)
+      }
+      if (mounted) {
         Navigator.pop(context, widget.veiculo == null ? true : cadastro);
+      }
     } on CadastroVeiculoInvalido catch (e) {
       setState(() => _erro = e.erros.values.first);
     } on PlacaDuplicada {
@@ -135,8 +139,11 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_alterado || _salvando,
     onPopInvokedWithResult: (didPop, _) async {
-      if (!didPop && !_salvando && await _voltar() && mounted)
+      if (!didPop && !_salvando) {
+        final deveVoltar = await _voltar();
+        if (!context.mounted || !deveVoltar) return;
         Navigator.pop(context);
+      }
     },
     child: Scaffold(
       appBar: AppBar(
@@ -197,7 +204,10 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
               onPressed: _salvando
                   ? null
                   : () async {
-                      if (await _voltar() && mounted) Navigator.pop(context);
+                      if (await _voltar()) {
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                      }
                     },
               child: const Text('Cancelar'),
             ),
