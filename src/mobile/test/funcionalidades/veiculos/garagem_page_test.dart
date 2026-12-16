@@ -434,6 +434,55 @@ void main() {
     },
   );
 
+  testWidgets(
+    'falha ao definir principal restaura a estrela e libera o voltar com aviso',
+    (tester) async {
+      final repositorio = _repositorioUnico(principal: false)
+        ..bloqueioDefinirPrincipal = Completer<void>();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Definir como principal'),
+      );
+      await tester.pumpAndSettle();
+      expect(repositorio.principaisDefinidos, ['v1']);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.star_border),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      repositorio.bloqueioDefinirPrincipal!.completeError(
+        StateError('falha simulada'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Não foi possível definir o veículo como principal.'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Editar'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.star_border),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Principal'), findsNothing);
+      await _encerrar(tester, controlador);
+    },
+  );
+
   testWidgets('apresenta carregamento e garagem vazia em português', (
     tester,
   ) async {
