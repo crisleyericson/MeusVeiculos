@@ -29,6 +29,7 @@ class DetalhesVeiculoPage extends StatelessWidget {
               final possuiPrincipal = (await repositorio!.listarAtivos()).any(
                 (outro) => outro.principal && outro.id != veiculo.id,
               );
+              if (!context.mounted) return;
               final confirmar = await showDialog<bool>(
                 context: context,
                 builder: (context) => AlertDialog(
@@ -51,7 +52,8 @@ class DetalhesVeiculoPage extends StatelessWidget {
               );
               if (confirmar == true) {
                 await repositorio!.definirPrincipal(veiculo.id);
-                if (context.mounted) Navigator.pop(context, true);
+                if (!context.mounted) return;
+                Navigator.pop(context, true);
               }
             },
           ),
@@ -69,8 +71,9 @@ class DetalhesVeiculoPage extends StatelessWidget {
                   ),
                 ),
               );
-              if (atualizado is CadastroVeiculo && context.mounted)
+              if (atualizado is CadastroVeiculo && context.mounted) {
                 Navigator.pop(context, atualizado);
+              }
             },
           ),
       ],
