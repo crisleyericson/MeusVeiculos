@@ -1,40 +1,47 @@
 ---
 phase: 03-edicao-e-veiculo-principal
-verified: 2026-12-15T00:00:00Z
-status: human_needed
+verified: 2026-12-16T00:00:00Z
+status: gaps_found
 score: 7/7 must-haves verified
 covered_files:
   - ".planning/phases/03-edicao-e-veiculo-principal/03-01-PLAN.md"
   - ".planning/phases/03-edicao-e-veiculo-principal/03-01-SUMMARY.md"
   - ".planning/phases/03-edicao-e-veiculo-principal/03-02-PLAN.md"
   - ".planning/phases/03-edicao-e-veiculo-principal/03-02-SUMMARY.md"
-  - "src/mobile/lib/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-03-PLAN.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-03-SUMMARY.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-04-PLAN.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-04-SUMMARY.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-05-PLAN.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-05-SUMMARY.md"
+  - ".planning/phases/03-edicao-e-veiculo-principal/03-UAT.md"
   - "src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart"
-  - "src/mobile/lib/funcionalidades/veiculos/apresentacao/estado_garagem.dart"
-  - "src/mobile/lib/funcionalidades/veiculos/apresentacao/garagem_page.dart"
-  - "src/mobile/lib/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart"
-  - "src/mobile/lib/funcionalidades/veiculos/dominio/veiculo_regras.dart"
-  - "src/mobile/lib/funcionalidades/veiculos/dominio/veiculo_repositorio.dart"
-  - "src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart"
-  - "src/mobile/test/funcionalidades/veiculos/estado_garagem_test.dart"
   - "src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart"
-  - "src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart"
-covered_digest: "v4:sha256:6787a19abbfd647fc9964d700d4acabe7a0c4844d8867940c23ffb200e3fcee9"
+covered_digest: "v4:sha256:d760dd8654e1518ce5b725824d10b2529001b7261cd7a67283fe4adabb332e7d"
 behavior_unverified: 0
 overrides_applied: 0
+gaps:
+  - truth: "A validação Mobile UAT da Fase 03 é executada no Pixel8 solicitado"
+    status: failed
+    reason: "O dispositivo Pixel8 não está disponível nesta sessão; o gate obrigatório permanece bloqueado e não pode ser simulado como sucesso."
+    artifacts:
+      - path: ".planning/phases/03-edicao-e-veiculo-principal/03-UAT.md"
+        issue: "Mobile UAT registrado como BLOCKED — human_needed."
+    missing:
+      - "Executar os cenários de edição, principal, cancelamento, salvamento e concorrência em um Pixel8 disponível."
 human_verification:
-  - test: "No Android, editar um veículo por completo, salvar, fechar o aplicativo e reabri-lo; em seguida abrir os detalhes e a garagem novamente."
-    expected: "Os dados editados permanecem após a recarga/cold start, o mesmo veículo mantém sua identidade, e a garagem exibe os valores atualizados."
-    why_human: "O UAT Android confirmou abertura, garagem, detalhes e tela de edição, mas não confirmou persistência/recarga end-to-end: a edição via ADB concatenou texto e foi encerrada sem salvar."
+  - test: "No Pixel8, abrir veículo, definir principal com edição aberta, cancelar e depois salvar uma edição; fechar e reabrir o app. Repetir os fluxos com operações concorrentes controladas."
+    expected: "O formulário permanece aberto após definir principal; cancelar descarta somente alterações do formulário; salvar mantém-se nos detalhes; o principal é claramente identificado; a garagem recarrega; a identidade e os dados persistidos permanecem corretos e respostas antigas não substituem dados novos."
+    why_human: "O gate Mobile UAT exige validação no dispositivo representativo solicitado e não pode ser substituído por testes Flutter ou por outro dispositivo sem autorização explícita."
 ---
 
-# Phase 3: Edição e veículo principal Verification Report
+# Phase 3: Edição e veículo principal — Verificação Final
 
 **Phase Goal:** Usuário consegue manter os dados da garagem e escolher no máximo um veículo ativo como principal, com indicação clara na visão da garagem.
 
-**Verified:** 2026-12-15
-**Status:** human_needed
-**Re-verification:** No — initial verification
+**Verified:** 2026-12-16
+**Status:** gaps_found
+**Re-verification:** Yes — após execução do plano 03-05; Mobile UAT ainda bloqueado
 
 ## Goal Achievement
 
@@ -42,90 +49,77 @@ human_verification:
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | Usuário consegue editar os dados de um veículo sem alterar sua identidade persistida, inclusive complementar campos ausentes de registros legados migrados na Fase 2. | VERIFIED | `cadastro_veiculo_page.dart` chama `atualizar` com o id original; o repositório executa UPDATE por id; testes de domínio/persistência e suíte passaram. |
-| 2 | O app impede edição que reduza o odômetro atual do veículo e informa o motivo em português brasileiro. | VERIFIED | Regra de edição em `veiculo_regras.dart` valida a não redução; testes direcionados de domínio e persistência passaram. |
-| 3 | Usuário consegue definir um veículo ativo como principal e o app mantém no máximo um principal. | VERIFIED | `definirPrincipal` filtra veículo ativo e altera principal em transação; teste de substituição, inativo e rollback passou. |
-| 4 | O veículo principal fica claramente identificado e priorizado na garagem; quando não há principal, a abertura ocorre na visão geral da garagem. | VERIFIED | `garagem_page.dart` renderiza as seções `Principal` e `Outros veículos`; `estado_garagem.dart` preserva a visão geral sem principal; testes direcionados passaram. |
-| 5 | Definir o primeiro principal exige confirmação explícita, e cancelar não persiste. | VERIFIED | `detalhes_veiculo_page.dart` usa a pergunta exata `Definir este veículo como principal?` e ações `Cancelar`/`Definir como principal`; a operação só é chamada após confirmação; testes de detalhes passaram. |
-| 6 | Substituir o principal desmarca o anterior e marca o novo em transação única, sem promover inativo. | VERIFIED | `veiculo_repositorio_local.dart` realiza a operação transacional e mantém a injeção de falha para rollback; teste de persistência passou. |
-| 7 | A garagem é recarregada após edição ou definição do principal. | VERIFIED | O fluxo de detalhes retorna o resultado atualizado e a garagem dispara recarga; testes de estado, garagem e detalhes passaram. |
+| 1 | Usuário consegue editar os dados sem alterar a identidade persistida, inclusive registros legados. | VERIFIED | Formulário usa o id original; adaptador atualiza por id; testes de edição e persistência passaram. |
+| 2 | O app impede reduzir o odômetro e informa o motivo em pt-BR. | VERIFIED | Regra de domínio e testes direcionados cobrem a rejeição. |
+| 3 | Usuário define um veículo ativo como principal e há no máximo um principal. | VERIFIED | Operação transacional, filtro de ativo e testes de substituição/rollback passaram. |
+| 4 | O principal é identificado/priorizado; sem principal, a abertura permanece na visão geral. | VERIFIED | Garagem renderiza seções Principal/Outros e estado sem principal; testes passaram. |
+| 5 | Definição de principal durante edição reconcilia a entidade persistida e preserva cancelar/salvar. | VERIFIED | Teste nomeado de 03-05 passou; implementação relê por id e não reaplica flag obsoleta. |
+| 6 | Leituras antigas não substituem respostas persistidas mais recentes. | VERIFIED | Testes de concorrência e ordens adversas do plano 03-05 passaram na suíte. |
+| 7 | Salvar permanece nos detalhes, cancelar descarta alterações e sair recarrega a garagem. | VERIFIED | Testes de navegação, estado e detalhes passaram; retorno não nulo dispara recarga. |
 
-**Score:** 7/7 truths verified (0 present, behavior-unverified)
+**Score:** 7/7 truths verified
 
 ## Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |---|---|---|---|
-| `src/mobile/lib/funcionalidades/veiculos/dominio/veiculo_repositorio.dart` | Contratos `atualizar` e `definirPrincipal` | VERIFIED | Contratos presentes e consumidos pela apresentação/adaptador. |
-| `src/mobile/lib/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart` | UPDATE por id e principal único transacional | VERIFIED | Implementação substantiva com validação, UPDATE por identidade e transação aguardada. |
-| `src/mobile/lib/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart` | Formulário em modo edição | VERIFIED | Formulário preenchido, dirty state, validação e chamada de atualização. |
-| `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart` | Edição e diálogo de principal | VERIFIED | Ações conectadas ao repositório e confirmação explícita. |
-| `src/mobile/lib/funcionalidades/veiculos/apresentacao/garagem_page.dart` | Priorização e seções do principal | VERIFIED | Dados do estado são renderizados nas seções corretas. |
-| `src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart` | Testes de atualização/principal/rollback | VERIFIED | Testes direcionados passaram. |
-| `src/mobile/test/funcionalidades/veiculos/estado_garagem_test.dart` | Recarga e estados com/sem principal | VERIFIED | Testes direcionados passaram. |
+| `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart` | Reconciliação por id e proteção contra respostas obsoletas | VERIFIED | Implementação substantiva, usada pela navegação e pelos fluxos de edição/principal. |
+| `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart` | Regressões determinísticas de navegação e concorrência | VERIFIED | Testes nomeados, Completers e cenários adversos presentes e executados. |
 
 ## Key Link Verification
 
 | From | To | Via | Status | Details |
 |---|---|---|---|---|
-| `cadastro_veiculo_page.dart` | `veiculo_repositorio.dart` | `atualizar(id, dados)` | WIRED | O formulário chama o contrato com o id persistido. |
-| `detalhes_veiculo_page.dart` | `veiculo_repositorio.dart` | `definirPrincipal` após confirmação | WIRED | A chamada ocorre somente no caminho confirmado. |
-| `veiculo_repositorio_local.dart` | `veiculos.dart` | UPDATE/transação | WIRED | Adaptador executa escritas locais por id e operação transacional. |
-| `estado_garagem.dart` | `garagem_page.dart` | principal e lista completa | WIRED | A página renderiza o estado derivado sem consultar o banco diretamente. |
+| `detalhes_veiculo_page.dart` | `veiculo_repositorio.dart` | `listarAtivos` e correspondência pelo id | WIRED | A entidade persistida é relida após operações relevantes. |
+| `garagem_page_test.dart` | `detalhes_veiculo_page.dart` | Fluxos com Completer e formulário | WIRED | Testes exercitam edição, principal, cancelamento e conclusão fora de ordem. |
 
 ## Data-Flow Trace (Level 4)
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 |---|---|---|---|---|
-| `estado_garagem.dart` | veículos ativos/principal | `VeiculoRepositorio.listarAtivos()` | Yes | FLOWING |
-| `garagem_page.dart` | seções Principal/Outros veículos | estado carregado do repositório | Yes | FLOWING |
-| `detalhes_veiculo_page.dart` | veículo atualizado | resultado da rota após `atualizar`/`definirPrincipal` | Yes | FLOWING |
-| `veiculo_repositorio_local.dart` | linha do veículo | banco Drift local | Yes | FLOWING |
+| `detalhes_veiculo_page.dart` | veículo exibido | repositório local por id | Yes | FLOWING |
+| `garagem_page.dart` | principal e lista ativa | `listarAtivos()` após retorno da rota | Yes | FLOWING |
 
 ## Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |---|---|---|---|
-| Suíte Flutter | `cd src/mobile && flutter test` | PASS, 46 testes | PASS |
-| Análise estática | `cd src/mobile && flutter analyze` | PASS sem erros; avisos informativos preexistentes/estilísticos | PASS |
-| Persistência e principal | `cd src/mobile && flutter test test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart` | PASS, 19 testes | PASS |
-| Garagem, estado e detalhes | Testes direcionados correspondentes | PASS, 12 testes | PASS |
+| Teste alvo 03-05 | `cd src/mobile && flutter test test/funcionalidades/veiculos/garagem_page_test.dart --plain-name "principal concluido durante edicao e refletido ao cancelar"` | PASS | PASS |
+| Testes direcionados | `flutter test test/funcionalidades/veiculos/garagem_page_test.dart test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart` | PASS, 20/20 | PASS |
+| Análise | `flutter analyze` | PASS, sem issues | PASS |
+| Suíte Flutter | `flutter test` | PASS, 61/61 | PASS |
 
 ## Probe Execution
 
-Não aplicável — a fase não declara probe executável `probe-*.sh`.
+Não aplicável: nenhum probe `probe-*.sh` declarado ou requerido pela fase.
+
+## Mobile UAT
+
+**BLOCKED — human_needed.** `flutter devices` encontrou apenas `sdk gphone64 x86 64` (`emulator-5554`), Windows e Chrome; nenhum Pixel8. Evidência detalhada em `03-UAT.md`. Não houve simulação de sucesso.
 
 ## Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |---|---|---|---|---|
-| VEIC-06 | 03-01-PLAN.md | Editar preservando identidade, inclusive legado | SATISFIED | Contrato UPDATE por id, formulário de edição e testes passaram. |
-| VEIC-07 | 03-01-PLAN.md | Odômetro não pode diminuir | SATISFIED | Regra de domínio e testes direcionados passaram. |
-| VEIC-08 | 03-02-PLAN.md | No máximo um principal ativo | SATISFIED | Transação, filtro de ativo e rollback testados. |
-| VEIC-09 | 03-02-PLAN.md | Principal identificado e priorizado | SATISFIED | Seções `Principal`/`Outros veículos` e testes passaram. |
-| VEIC-13 | 03-02-PLAN.md | Sem principal, visão geral | SATISFIED | Estado sem principal preserva a visão geral e não promove veículo. |
+| VEIC-06 | 03-01/03-05 | Editar preservando identidade, inclusive legado | SATISFIED | UPDATE por id, reconciliação e testes. |
+| VEIC-07 | 03-01 | Odômetro não diminui | SATISFIED | Regra e testes de domínio. |
+| VEIC-08 | 03-02/03-05 | No máximo um principal ativo | SATISFIED | Transação, concorrência e rollback testados. |
+| VEIC-09 | 03-02/03-05 | Principal identificado/priorizado | SATISFIED | Seções e recarga testadas. |
+| VEIC-13 | 03-02 | Sem principal, visão geral | SATISFIED | Estado e teste de garagem. |
 
 ## Anti-Patterns Found
 
-| File | Line | Pattern | Severity | Impact |
-|---|---:|---|---|---|
-| — | — | Nenhum blocker identificado nos arquivos cobertos | — | Os testes e a análise passaram. |
+Nenhum blocker de stub, dívida não referenciada ou implementação vazia foi identificado nos arquivos cobertos.
 
 ## Human Verification Required
 
-### Persistência e recarga end-to-end no Android
-
-**Test:** No Android, abrir um veículo existente, editar os campos, salvar explicitamente, fechar o aplicativo, reabrir e consultar detalhes e garagem.
-
-**Expected:** A edição é persistida e recarregada end-to-end; o veículo mantém a mesma identidade, os dados editados aparecem nos detalhes e a garagem reflete a alteração.
-
-**Why human:** A UAT Android parcial confirmou abertura, garagem, detalhes e tela de edição, mas não confirmou persistência/recarga end-to-end porque a edição por ADB concatenou texto e foi encerrada sem salvar.
+1. Disponibilizar um Pixel8 e executar os cenários descritos em `03-UAT.md`. O gate é obrigatório para Flutter/Mobile e permanece pendente; testes automatizados não o substituem.
 
 ## Gaps Summary
 
-A evidência automatizada da implementação está verde: testes direcionados, suíte Flutter e build/análise já passaram, e o HEAD contém a correção do diálogo de substituição do principal. A fase ainda não pode ser declarada concluída porque a UAT Android não concluiu o cenário de edição com salvamento, fechamento e recarga. É necessária uma repetição manual desse fluxo com entrada limpa e salvamento confirmado.
+A implementação e os testes da Fase 03 estão verificados, incluindo o plano 03-05 e a reconciliação de estado concorrente. A fase não pode ser concluída porque o Mobile UAT obrigatório no Pixel8 está bloqueado por indisponibilidade do dispositivo. Não iniciar a Fase 04 até executar esse gate ou obter decisão explícita compatível com a política do projeto.
 
 ---
 
-_Verified: 2026-12-15_
+_Verified: 2026-12-16T00:00:00Z_
 _Verifier: Claude (gsd-verifier)_
