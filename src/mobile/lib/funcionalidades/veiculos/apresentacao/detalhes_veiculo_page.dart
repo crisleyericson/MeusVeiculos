@@ -26,11 +26,14 @@ class DetalhesVeiculoPage extends StatelessWidget {
             icon: const Icon(Icons.star_border),
             tooltip: 'Definir como principal',
             onPressed: () async {
+              final possuiPrincipal = (await repositorio!.listarAtivos()).any(
+                (outro) => outro.principal && outro.id != veiculo.id,
+              );
               final confirmar = await showDialog<bool>(
                 context: context,
                 builder: (context) => AlertDialog(
                   title: Text(
-                    veiculo.principal
+                    possuiPrincipal
                         ? 'Substituir veículo principal?'
                         : 'Definir este veículo como principal?',
                   ),

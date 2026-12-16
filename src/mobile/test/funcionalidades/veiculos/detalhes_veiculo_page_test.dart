@@ -2,6 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
+
+class _RepositorioTeste implements VeiculoRepositorio {
+  _RepositorioTeste(this.veiculos);
+  final List<Veiculo> veiculos;
+  int definicoes = 0;
+
+  @override
+  Future<void> atualizar(String id, CadastroVeiculo cadastro) async {}
+
+  @override
+  Future<void> definirPrincipal(String id) async => definicoes++;
+
+  @override
+  Future<List<Veiculo>> listarAtivos() async => veiculos;
+
+  @override
+  Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
+}
 
 void main() {
   testWidgets('formata placa antiga como na garagem', (tester) async {
@@ -17,5 +36,35 @@ void main() {
     ));
 
     expect(find.text('ABC-1234'), findsOneWidget);
+  });
+
+  testWidgets('confirma substituição do principal e permite cancelar', (
+    tester,
+  ) async {
+    final repositorio = _RepositorioTeste([
+      const Veiculo(id: 'atual', ativo: true, principal: true),
+      const Veiculo(id: 'novo', ativo: true, principal: false),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: DetalhesVeiculoPage(
+        veiculo: repositorio.veiculos[1],
+        repositorio: repositorio,
+      ),
+    ));
+
+    await tester.tap(find.byTooltip('Definir como principal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Substituir veículo principal?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Substituir veículo principal?'), findsNothing);
+    expect(repositorio.definicoes, 0);
+
+    await tester.tap(find.byTooltip('Definir como principal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Definir como principal'));
+    await tester.pumpAndSettle();
+    expect(repositorio.definicoes, 1);
   });
 }
