@@ -14,8 +14,14 @@ class _RepositorioFake implements VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
 
   @override
+  Future<void> atualizar(String id, CadastroVeiculo cadastro) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() async {
-    final resposta = _respostas[leituras < _respostas.length ? leituras : _respostas.length - 1];
+    final resposta =
+        _respostas[leituras < _respostas.length
+            ? leituras
+            : _respostas.length - 1];
     leituras++;
     if (resposta is Exception) throw resposta;
     return resposta as List<Veiculo>;
@@ -35,7 +41,11 @@ void main() {
   });
 
   test('mostra os dados quando ha veiculos', () async {
-    final controlador = ControladorGaragem(_RepositorioFake([[_veiculo]]));
+    final controlador = ControladorGaragem(
+      _RepositorioFake([
+        [_veiculo],
+      ]),
+    );
     await Future<void>.delayed(Duration.zero);
 
     final estado = controlador.estado;
@@ -44,28 +54,38 @@ void main() {
   });
 
   test('falha de leitura vira erro e nunca garagem vazia', () async {
-    final controlador =
-        ControladorGaragem(_RepositorioFake([Exception('falha')]));
+    final controlador = ControladorGaragem(
+      _RepositorioFake([Exception('falha')]),
+    );
     await Future<void>.delayed(Duration.zero);
 
     expect(controlador.estado, isA<GaragemComErro>());
     expect(controlador.estado, isNot(isA<GaragemVazia>()));
   });
 
-  test('mensagem de erro e PT-BR e nao vaza caminho, SQL nem dado pessoal',
-      () async {
-    final controlador = ControladorGaragem(_RepositorioFake([
-      Exception(
-        r'SqliteException(14): C:\Users\Maria\AppData\meus_veiculos.sqlite, '
-        'SELECT * FROM veiculos WHERE placa = ABC1D23',
-      ),
-    ]));
+  test('mensagem de erro e PT-BR e nao vaza caminho, SQL nem dado pessoal', () async {
+    final controlador = ControladorGaragem(
+      _RepositorioFake([
+        Exception(
+          r'SqliteException(14): C:\Users\Maria\AppData\meus_veiculos.sqlite, '
+          'SELECT * FROM veiculos WHERE placa = ABC1D23',
+        ),
+      ]),
+    );
     await Future<void>.delayed(Duration.zero);
 
     final mensagem = (controlador.estado as GaragemComErro).mensagem;
     expect(mensagem, mensagemErroLeituraGaragem);
     expect(mensagem, contains('Não foi possível'));
-    for (final proibido in [r'C:\', 'Users', '.sqlite', 'SELECT', 'Sqlite', 'ABC1D23', 'Maria']) {
+    for (final proibido in [
+      r'C:\',
+      'Users',
+      '.sqlite',
+      'SELECT',
+      'Sqlite',
+      'ABC1D23',
+      'Maria',
+    ]) {
       expect(mensagem, isNot(contains(proibido)));
     }
   });

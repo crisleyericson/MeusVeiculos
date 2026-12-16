@@ -19,17 +19,19 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro) async {
     final id = gerarIdOpaco();
     try {
-      await _banco.into(_banco.veiculos).insert(
-          VeiculosCompanion.insert(
-            id: id,
-            apelido: Value(cadastro.apelido),
-            marca: Value(cadastro.marca),
-            modelo: Value(cadastro.modelo),
-            ano: Value(cadastro.ano),
-            odometroInicialKm: Value(cadastro.odometroInicialKm),
-            placaNormalizada: Value(cadastro.placaNormalizada),
-          ),
-        );
+      await _banco
+          .into(_banco.veiculos)
+          .insert(
+            VeiculosCompanion.insert(
+              id: id,
+              apelido: Value(cadastro.apelido),
+              marca: Value(cadastro.marca),
+              modelo: Value(cadastro.modelo),
+              ano: Value(cadastro.ano),
+              odometroInicialKm: Value(cadastro.odometroInicialKm),
+              placaNormalizada: Value(cadastro.placaNormalizada),
+            ),
+          );
     } catch (e) {
       // Em producao o banco roda num isolate de fundo (drift_flutter); nesse
       // caso o Drift propaga as excecoes do isolate como DriftRemoteException
@@ -45,6 +47,35 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       rethrow;
     }
     return id;
+  }
+
+  @override
+  Future<void> atualizar(String id, CadastroVeiculo cadastro) async {
+    try {
+      final alteradas =
+          await (_banco.update(
+            _banco.veiculos,
+          )..where((t) => t.id.equals(id))).write(
+            VeiculosCompanion(
+              apelido: Value(cadastro.apelido),
+              marca: Value(cadastro.marca),
+              modelo: Value(cadastro.modelo),
+              ano: Value(cadastro.ano),
+              odometroInicialKm: Value(cadastro.odometroInicialKm),
+              placaNormalizada: Value(cadastro.placaNormalizada),
+              atualizadoEm: Value(DateTime.now()),
+            ),
+          );
+      if (alteradas == 0) throw StateError('Veículo não encontrado.');
+    } catch (e) {
+      final causa = e is DriftRemoteException ? e.remoteCause : e;
+      if (causa is SqliteException &&
+          causa.extendedResultCode == 2067 &&
+          causa.message.contains('placa_normalizada')) {
+        throw PlacaDuplicada();
+      }
+      rethrow;
+    }
   }
 
   @override
