@@ -417,18 +417,45 @@ void main() {
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Editar'), findsOneWidget);
-      expect(
-        tester
-            .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.star_border),
-            )
-            .onPressed,
-        isNotNull,
-      );
+      expect(find.byTooltip('Definir como principal'), findsNothing);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Principal'), findsOneWidget);
+      await _encerrar(tester, controlador);
+    },
+  );
+
+  testWidgets(
+    'principal concluido durante edicao e refletido ao cancelar',
+    (tester) async {
+      final repositorio = _repositorioUnico(principal: false)
+        ..bloqueioDefinirPrincipal = Completer<void>();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Definir como principal'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar veículo'), findsOneWidget);
+
+      repositorio.bloqueioDefinirPrincipal!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Editar veículo'), findsOneWidget);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Definir como principal'), findsNothing);
+      expect(find.byTooltip('Editar'), findsOneWidget);
+      expect(repositorio.veiculos.single.principal, isTrue);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Principal'), findsOneWidget);
       await _encerrar(tester, controlador);
     },
