@@ -389,6 +389,51 @@ void main() {
     },
   );
 
+  testWidgets(
+    'editar durante definir principal em andamento mantem o formulario '
+    'aberto e libera o voltar ao concluir',
+    (tester) async {
+      final repositorio = _repositorioUnico(principal: false)
+        ..bloqueioDefinirPrincipal = Completer<void>();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await tester.tap(find.byTooltip('Definir como principal'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Definir como principal'),
+      );
+      await tester.pumpAndSettle();
+      expect(repositorio.principaisDefinidos, ['v1']);
+
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar veículo'), findsOneWidget);
+
+      repositorio.bloqueioDefinirPrincipal!.complete();
+      await tester.pumpAndSettle();
+      // WR-07: o formulario (rota do topo) nao pode ser popado pela escrita.
+      expect(find.text('Editar veículo'), findsOneWidget);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Editar'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.star_border),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Principal'), findsOneWidget);
+      await _encerrar(tester, controlador);
+    },
+  );
+
   testWidgets('apresenta carregamento e garagem vazia em português', (
     tester,
   ) async {
