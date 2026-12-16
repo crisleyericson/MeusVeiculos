@@ -108,10 +108,17 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
                             setState(() => _processando = true);
                             await repositorio.definirPrincipal(veiculo.id);
                             if (!context.mounted) return;
-                            // WR-07: com o formulario de edicao no topo, o pop
-                            // removeria a rota errada; so sai se esta e a atual.
+                            // WR-07: reconcile by id only while the form owns the top route.
                             if (ModalRoute.of(context)?.isCurrent == false) {
+                              final persistido = (await repositorio.listarAtivos())
+                                  .where((item) => item.id == veiculo.id)
+                                  .firstOrNull;
+                              if (!context.mounted) return;
+                              if (persistido == null) {
+                                throw StateError('veículo não encontrado');
+                              }
                               setState(() {
+                                _veiculo = persistido;
                                 _processando = false;
                                 _alterado = true;
                               });
