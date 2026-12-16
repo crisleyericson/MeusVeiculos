@@ -2,27 +2,99 @@
 phase: 03-edicao-e-veiculo-principal
 reviewed: 2026-12-16T00:00:00Z
 depth: standard
-files_reviewed: 11
+files_reviewed: 4
 files_reviewed_list:
-  - src/mobile/lib/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart
   - src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart
+  - src/mobile/lib/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart
   - src/mobile/lib/funcionalidades/veiculos/apresentacao/garagem_page.dart
-  - src/mobile/lib/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart
-  - src/mobile/lib/funcionalidades/veiculos/dominio/veiculo_regras.dart
-  - src/mobile/lib/funcionalidades/veiculos/dominio/veiculo_repositorio.dart
-  - src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart
-  - src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart
-  - src/mobile/test/funcionalidades/veiculos/estado_garagem_test.dart
   - src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart
-  - src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart
 findings:
   critical: 0
-  warning: 0
+  warning: 2
   info: 2
-  total: 2
+  total: 4
   necessity: 0
-status: clean
+status: issues_found
 ---
+
+# Phase 03: Code Review Report
+
+Este arquivo contem DUAS revisoes, em ordem cronologica inversa:
+
+1. **Revisao do plano 03-04 (gap D-20)** — estado material `4c09f23..a04b780` (esta secao; frontmatter acima refere-se a ela).
+2. **Revisao original dos planos 03-01..03-03** — preservada integralmente mais abaixo, com sua "Resolução" (historico; nao alterado).
+
+---
+
+# Revisao do plano 03-04 (D-20)
+
+**Reviewed:** 2026-12-16T00:00:00Z
+**Depth:** standard
+**Escopo:** commits 04f2464, 7a0bf88, d8f9b32, 62051e3 (intervalo `4c09f23..a04b780`); arquivos de codigo: `detalhes_veiculo_page.dart`, `garagem_page_test.dart`. Lidos para contexto: `cadastro_veiculo_page.dart`, `garagem_page.dart`, `estado_garagem.dart`, `veiculo.dart`, `veiculo_repositorio.dart`, `veiculo_repositorio_local.dart`, `detalhes_veiculo_page_test.dart`.
+**Status:** issues_found (0 Critical, 2 Warning, 2 Info)
+
+## Summary
+
+A correcao de D-20 esta correta no que foi especificado. Verificado por leitura e por execucao (`flutter test test/funcionalidades/veiculos`: 50/50 aprovados):
+
+- `DetalhesVeiculoPage` virou `StatefulWidget`; apos salvar edicao, `_editar` (linhas 29-54) so reage a `CadastroVeiculo` (cancelar/voltar do formulario devolve `null` e nao altera nada), checa `mounted` antes de `setState` e reconstrui `_veiculo` preservando `id`, `ativo` e `principal` do estado anterior. A segunda edicao usa `_veiculo` atualizado, entao `VeiculoRegras.odometroEdicao` compara contra o odometro mais recente (era a causa raiz do D-20: base stale permitia reduzir odometro).
+- `PopScope(canPop: !_alterado)` + `Navigator.pop(context, true)` (linhas 60-64): sair sem edicao devolve `null` (sem recarga); sair apos edicao devolve `true` (recarga). Nenhum risco de pop duplicado: pops programaticos (estrela, `_salvar` do formulario) nao passam por `onPopInvokedWithResult` com `didPop == false`.
+- Nao ha uso de `context` apos `await` sem guarda em codigo novo; o `GaragemPage._abrirDetalhes` apos `await` usa apenas `controlador`.
+- O fluxo de salvamento em andamento do formulario (`canPop: !_alterado && !_salvando`, ja corrigido em WR-02 anterior) continua intacto; nenhuma regressao em 03-01..03-03 encontrada.
+- Os 4 testes novos mais o RED->GREEN provam de fato o D-20: o repositorio fake e fiel (id estavel, `atualizar` persiste), asserta-se AppBar/ListTile atualizados, `atualizacoes`, contagem de `leituras` (recarga so quando houve alteracao) e a saida via `handlePopRoute` (voltar do sistema).
+
+Restam dois pontos de robustez (um deles preexistente mas agora ao lado do `PopScope` alterado) e dois itens menores. Nenhum bloqueia o D-20.
+
+## Warnings
+
+### WR-05: Voltar durante `definirPrincipal` em andamento deixa a garagem stale (ou recarrega antes do commit)
+
+**File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:100-104` (interacao com `:60-64`)
+**Issue:** Entre o fechamento do dialogo de confirmacao e o fim de `await repositorio.definirPrincipal(veiculo.id)` a tela continua interativa. Se o usuario acionar o voltar nesse intervalo:
+- sem edicao previa (`_alterado == false`): `canPop` e `true`, a rota sai com `null`; ao terminar a escrita, `context.mounted` e `false` (linha 102) e a garagem nunca recarrega, ficando com o principal antigo apesar do sucesso da escrita (mesmo padrao do WR-02 original, agora na estrela);
+- com edicao previa (`_alterado == true`): o `PopScope` devolve `true` imediatamente e a garagem inicia `carregar()` possivelmente antes de a transacao de `definirPrincipal` ser confirmada, podendo ler o estado antigo.
+Nao foi introduzido pelo 03-04 (o fluxo da estrela vem de 03-02/03-03), mas o plano 03-04 passou a depender do `PopScope` desta mesma pagina, e a janela e a mesma classe de defeito ja corrigida no formulario. Nao ha teste cobrindo esse intervalo.
+**Fix:** Marcar um `bool _processando` durante a operacao da estrela (`setState` antes/depois, com `mounted`) e usar `canPop: !_alterado && !_processando`, ignorando o voltar em `onPopInvokedWithResult` enquanto `_processando` (e desabilitando o `IconButton`). Exemplo:
+```dart
+canPop: !_alterado && !_processando,
+onPopInvokedWithResult: (didPop, _) {
+  if (!didPop && !_processando) Navigator.pop(context, true);
+},
+```
+e `onPressed: _processando ? null : () async { ... }` com `_processando = true/false` em `try/finally`.
+
+### WR-06: Teste "definir principal apos editar" nao prova identidade/principal preservados e acopla-se a contagem interna de leituras
+
+**File:** `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart:56-57, 69-82, 256-278`
+**Issue:** O requisito do D-20 inclui preservar `id`/`ativo`/`principal` apos editar. Na cobertura atual:
+- `RepositorioPersistente.definirPrincipal` e um no-op (linhas 56-57) e nao registra o `id` recebido; o teste da linha 256 nao verifica que o id chamado e `'v1'` nem que o principal mudou, so que a garagem recarregou (`leituras == 3`). Uma regressao que passasse id errado ao repositorio passaria despercebida.
+- Para `principal: true` (fixture padrao, linha 69-82), nenhuma asserção verifica que a estrela "Definir como principal" continua ausente apos editar. Trocar `principal: _veiculo.principal` por `false` na copia (linha 45 de `detalhes_veiculo_page.dart`) nao quebra nenhum teste novo com `principal: true`.
+- `expect(repositorio.leituras, 3) // inicial + checagem de principal + recarga` depende de a pagina chamar `listarAtivos()` para decidir o titulo do dialogo; mudar essa implementacao interna quebra o teste sem mudar o comportamento observavel.
+**Fix:** Fazer o fake registrar `ultimoPrincipalDefinido = id` (e, idealmente, atualizar a lista) e assertar `expect(repositorio.ultimoPrincipalDefinido, 'v1')`; no teste de edicao com `principal: true`, adicionar `expect(find.byTooltip('Definir como principal'), findsNothing)` apos salvar; trocar a contagem exata de `leituras` por `greaterThan`/assercao do conteudo exibido na garagem.
+
+## Info
+
+### IN-03: Resultado de rota polimorfico e sem tipo (`true` | `CadastroVeiculo` | `null`)
+
+**File:** `src/mobile/lib/funcionalidades/veiculos/apresentacao/detalhes_veiculo_page.dart:30,39`; `cadastro_veiculo_page.dart:123`; `garagem_page.dart:31-38`
+**Issue:** Tres telas trocam resultados via `Navigator.push<Object?>` com contrato implicito (`bool` no cadastro novo, `CadastroVeiculo` na edicao, `true` nos detalhes), e cada consumidor faz `is!`/`!= null`. Funciona hoje, mas e fragil: um novo tipo de resultado passara silenciosamente pelos filtros. Nao propor mudanca de UX.
+**Fix:** (opcional) Documentar o contrato em doc-comments de `CadastroVeiculoPage`/`DetalhesVeiculoPage` ou introduzir um tipo selado de resultado em uma proxima fase.
+
+### IN-04: Limpeza dos testes depende de chegar ao fim e fixture inline duplicada
+
+**File:** `src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart:109-115, 118-174`
+**Issue:** `_encerrar` (pumpWidget vazio + `controlador.dispose()`) so roda se todas as `expect` anteriores passarem; numa falha, o controlador vaza e pode gerar ruido secundario. O primeiro teste (118-174) repete inline a fixture/abertura que `_repositorioUnico`/`_abrirDetalhes` ja encapsulam (dois estilos coexistem no mesmo arquivo).
+**Fix:** Usar `addTearDown(controlador.dispose)` dentro de `_abrirDetalhes` e reaproveitar os helpers no primeiro teste.
+
+---
+
+_Reviewed (03-04): 2026-12-16T00:00:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+---
+
+# Revisao original (planos 03-01..03-03) — historico preservado (frontmatter original: files_reviewed 11, critical 0, warning 0, info 2, total 2, status clean pos-correcao)
 
 # Phase 03: Code Review Report
 
