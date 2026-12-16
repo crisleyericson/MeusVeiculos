@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Expression, OrderingTerm, Value;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../nucleo/armazenamento/banco_local.dart' hide Veiculo;
 import '../dominio/veiculo.dart';
@@ -14,6 +15,11 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   VeiculoRepositorioLocal(this._banco, {this.antesDeMarcarPrincipal});
 
   final BancoLocal _banco;
+
+  /// Hook para injetar uma falha no meio da transacao de
+  /// [definirPrincipal] em testes (ex.: validar rollback). Nao deve ser
+  /// usado em codigo de producao.
+  @visibleForTesting
   final void Function()? antesDeMarcarPrincipal;
 
   @override
