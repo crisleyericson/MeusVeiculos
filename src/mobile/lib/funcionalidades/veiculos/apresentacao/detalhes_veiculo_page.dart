@@ -21,6 +21,37 @@ class DetalhesVeiculoPage extends StatelessWidget {
     appBar: AppBar(
       title: Text(veiculo.apelido ?? 'Detalhes do veículo'),
       actions: [
+        if (repositorio != null && veiculo.ativo && !veiculo.principal)
+          IconButton(
+            icon: const Icon(Icons.star_border),
+            tooltip: 'Definir como principal',
+            onPressed: () async {
+              final confirmar = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text(
+                    veiculo.principal
+                        ? 'Substituir veículo principal?'
+                        : 'Definir este veículo como principal?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Definir como principal'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmar == true) {
+                await repositorio!.definirPrincipal(veiculo.id);
+                if (context.mounted) Navigator.pop(context, true);
+              }
+            },
+          ),
         if (repositorio != null)
           IconButton(
             icon: const Icon(Icons.edit),

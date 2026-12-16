@@ -19,6 +19,9 @@ class RepositorioTeste implements VeiculoRepositorio {
   Future<void> atualizar(String id, CadastroVeiculo cadastro) async {}
 
   @override
+  Future<void> definirPrincipal(String id) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() => respostas[leituras++]();
 
   @override

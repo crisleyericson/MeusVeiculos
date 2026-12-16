@@ -54,4 +54,6 @@ abstract interface class VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro);
 
   Future<void> atualizar(String id, CadastroVeiculo cadastro);
+
+  Future<void> definirPrincipal(String id);
 }
