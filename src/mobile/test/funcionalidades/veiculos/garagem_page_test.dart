@@ -66,6 +66,54 @@ class RepositorioPersistente implements VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
 }
 
+RepositorioPersistente _repositorioUnico({bool principal = true}) =>
+    RepositorioPersistente([
+      Veiculo(
+        id: 'v1',
+        ativo: true,
+        principal: principal,
+        apelido: 'Carro',
+        marca: 'Fiat',
+        modelo: 'Uno',
+        ano: 2010,
+        odometroInicialKm: 1000,
+        placaNormalizada: 'ABC1D23',
+      ),
+    ]);
+
+Future<ControladorGaragem> _abrirDetalhes(
+  WidgetTester tester,
+  RepositorioPersistente repositorio,
+) async {
+  final controlador = ControladorGaragem(repositorio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: GaragemPage(controlador: controlador, repositorio: repositorio),
+    ),
+  );
+  await tester.pump();
+  await tester.tap(find.text('Carro'));
+  await tester.pumpAndSettle();
+  return controlador;
+}
+
+Future<void> _editarApelido(WidgetTester tester, String novo) async {
+  await tester.tap(find.byTooltip('Editar'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.widgetWithText(TextFormField, 'Apelido *'), novo);
+  await tester.pump();
+  await tester.tap(find.text('Salvar veículo'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _encerrar(
+  WidgetTester tester,
+  ControladorGaragem controlador,
+) async {
+  await tester.pumpWidget(const SizedBox());
+  controlador.dispose();
+}
+
 void main() {
   testWidgets('edição retorna aos detalhes atualizados e recarrega garagem', (
     tester,
@@ -123,6 +171,110 @@ void main() {
     expect(repositorio.leituras, 2);
     await tester.pumpWidget(const SizedBox());
     controlador.dispose();
+  });
+
+  testWidgets(
+    'edições sucessivas usam os dados mais recentes e a saída pelo voltar do sistema recarrega o último valor',
+    (tester) async {
+      final repositorio = _repositorioUnico();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await _editarApelido(tester, 'Carro 2');
+      expect(find.widgetWithText(AppBar, 'Carro 2'), findsOneWidget);
+
+      // A segunda edição parte dos dados já atualizados, com o mesmo id.
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TextFormField, 'Apelido *'),
+          matching: find.text('Carro 2'),
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Apelido *'),
+        'Carro 3',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Salvar veículo'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Carro 3'), findsOneWidget);
+      expect(repositorio.atualizacoes, 2);
+      expect(repositorio.veiculos.single.id, 'v1');
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Minha garagem'), findsOneWidget);
+      expect(find.text('Carro 3'), findsOneWidget);
+      expect(repositorio.leituras, 2);
+      await _encerrar(tester, controlador);
+    },
+  );
+
+  testWidgets('cancelar sem alterações não recarrega a garagem ao voltar', (
+    tester,
+  ) async {
+    final repositorio = _repositorioUnico();
+    final controlador = await _abrirDetalhes(tester, repositorio);
+
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Editar'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Minha garagem'), findsOneWidget);
+    expect(repositorio.atualizacoes, 0);
+    expect(repositorio.leituras, 1);
+    await _encerrar(tester, controlador);
+  });
+
+  testWidgets(
+    'cancelar depois de edição salva preserva a sinalização e a seta recarrega',
+    (tester) async {
+      final repositorio = _repositorioUnico();
+      final controlador = await _abrirDetalhes(tester, repositorio);
+
+      await _editarApelido(tester, 'Carro 2');
+      await tester.tap(find.byTooltip('Editar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Carro 2'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Carro 2'), findsOneWidget);
+      expect(repositorio.leituras, 2);
+      await _encerrar(tester, controlador);
+    },
+  );
+
+  testWidgets('definir principal após editar continua recarregando a garagem', (
+    tester,
+  ) async {
+    final repositorio = _repositorioUnico(principal: false);
+    final controlador = await _abrirDetalhes(tester, repositorio);
+
+    await _editarApelido(tester, 'Carro 2');
+    expect(find.widgetWithText(AppBar, 'Carro 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Definir como principal'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Definir como principal'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Minha garagem'), findsOneWidget);
+    expect(find.text('Carro 2'), findsOneWidget);
+    expect(
+      repositorio.leituras,
+      3,
+    ); // inicial + checagem de principal + recarga
+    await _encerrar(tester, controlador);
   });
 
   testWidgets('apresenta carregamento e garagem vazia em português', (
