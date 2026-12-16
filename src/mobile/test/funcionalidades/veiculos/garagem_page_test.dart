@@ -28,7 +28,103 @@ class RepositorioTeste implements VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
 }
 
+/// Repositório de teste fiel: id estável e atualização persistida/observável.
+class RepositorioPersistente implements VeiculoRepositorio {
+  RepositorioPersistente(this.veiculos);
+  final List<Veiculo> veiculos;
+  int leituras = 0;
+  int atualizacoes = 0;
+
+  @override
+  Future<void> atualizar(String id, CadastroVeiculo cadastro) async {
+    atualizacoes++;
+    final i = veiculos.indexWhere((v) => v.id == id);
+    final atual = veiculos[i];
+    veiculos[i] = Veiculo(
+      id: id,
+      ativo: atual.ativo,
+      principal: atual.principal,
+      apelido: cadastro.apelido,
+      marca: cadastro.marca,
+      modelo: cadastro.modelo,
+      ano: cadastro.ano,
+      odometroInicialKm: cadastro.odometroInicialKm,
+      placaNormalizada: cadastro.placaNormalizada,
+    );
+  }
+
+  @override
+  Future<void> definirPrincipal(String id) async {}
+
+  @override
+  Future<List<Veiculo>> listarAtivos() async {
+    leituras++;
+    return List.of(veiculos);
+  }
+
+  @override
+  Future<String> cadastrar(CadastroVeiculo cadastro) async => 'novo';
+}
+
 void main() {
+  testWidgets('edição retorna aos detalhes atualizados e recarrega garagem', (
+    tester,
+  ) async {
+    final repositorio = RepositorioPersistente([
+      const Veiculo(
+        id: 'v1',
+        ativo: true,
+        principal: true,
+        apelido: 'Carro',
+        marca: 'Fiat',
+        modelo: 'Uno',
+        ano: 2010,
+        odometroInicialKm: 1000,
+        placaNormalizada: 'ABC1D23',
+      ),
+    ]);
+    final controlador = ControladorGaragem(repositorio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GaragemPage(controlador: controlador, repositorio: repositorio),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Carro'), findsOneWidget);
+    expect(repositorio.leituras, 1);
+
+    await tester.tap(find.text('Carro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar veículo'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Apelido *'),
+      'Carro Novo',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Salvar veículo'));
+    await tester.pumpAndSettle();
+
+    // D-05/D-20: após salvar permanece nos detalhes, já com o valor novo.
+    expect(repositorio.atualizacoes, 1);
+    expect(find.byTooltip('Editar'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Carro Novo'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Carro Novo'), findsOneWidget);
+    expect(repositorio.veiculos.single.id, 'v1');
+
+    // Voltar por navegação normal recarrega a garagem com o valor persistido.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Minha garagem'), findsOneWidget);
+    expect(find.text('Carro Novo'), findsOneWidget);
+    expect(find.text('Carro'), findsNothing);
+    expect(repositorio.leituras, 2);
+    await tester.pumpWidget(const SizedBox());
+    controlador.dispose();
+  });
+
   testWidgets('apresenta carregamento e garagem vazia em português', (
     tester,
   ) async {
