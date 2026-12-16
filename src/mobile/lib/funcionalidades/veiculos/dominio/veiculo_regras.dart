@@ -43,6 +43,15 @@ class VeiculoRegras {
         : normalizada;
   }
 
+  static String? odometroEdicao(String valor, int? atual) {
+    final erro = odometro(valor);
+    if (erro != null) return erro;
+    final informado = int.parse(valor.trim());
+    return atual != null && informado < atual
+        ? 'O odômetro não pode ser menor que o valor atual.'
+        : null;
+  }
+
   static int comparar(Veiculo a, Veiculo b) {
     final resultado = (a.apelido ?? '').toLowerCase().compareTo(
       (b.apelido ?? '').toLowerCase(),

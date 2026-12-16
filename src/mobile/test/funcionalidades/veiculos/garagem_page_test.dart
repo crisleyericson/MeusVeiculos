@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:drift/native.dart';
-import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
+    hide Veiculo;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/estado_garagem.dart';
@@ -14,6 +16,9 @@ class RepositorioTeste implements VeiculoRepositorio {
   final List<Future<List<Veiculo>> Function()> respostas;
   int leituras = 0;
   @override
+  Future<void> atualizar(String id, CadastroVeiculo cadastro) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() => respostas[leituras++]();
 
   @override
@@ -21,10 +26,21 @@ class RepositorioTeste implements VeiculoRepositorio {
 }
 
 void main() {
-  testWidgets('apresenta carregamento e garagem vazia em português', (tester) async {
+  testWidgets('apresenta carregamento e garagem vazia em português', (
+    tester,
+  ) async {
     final espera = Completer<List<Veiculo>>();
-    final controlador = ControladorGaragem(RepositorioTeste([() => espera.future]));
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
+    final controlador = ControladorGaragem(
+      RepositorioTeste([() => espera.future]),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GaragemPage(
+          controlador: controlador,
+          repositorio: RepositorioTeste([() async => []]),
+        ),
+      ),
+    );
     expect(find.text('Minha garagem'), findsOneWidget);
     expect(find.byKey(chaveGaragemCarregando), findsOneWidget);
     espera.complete([]);
@@ -36,10 +52,19 @@ void main() {
   });
 
   testWidgets('apresenta dados em português', (tester) async {
-    final controlador = ControladorGaragem(RepositorioTeste([
-      () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
-    ]));
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
+    final controlador = ControladorGaragem(
+      RepositorioTeste([
+        () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
+      ]),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GaragemPage(
+          controlador: controlador,
+          repositorio: RepositorioTeste([() async => []]),
+        ),
+      ),
+    );
     await tester.pump();
     expect(find.text('Veículo com cadastro incompleto'), findsOneWidget);
     expect(find.textContaining('Não informado'), findsOneWidget);
@@ -48,12 +73,20 @@ void main() {
     controlador.dispose();
   });
 
-  testWidgets('oferece cadastrar outro veículo quando há dados', (tester) async {
-    final controlador = ControladorGaragem(RepositorioTeste([
-      () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
-    ]));
+  testWidgets('oferece cadastrar outro veículo quando há dados', (
+    tester,
+  ) async {
+    final controlador = ControladorGaragem(
+      RepositorioTeste([
+        () async => [const Veiculo(id: 'opaco', ativo: true, principal: true)],
+      ]),
+    );
     final repositorio = RepositorioTeste([() async => []]);
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: repositorio)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GaragemPage(controlador: controlador, repositorio: repositorio),
+      ),
+    );
     await tester.pump();
 
     await tester.tap(find.text('Cadastrar outro veículo'));
@@ -64,13 +97,22 @@ void main() {
     controlador.dispose();
   });
 
-  testWidgets('mostra erro seguro e tentar novamente refaz leitura', (tester) async {
+  testWidgets('mostra erro seguro e tentar novamente refaz leitura', (
+    tester,
+  ) async {
     final repositorio = RepositorioTeste([
       () async => throw Exception('SELECT segredo C:/dados'),
       () async => [],
     ]);
     final controlador = ControladorGaragem(repositorio);
-    await tester.pumpWidget(MaterialApp(home: GaragemPage(controlador: controlador, repositorio: RepositorioTeste([() async => []]))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GaragemPage(
+          controlador: controlador,
+          repositorio: RepositorioTeste([() async => []]),
+        ),
+      ),
+    );
     await tester.pump();
     expect(find.text(mensagemErroLeituraGaragem), findsOneWidget);
     expect(find.textContaining('SELECT'), findsNothing);
@@ -83,9 +125,11 @@ void main() {
   });
 
   testWidgets('aplicativo usa locale pt-BR', (tester) async {
-    await tester.pumpWidget(MeusVeiculosApp(
-      criarBanco: () => BancoLocal.comExecutor(NativeDatabase.memory()),
-    ));
+    await tester.pumpWidget(
+      MeusVeiculosApp(
+        criarBanco: () => BancoLocal.comExecutor(NativeDatabase.memory()),
+      ),
+    );
     await tester.pump();
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.locale, const Locale('pt', 'BR'));

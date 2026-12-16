@@ -1,63 +1,83 @@
 import 'package:flutter/material.dart';
 
+import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 import '../dominio/veiculo_regras.dart';
 
 class CadastroVeiculoPage extends StatefulWidget {
-  const CadastroVeiculoPage({required this.repositorio, super.key});
-
+  const CadastroVeiculoPage({
+    required this.repositorio,
+    this.veiculo,
+    super.key,
+  });
   final VeiculoRepositorio repositorio;
-
+  final Veiculo? veiculo;
+  bool get editando => veiculo != null;
   @override
   State<CadastroVeiculoPage> createState() => _CadastroVeiculoPageState();
 }
 
 class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   final _formKey = GlobalKey<FormState>();
-  final _apelido = TextEditingController();
-  final _marca = TextEditingController();
-  final _modelo = TextEditingController();
-  final _ano = TextEditingController();
-  final _odometro = TextEditingController();
-  final _placa = TextEditingController();
+  late final _apelido = TextEditingController(
+    text: widget.veiculo?.apelido ?? '',
+  );
+  late final _marca = TextEditingController(text: widget.veiculo?.marca ?? '');
+  late final _modelo = TextEditingController(
+    text: widget.veiculo?.modelo ?? '',
+  );
+  late final _ano = TextEditingController(
+    text: widget.veiculo?.ano?.toString() ?? '',
+  );
+  late final _odometro = TextEditingController(
+    text: widget.veiculo?.odometroInicialKm?.toString() ?? '',
+  );
+  late final _placa = TextEditingController(
+    text: widget.veiculo?.placaNormalizada ?? '',
+  );
+  late final _controles = [_apelido, _marca, _modelo, _ano, _odometro, _placa];
+  late final _iniciais = _controles.map((c) => c.text).toList();
   bool _salvando = false;
   String? _erro;
-  late final Map<TextEditingController, String> _iniciais = {
-    _apelido: '', _marca: '', _modelo: '', _ano: '', _odometro: '', _placa: '',
-  };
+  bool get _alterado => _controles.asMap().entries.any(
+    (e) => e.value.text.trim() != _iniciais[e.key].trim(),
+  );
 
   @override
   void dispose() {
-    for (final controller in [_apelido, _marca, _modelo, _ano, _placa, _odometro]) {
-      controller.dispose();
-    }
+    for (final c in _controles) c.dispose();
     super.dispose();
   }
 
-  String? _texto(String? value, String campo) =>
-      value == null || value.trim().isEmpty ? 'Informe $campo.' : null;
+  String? _obrigatorio(String? v, String campo) =>
+      VeiculoRegras.textoObrigatorio(v ?? '', campo);
+  String? _odometroValidator(String? v) =>
+      VeiculoRegras.odometroEdicao(v ?? '', widget.veiculo?.odometroInicialKm);
 
-  Future<void> _cancelar() async {
-    final alterado = _iniciais.entries.any((e) => e.key.text != e.value);
-    if (!alterado || !mounted) {
-      if (mounted) Navigator.pop(context);
-      return;
-    }
-    final descartar = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Descartar alterações?'),
-        content: const Text('Os dados preenchidos serão perdidos.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Continuar editando')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Descartar')),
-        ],
-      ),
-    );
-    if (descartar == true && mounted) Navigator.pop(context);
+  Future<bool> _voltar() async {
+    if (!_alterado) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Descartar alterações?'),
+            content: const Text('Os dados preenchidos serão perdidos.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Continuar editando'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Descartar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   Future<void> _salvar() async {
+    if (!_alterado && widget.editando) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _salvando = true;
@@ -68,43 +88,102 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
         apelido: _apelido.text,
         marca: _marca.text,
         modelo: _modelo.text,
-        ano: int.tryParse(_ano.text.trim()) ?? 0,
-        odometroInicialKm: int.tryParse(_odometro.text.trim()) ?? -1,
+        ano: int.parse(_ano.text.trim()),
+        odometroInicialKm: int.parse(_odometro.text.trim()),
         placaNormalizada: _placa.text,
       );
-      await widget.repositorio.cadastrar(cadastro);
-      if (mounted) Navigator.pop(context, true);
+      if (widget.veiculo == null)
+        await widget.repositorio.cadastrar(cadastro);
+      else
+        await widget.repositorio.atualizar(widget.veiculo!.id, cadastro);
+      if (mounted)
+        Navigator.pop(context, widget.veiculo == null ? true : cadastro);
     } on CadastroVeiculoInvalido catch (e) {
       setState(() => _erro = e.erros.values.first);
     } on PlacaDuplicada {
       setState(() => _erro = 'Já existe um veículo cadastrado com esta placa.');
     } catch (_) {
-      setState(() => _erro = 'Não foi possível salvar o veículo. Tente novamente.');
+      setState(
+        () => _erro = 'Não foi possível salvar o veículo. Tente novamente.',
+      );
     } finally {
       if (mounted) setState(() => _salvando = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Cadastrar veículo')),
-        body: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              TextFormField(controller: _apelido, decoration: const InputDecoration(labelText: 'Apelido *'), validator: (v) => _texto(v, 'o apelido')),
-              TextFormField(controller: _marca, decoration: const InputDecoration(labelText: 'Marca *'), validator: (v) => _texto(v, 'a marca')),
-              TextFormField(controller: _modelo, decoration: const InputDecoration(labelText: 'Modelo *'), validator: (v) => _texto(v, 'o modelo')),
-              TextFormField(controller: _ano, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ano *'), validator: (v) => v == null || int.tryParse(v.trim()) == null || int.parse(v.trim()) < 1886 || int.parse(v.trim()) > DateTime.now().year + 1 ? 'Informe um ano válido.' : null),
-              TextFormField(controller: _placa, decoration: const InputDecoration(labelText: 'Placa'), validator: (v) => VeiculoRegras.placa(v ?? '')),
-              TextFormField(controller: _odometro, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Odômetro inicial (km) *'), validator: (v) => v == null || int.tryParse(v.trim()) == null || int.parse(v.trim()) < 0 ? 'Informe um odômetro válido.' : null),
-              if (_erro != null) ...[const SizedBox(height: 16), Text(_erro!, style: TextStyle(color: Theme.of(context).colorScheme.error))],
-              const SizedBox(height: 24),
-              FilledButton(onPressed: _salvando ? null : _salvar, child: Text(_salvando ? 'Salvando...' : 'Salvar veículo')),
-              TextButton(onPressed: _salvando ? null : _cancelar, child: const Text('Cancelar')),
-            ],
-          ),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_alterado || _salvando,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (!didPop && !_salvando && await _voltar() && mounted)
+        Navigator.pop(context);
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(widget.editando ? 'Editar veículo' : 'Cadastrar veículo'),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            TextFormField(
+              controller: _apelido,
+              decoration: const InputDecoration(labelText: 'Apelido *'),
+              validator: (v) => _obrigatorio(v, 'o apelido'),
+            ),
+            TextFormField(
+              controller: _marca,
+              decoration: const InputDecoration(labelText: 'Marca *'),
+              validator: (v) => _obrigatorio(v, 'a marca'),
+            ),
+            TextFormField(
+              controller: _modelo,
+              decoration: const InputDecoration(labelText: 'Modelo *'),
+              validator: (v) => _obrigatorio(v, 'o modelo'),
+            ),
+            TextFormField(
+              controller: _ano,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Ano *'),
+              validator: (v) => VeiculoRegras.ano(v ?? ''),
+            ),
+            TextFormField(
+              controller: _placa,
+              decoration: const InputDecoration(labelText: 'Placa'),
+              validator: (v) => VeiculoRegras.placa(v ?? ''),
+            ),
+            TextFormField(
+              controller: _odometro,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Odômetro inicial (km) *',
+              ),
+              validator: _odometroValidator,
+            ),
+            if (_erro != null)
+              Text(
+                _erro!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _salvando || (widget.editando && !_alterado)
+                  ? null
+                  : _salvar,
+              child: Text(_salvando ? 'Salvando...' : 'Salvar veículo'),
+            ),
+            TextButton(
+              onPressed: _salvando
+                  ? null
+                  : () async {
+                      if (await _voltar() && mounted) Navigator.pop(context);
+                    },
+              child: const Text('Cancelar'),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
