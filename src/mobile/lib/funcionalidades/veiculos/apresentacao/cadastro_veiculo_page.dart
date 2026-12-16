@@ -137,7 +137,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_alterado || _salvando,
+    canPop: !_alterado && !_salvando,
     onPopInvokedWithResult: (didPop, _) async {
       if (!didPop && !_salvando) {
         final deveVoltar = await _voltar();
