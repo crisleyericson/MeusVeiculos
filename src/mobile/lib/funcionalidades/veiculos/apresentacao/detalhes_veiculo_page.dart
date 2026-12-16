@@ -108,7 +108,16 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
                             setState(() => _processando = true);
                             await repositorio.definirPrincipal(veiculo.id);
                             if (!context.mounted) return;
-                            Navigator.pop(context, true);
+                            // WR-07: com o formulario de edicao no topo, o pop
+                            // removeria a rota errada; so sai se esta e a atual.
+                            if (ModalRoute.of(context)?.isCurrent == false) {
+                              setState(() {
+                                _processando = false;
+                                _alterado = true;
+                              });
+                            } else {
+                              Navigator.pop(context, true);
+                            }
                           }
                         } catch (_) {
                           if (!context.mounted) return;
