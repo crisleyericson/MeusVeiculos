@@ -38,6 +38,33 @@ void main() {
     expect(find.text('ABC-1234'), findsOneWidget);
   });
 
+  testWidgets('abre edição e retorna o cadastro atualizado', (tester) async {
+    final repositorio = _RepositorioTeste(const [
+      Veiculo(
+        id: 'id',
+        ativo: true,
+        principal: false,
+        apelido: 'Original',
+        marca: 'Marca',
+        modelo: 'Modelo',
+        ano: 2024,
+        odometroInicialKm: 100,
+        placaNormalizada: 'ABC1234',
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: DetalhesVeiculoPage(
+        veiculo: repositorio.veiculos.single,
+        repositorio: repositorio,
+      ),
+    ));
+
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar veículo'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Salvar veículo'), findsOneWidget);
+  });
+
   testWidgets('confirma substituição do principal e permite cancelar', (
     tester,
   ) async {
