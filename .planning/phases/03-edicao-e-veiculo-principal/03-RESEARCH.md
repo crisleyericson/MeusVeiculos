@@ -278,22 +278,19 @@ A implementação concreta deve garantir que falha em qualquer etapa reverta a t
 | A2 | Não existem registros OS/serviços externos relevantes para esta fase. | Runtime State Inventory | Pode faltar validação em dispositivo instalado, mas não afeta o modelo local. |
 | A3 | O odômetro nulo de legado não tem baseline comparável e deve exigir um primeiro valor válido. | Common Pitfalls | Requer decisão se produto quiser outra política para legado. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Qual é a política exata para editar um legado com `odometroInicialKm == null`?**
-   - What we know: D-12 exige preenchimento e proíbe valor fictício; VEIC-07 proíbe reduzir o valor atual.
-   - What's unclear: sem valor atual, não há comparação numérica definida.
-   - Recommendation: `DECISION NEEDED` no planejamento: aceitar qualquer inteiro não negativo como primeiro valor, ou exigir outro fluxo; não escolher silenciosamente.
+1. **RESOLVED — Política para editar legado com `odometroInicialKm == null` (D-19).**
+   - Decisão: aceitar o primeiro odômetro inteiro informado quando for `>= 0`; depois de persistido, toda edição subsequente deve aplicar a regra de não diminuição.
+   - Relação com o contexto: resolve a lacuna numérica sem inventar baseline ou valor fictício, preservando D-07 e D-12.
 
-2. **A confirmação de principal deve ser obrigatória também quando não existe outro principal?**
-   - What we know: D-13 exige ação explícita com confirmação; D-14 define mensagem de substituição quando já existe outro.
-   - What's unclear: texto/modal exato para o primeiro principal.
-   - Recommendation: manter confirmação em ambos os casos; ajustar apenas a mensagem, sem criar regra automática.
+2. **RESOLVED — Confirmação de principal quando não existe outro principal (D-21).**
+   - Decisão: exigir diálogo explícito com a pergunta exata `Definir este veículo como principal?` e as ações `Cancelar` e `Definir como principal`.
+   - Relação com o contexto: a confirmação continua obrigatória no primeiro principal, enquanto D-14 permanece aplicável à substituição de um principal existente.
 
-3. **O estado de rota de detalhes deve retornar um `Veiculo` atualizado ou somente sinalizar recarga?**
-   - What we know: D-05 exige detalhes atualizados e garagem recarregada; a tela atual recebe `Veiculo` por construtor.
-   - What's unclear: contrato de navegação ainda não existe.
-   - Recommendation: escolher um único resultado explícito no plano e testar que a garagem recarrega; evitar consulta direta da UI ao banco.
+3. **RESOLVED — Resultado de rota após edição (D-20).**
+   - Decisão: após salvar com sucesso, retornar aos detalhes com a entidade atualizada e fazer a garagem recarregar automaticamente a partir do resultado de rota.
+   - Relação com o contexto: o fluxo mantém detalhes atualizados e recarga automática sem consulta direta da UI ao banco.
 
 ## Environment Availability
 

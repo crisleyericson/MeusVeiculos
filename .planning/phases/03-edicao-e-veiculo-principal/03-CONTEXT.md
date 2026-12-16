@@ -44,6 +44,11 @@ Evoluir a garagem offline para permitir editar veículos preservando identidade,
 ### Claude's Discretion
 - A pesquisa e o planejamento podem escolher a composição concreta dos widgets, o mecanismo interno de detecção de alterações, as mensagens adicionais, a forma de modelar a operação atômica no repositório/Drift e o detalhe visual do destaque, desde que cubram as decisões acima e não introduzam capacidades fora da fase.
 
+### Decisions resolved after checker review
+- **D-19:** Para veículo legado com `odometroInicialKm == null`, aceitar o primeiro odômetro inteiro informado quando for `>= 0`; depois de persistido, toda edição subsequente deve aplicar a regra de não diminuição.
+- **D-20:** Após salvar uma edição, retornar aos detalhes com a entidade atualizada e fazer a garagem recarregar automaticamente a partir do resultado de rota.
+- **D-21:** Ao definir o primeiro principal, exigir diálogo explícito com a pergunta exata `Definir este veículo como principal?` e as ações `Cancelar` e `Definir como principal`.
+
 </decisions>
 
 <canonical_refs>
