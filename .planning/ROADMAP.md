@@ -9,7 +9,7 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
 - [x] **Phase 1: Fundação local e experiência base** - Usuário abre o app offline com persistência local versionada, contrato de repositório e experiência pt-BR.
 - [x] **Phase 00: Reorganização estrutural do monorepo** - Atividade técnica independente que move o projeto Flutter para `src/mobile` sem alterar comportamento ou código de produto.
 - [x] **Phase 2: Cadastro e consulta da garagem** - Usuário cadastra veículos válidos e consulta a garagem ativa, inclusive o primeiro estado vazio.
-- [ ] **Phase 3: Edição e veículo principal** - Usuário edita veículos e controla, de forma consistente, o veículo principal.
+- [x] **Phase 3: Edição e veículo principal** - Usuário edita veículos e controla, de forma consistente, o veículo principal.
 - [ ] **Phase 4: Inativação, recuperação e validação da plataforma inicial** - Usuário gerencia o ciclo de vida dos veículos e a primeira entrega é validada na plataforma confirmada.
 
 ## Phase Details
@@ -69,7 +69,12 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
   2. O app impede edição que reduza o odômetro atual do veículo e informa o motivo em português brasileiro.
   3. Usuário consegue definir um veículo ativo como principal e o app mantém no máximo um principal.
   4. O veículo principal fica claramente identificado e priorizado na garagem; quando não há principal, a abertura ocorre na visão geral da garagem.
-**Plans**: TBD
+**Plans**: 5/5 plans executed
+- [x] 03-01-PLAN.md
+- [x] 03-02-PLAN.md
+- [x] 03-03-PLAN.md
+- [x] 03-04-PLAN.md
+- [x] 03-05-PLAN.md
 **UI hint**: yes
 
 ### Phase 4: Inativação, recuperação e validação da plataforma inicial
@@ -95,7 +100,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | 1. Fundação local e experiência base | 2/2 | Complete | 2026-12-14 |
 | 00. Reorganização estrutural do monorepo | 1/1 | Complete | 2026-12-15 |
 | 2. Cadastro e consulta da garagem | 5/5 | Complete | 2026-12-15 |
-| 3. Edição e veículo principal | 0/TBD | Not started | - |
+| 3. Edição e veículo principal | 5/5 | Complete | 2026-12-16 |
 | 4. Inativação, recuperação e validação da plataforma inicial | 0/TBD | Not started | - |
 
 ## Scope Boundary

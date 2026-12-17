@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 02
-current_phase_name: Cadastro e consulta da garagem
+current_phase: 03
+current_phase_name: Edição e veículo principal
 status: phase_complete
-stopped_at: Fase 02 concluída; aguardando autorização explícita para iniciar a Fase 03
-last_updated: "2026-12-15T20:15:00.000Z"
-last_activity: 2026-12-15
-last_activity_desc: Mobile UAT concluído com PASS; suíte completa e análise Flutter passaram; artefatos administrativos reconciliados; nenhum push ou avanço para a Fase 03
-state_head: 78a26f50aa1a686ed5eaf12835547eedc4e7904d
+stopped_at: Fase 03 concluída; aguardando autorização explícita para iniciar a Fase 04
+last_updated: "2026-12-16T12:15:00.000Z"
+last_activity: 2026-12-16
+last_activity_desc: Mobile UAT PASS no AVD Pixel8; suíte, análise, reviews e verificação final aprovados
+state_head: TBD
 progress:
   total_phases: 5
-  completed_phases: 2
-  total_plans: 8
-  completed_plans: 8
-  percent: 60
+  completed_phases: 3
+  total_plans: 9
+  completed_plans: 9
+  percent: 80
 ---
 
 # Project State
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-14)
 
 **Core value:** O proprietário consegue cadastrar e controlar seus veículos localmente, sem depender de internet ou conta, com dados persistidos de forma confiável e prontos para sustentar os módulos futuros.
-**Current focus:** Phase 02 concluída — cadastro e consulta da garagem entregues e validados; aguarda autorização explícita para iniciar a Fase 03.
+**Current focus:** Phase 03 concluída — edição e veículo principal entregues e validados; aguarda autorização explícita para iniciar a Fase 04.
 
 ## Current Position
 
-Phase: 2 — Cadastro e consulta da garagem
-Plan: 5/5 planos executados; verificação, Code Review e Mobile UAT concluídos
+Phase: 3 — Edição e veículo principal
+Plan: 5/5 planos executados; verificação, Code Review, Ponytail e Mobile UAT concluídos
 Status: Complete — todos os gates aplicáveis passaram
-Last activity: 2026-12-15 — suíte completa/análise PASS e Mobile UAT 13/13 PASS
+Last activity: 2026-12-16 — suíte completa/análise PASS e Mobile UAT PASS no AVD Pixel8
 
 Progress: [██████░░░░] 60% (Phases 1, 00 and 2 complete; Phase 3 not started)
 
