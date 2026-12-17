@@ -110,9 +110,10 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
                             if (!context.mounted) return;
                             // WR-07: reconcile by id only while the form owns the top route.
                             if (ModalRoute.of(context)?.isCurrent == false) {
-                              final persistido = (await repositorio.listarAtivos())
-                                  .where((item) => item.id == veiculo.id)
-                                  .firstOrNull;
+                              final persistido =
+                                  (await repositorio.listarAtivos())
+                                      .where((item) => item.id == veiculo.id)
+                                      .firstOrNull;
                               if (!context.mounted) return;
                               if (persistido == null) {
                                 throw StateError('veículo não encontrado');
@@ -133,6 +134,50 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
                             const SnackBar(
                               content: Text(
                                 'Não foi possível definir o veículo como principal.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+              ),
+            if (repositorio != null && veiculo.ativo)
+              IconButton(
+                icon: const Icon(Icons.archive_outlined),
+                tooltip: 'Inativar veículo',
+                onPressed: _processando
+                    ? null
+                    : () async {
+                        final confirmar = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Inativar veículo?'),
+                            content: const Text(
+                              'O veículo sairá da garagem ativa, mas seus dados serão preservados e poderão ser recuperados.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('Cancelar'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('Inativar'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmar != true || !context.mounted) return;
+                        setState(() => _processando = true);
+                        try {
+                          await repositorio.inativar(veiculo.id);
+                          if (context.mounted) Navigator.pop(context, true);
+                        } catch (_) {
+                          if (!context.mounted) return;
+                          setState(() => _processando = false);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Não foi possível inativar o veículo.',
                               ),
                             ),
                           );

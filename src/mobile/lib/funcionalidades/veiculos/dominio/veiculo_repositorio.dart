@@ -56,4 +56,10 @@ abstract interface class VeiculoRepositorio {
   Future<void> atualizar(String id, CadastroVeiculo cadastro);
 
   Future<void> definirPrincipal(String id);
+
+  Future<List<Veiculo>> listarInativos();
+
+  Future<void> inativar(String id);
+
+  Future<void> recuperar(String id);
 }

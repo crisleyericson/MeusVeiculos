@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'estado_garagem.dart';
 import 'cadastro_veiculo_page.dart';
 import 'detalhes_veiculo_page.dart';
+import 'veiculos_inativos_page.dart';
 import 'formatadores_veiculo.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
@@ -41,7 +42,25 @@ class GaragemPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Minha garagem')),
+      appBar: AppBar(
+        title: const Text('Minha garagem'),
+        actions: [
+          IconButton(
+            tooltip: 'Ver inativos',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: () async {
+              final recuperado = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      VeiculosInativosPage(repositorio: repositorio),
+                ),
+              );
+              if (recuperado == true) await controlador.carregar();
+            },
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: controlador,
         builder: (context, _) => switch (controlador.estado) {
