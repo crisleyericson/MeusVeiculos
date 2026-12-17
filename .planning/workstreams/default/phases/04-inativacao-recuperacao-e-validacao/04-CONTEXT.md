@@ -18,11 +18,11 @@ Inativação, consulta e recuperação de veículos locais, com validação fina
 Não incluir autenticação, backend, sincronização, backup/exportação, busca, fotos, anexos ou módulos posteriores.
 
 ## Canonical refs
-- `.planning/ROADMAP.md`
-- `.planning/REQUIREMENTS.md`
+- `.planning/workstreams/default/ROADMAP.md`
+- `.planning/workstreams/default/REQUIREMENTS.md`
 - `.planning/PROJECT.md`
-- `.planning/STATE.md`
-- `.planning/phases/03-edicao-e-veiculo-principal/03-CONTEXT.md`
+- `.planning/workstreams/default/STATE.md`
+- `.planning/workstreams/default/phases/03-edicao-e-veiculo-principal/03-CONTEXT.md`
 - `docs/arquitetura.md`
 - `docs/modelo-de-dominio.md`
 - `docs/convencoes.md`

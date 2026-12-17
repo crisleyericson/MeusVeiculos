@@ -112,15 +112,21 @@ Regras adicionais serão registradas à medida que cada funcionalidade complemen
 - **RF-09 (offline):** dado o dispositivo sem conectividade, quando o usuário registra qualquer lançamento essencial do MVP (veículo, abastecimento, despesa, serviço ou lembrete), então o lançamento é salvo localmente e aparece imediatamente na UI com indicador de "pendente de sincronização"; ao reconectar, o lançamento é enviado sem duplicação (decisão D3).
 - **RF-10 (odômetro):** dado um veículo com último odômetro confirmado = X, quando o usuário tenta registrar um lançamento com odômetro < X, então o sistema bloqueia o salvamento e solicita confirmação explícita de correção.
 
+## Evolução aprovada — API e segurança
+
+O uso é inicialmente pessoal, com arquitetura multiusuário desde a fundação e isolamento de dados por proprietário; cadastro por convite não significa compartilhamento de veículos. A evolução aprovada inclui API .NET 10 em `src/api`, PostgreSQL, Identity e sincronização offline-first, com segurança prioritária, conforme `.planning/PROJECT.md` e `docs/arquitetura.md`. Esses componentes ainda são planejados, não implementados.
+
+Conflitos usam versionamento e concorrência otimista; resolução automática só sem perda ou ambiguidade e conflitos relevantes exigem resolução manual. A primeira associação de dados locais requer confirmação, reconciliação e preservação de identidade e relacionamentos; logout offline preserva pendências protegidas. Backups são criptografados e externos à VPS, com retenção inicial de 7 diários, 4 semanais e 6 mensais. As perguntas históricas abaixo mantêm rastreabilidade e não reabrem essas decisões. A Fase 04 local segue pendente independentemente da nova frente.
+
 ## 7. Decisões e perguntas de produto
 
 ### 7.1 Decisões confirmadas pelo usuário
 
 Das 11 perguntas originalmente registradas (lista completa, renumerada, na seção 7.2), as perguntas **1**, **6** e **9** foram respondidas e passam a ser decisões fixas do projeto:
 
-- **D1 — Utilização: pessoal.** Resolve a pergunta original 1 ("uso pessoal ou compartilhamento familiar/equipe desde o MVP?"). Consequência real: o MVP **não** inclui compartilhamento de veículo, convites, papéis ou permissões entre proprietários (seção 1.2 acima; `docs/modelo-de-dominio.md`, seções 2.5 e 6, onde a entidade de acesso compartilhado foi removida). Cada veículo tem exatamente um proprietário (RN-01).
+- **D1 — Utilização: pessoal.** Resolve a pergunta original 1 ("uso pessoal ou compartilhamento familiar/equipe desde o MVP?"). Consequência real: o MVP **não** inclui compartilhamento de veículo, convites de compartilhamento, papéis ou permissões entre proprietários; convites para cadastro de conta foram posteriormente aprovados (seção 1.2 acima; `docs/modelo-de-dominio.md`, seções 2.5 e 6, onde a entidade de acesso compartilhado foi removida). Cada veículo tem exatamente um proprietário (RN-01).
 - **D2 — Mercado inicial: Brasil.** Resolve a pergunta original 6 ("suporte a múltiplos países/moedas/unidades ou PT-BR/Brasil no MVP?"). Consequência real: BRL como moeda e pt-BR como único idioma/localidade no MVP (RNF-10, RN-07); nenhum suporte multi-país/multi-moeda/multi-idioma é implementado agora.
-- **D3 — Funcionamento offline: essencial.** Resolve a pergunta original 9 (quais lançamentos funcionam offline). Consequência real: **todas** as operações essenciais do MVP (cadastro de veículo, abastecimento, despesa, serviço, lembrete) devem funcionar offline — não um subconjunto (RF-09, RN-09; detalhamento em `docs/arquitetura.md`, seção 6). A **política de resolução de conflito de sincronização continua sem decisão** (ver pendência nova ao final da seção 7.2) — não foi presumida.
+- **D3 — Funcionamento offline: essencial.** Resolve a pergunta original 9 (quais lançamentos funcionam offline). Consequência real: **todas** as operações essenciais do MVP (cadastro de veículo, abastecimento, despesa, serviço, lembrete) devem funcionar offline — não um subconjunto (RF-09, RN-09; detalhamento em `docs/arquitetura.md`, seção 6). A política de conflitos foi posteriormente definida na seção “Evolução aprovada”; detalhes de apresentação e classificação ainda dependem de planejamento.
 
 ### 7.2 Perguntas que continuam pendentes
 
@@ -128,14 +134,14 @@ Numeração original preservada para rastreabilidade. Os números 1, 6 e 9 não 
 
 2. Registro de receita (uso comercial/autônomo) entra no escopo inicial, ou o público-alvo é só motorista pessoal?
 3. Haverá modelo de monetização (assinatura, anúncios, gratuito) definido já para o MVP, ou isso fica para depois do core funcional?
-4. O backend de persistência será exclusivamente PostgreSQL, ou PostgreSQL é apenas a tecnologia planejada/indicada com alternativas ainda avaliáveis?
+4. **Atualizada:** PostgreSQL foi aprovado para persistência remota; SQLite permanece local. Não foi decidida exclusividade para alternativas futuras.
 5. Login social (Google/Apple) entra no MVP ou só e-mail/senha?
 7. Anexos de recibos/documentos (fotos) entram no MVP ou ficam para uma fase posterior?
 8. Existe meta de prazo ou de plataforma (Android/iOS/ambos) para o MVP que deva orientar o corte de escopo?
 10. Notificações de lembrete serão push (servidor) ou locais (agendadas no próprio dispositivo) no MVP?
 11. Relatórios em PDF/CSV exportável entram no MVP ou ficam para uma fase posterior?
 
-**Pendência nova, derivada da decisão D3** (não existia na lista original): qual política de resolução de conflito de sincronização será usada quando o mesmo lançamento for alterado em dois dispositivos offline (ex.: último a sincronizar vence, versão mais recente por timestamp, ou revisão manual do usuário)? Ver `docs/arquitetura.md`, seção 6.
+**Decisão posterior sobre conflitos:** concorrência otimista com versões, resolução automática somente sem perda ou ambiguidade e resolução manual para conflitos relevantes; última gravação não vence simplesmente. Detalhes específicos por entidade e apresentação permanecem a planejar. Ver `docs/arquitetura.md`, seção 6.
 
 ## 8. Roadmap inicial (fonte única e detalhada)
 
@@ -143,7 +149,7 @@ Este catálogo é a fonte única do roadmap detalhado. Os demais documentos apen
 
 ### 0 Fundação técnica
 - **Dependências:** nenhuma.
-- **Bloqueios:** responder as pendências da seção 7.2; confirmar monorepo, CI/CD, contrato OpenAPI, plataforma/prazo e política de conflitos offline. A exclusividade PostgreSQL permanece pendente (D4).
+- **Bloqueios:** responder as pendências da seção 7.2; confirmar monorepo, CI/CD, contrato OpenAPI, plataforma/prazo e política de conflitos offline. PostgreSQL remoto foi aprovado; o dispositivo mantém SQLite (D4).
 - **Conclusão:** estrutura e pipeline funcionando, ambientes e observabilidade mínima disponíveis, contrato inicial validado e decisões bloqueadoras registradas.
 
 ### 1 Garagem

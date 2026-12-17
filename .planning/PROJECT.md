@@ -6,6 +6,23 @@ MeusVeiculos é um aplicativo Flutter de gestão pessoal de veículos para o mer
 
 A primeira entrega será totalmente funcional offline na plataforma confirmada, com Android como proposta inicial ainda pendente de confirmação, sem login obrigatório, backend, PostgreSQL ou sincronização em nuvem. O armazenamento local deverá ficar atrás de abstrações que permitam adicionar contas, API e sincronização posteriormente, após decisões específicas sobre autenticação, conflitos e persistência remota.
 
+## Evolução aprovada — API e sincronização
+
+A primeira entrega local continua no workstream `default`, com a Fase 04 pendente. Em paralelo, `api-sincronizacao` planeja a evolução oficial: uso inicialmente pessoal, arquitetura multiusuário desde a fundação e possibilidade futura de disponibilização a terceiros. Segurança é prioridade máxima. Esta evolução está aprovada para planejamento; API, contas, sincronização e backup ainda não estão implementados ou validados por esta decisão.
+
+- Backend planejado em `src/api`: .NET 10 Web API, EF Core, PostgreSQL, ASP.NET Core Identity e monólito modular em API, Application, Domain e Infrastructure; Flutter e Drift/SQLite permanecem offline-first.
+- Autenticação por e-mail e senha, convite, confirmação de e-mail, recuperação de senha, JWT de curta duração e refresh tokens rotativos, revogáveis e protegidos, com detecção de reutilização; preparar MFA e revogação de sessões por dispositivo.
+- Negação por padrão; servidor determina identidade e valida propriedade em cada operação e sincronização; testes negativos entre contas, segurança mobile, isolamento local por conta e preservação protegida das pendências. Avaliar RLS, criptografia local e biometria.
+- Escrita local imediata, fila persistente, retentativas controladas, operações idempotentes, sincronização incremental com cursor emitido pelo servidor e identificadores globalmente únicos, preferencialmente UUID v7. Não usar `atualizadoEm` isoladamente como cursor.
+- Concorrência otimista com versionamento: resolução automática apenas sem perda ou ambiguidade, conflitos relevantes resolvidos manualmente; preservar odômetro, identidade, placas únicas por proprietário e principal único por usuário.
+- Migrar dados locais para a primeira conta somente com confirmação explícita, mapeamento seguro de IDs e relacionamentos, detecção de duplicidade e reconciliação quando já houver dados remotos; operação idempotente, transacional e recuperável, sem sobrescrita automática nem descarte de registros legados incompletos.
+- Antes do logout, oferecer sincronização e informar pendências; permitir logout offline preservando-as de forma protegida, com isolamento entre contas e reautenticação apropriada.
+- Backups automáticos criptografados fora da VPS, retenção inicial de 7 diários, 4 semanais e 6 mensais e testes periódicos de restauração; separar backup, sincronização e recuperação de conta e considerar privacidade e exclusão.
+- HTTPS em ambientes publicados, PostgreSQL sem exposição pública, menor privilégio, secrets fora do código, logs sanitizados, auditoria de segurança e threat modeling; usar OWASP ASVS, API Security Top 10 e MASVS como referências. Security Review é obrigatório em autenticação, autorização, sincronização e dados pessoais; vulnerabilidades altas ou críticas conhecidas devem ser tratadas antes da publicação.
+- Não implementar neste momento assinaturas financeiras, planos comerciais, microserviços, compartilhamento de veículos ou gestão de frotas empresariais. Nenhum deploy ou alteração da VPS está autorizado nesta etapa.
+
+As exclusões e restrições abaixo referem-se ao recorte histórico da primeira entrega local, não revogam esta evolução aprovada.
+
 ## Core Value
 
 O proprietário consegue cadastrar e controlar seus veículos localmente, sem depender de internet ou conta, com dados persistidos de forma confiável e prontos para sustentar os módulos futuros.

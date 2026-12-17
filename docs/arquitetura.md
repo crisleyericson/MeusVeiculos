@@ -2,6 +2,24 @@
 
 > Arquitetura própria, independente do aplicativo de referência. O modelo de domínio detalhado está em `docs/modelo-de-dominio.md` — este documento não duplica entidades, só referencia. Convenções de nomenclatura em `docs/convencoes.md`.
 
+## Estado e decisões aprovadas
+
+**Existente:** aplicativo Flutter em `src/mobile`, persistência local Drift/SQLite e Garagem. A Fase 04 permanece pendente de seus gates; o monorepo ainda não contém uma API implementada.
+
+**Arquitetura aprovada para evolução, ainda não implementada:** monólito modular em `src/api`, com .NET 10 Web API, camadas API, Application, Domain e Infrastructure, EF Core, PostgreSQL remoto e ASP.NET Core Identity. O uso será inicialmente pessoal, com arquitetura multiusuário desde a fundação, sem compartilhamento de veículos. Flutter e Drift/SQLite permanecem a base local offline-first. As seções de rotas, entidades e módulos abaixo são propostas de produto, não prova de implementação.
+
+A API terá autenticação e autorização desde a fundação, negação por padrão e validação de propriedade feita no servidor em cada consulta, mutação e sincronização. Prevê e-mail/senha com convite, confirmação, recuperação, JWT curto, refresh tokens rotativos com revogação e detecção de reutilização, sessões por dispositivo, proteção contra abuso e preparação para MFA. Dados e tokens locais devem ser isolados por conta e protegidos; RLS, criptografia local e biometria serão avaliados.
+
+Convites serão emitidos por operação administrativa protegida, vinculados ao e-mail, criptograficamente seguros, de uso único, revogáveis e válidos por 48 horas, com auditoria e bootstrap seguro do primeiro administrador. O reuso de refresh token revoga a família da sessão afetada, exige nova autenticação naquele dispositivo, registra o incidente e notifica por e-mail; as demais sessões independentes são preservadas. O titular poderá encerrar todas as sessões, e a redefinição de senha revogará todas. A renovação concorrente será tratada sem descartar pendências offline.
+
+O envio de e-mail terá abstração configurável, suporte inicial a SMTP autenticado com TLS e Mailpit local por Compose; testes não devem enviar e-mails reais. Tokens de confirmação e recuperação terão uso único e validade limitada, e os endpoints devem prevenir enumeração de contas e abuso. O planejamento de backup e recuperação começa na fundação; dados pessoais reais não serão utilizados no servidor antes das proteções e mecanismos de recuperação necessários.
+
+Sincronização planejada: escrita local imediata e fila persistente, retentativas controladas, idempotência, versões e concorrência otimista, cursor incremental controlado pelo servidor e IDs globalmente únicos, preferencialmente UUID v7. `atualizadoEm` isoladamente não é cursor confiável. Resolução automática somente sem perda ou ambiguidade; conflitos relevantes exigem resolução manual, preservando identidade, odômetro, placas únicas por proprietário e principal único por usuário. A associação inicial de dados locais exige confirmação e reconciliação, mapeamento seguro de IDs e relacionamentos, idempotência, transação e recuperação, sem sobrescrita automática. Registros legados incompletos devem ser preservados.
+
+Antes do logout, o aplicativo oferecerá sincronização e informará pendências; logout offline preservará as alterações protegidas e vinculadas à conta original, inacessíveis a outra conta e recuperáveis mediante reautenticação apropriada.
+
+Backups serão automáticos, criptografados e externos à VPS, com retenção inicial de 7 diários, 4 semanais e 6 mensais e testes periódicos de restauração; não substituem sincronização nem recuperação de conta. HTTPS publicado, banco sem exposição pública, secrets fora do código, logs sanitizados, menor privilégio, auditoria, threat modeling e Security Review aplicável são obrigatórios. O planejamento deve considerar privacidade, exportação e exclusão, além de OWASP ASVS, API Security Top 10 e MASVS. Nenhum deploy ou alteração remota faz parte desta etapa.
+
 ## 1. Visão geral
 
 ```text
@@ -14,7 +32,7 @@ Flutter (app mobile)
       |-- cliente HTTP (API REST)
       `-- banco local/cache (offline-first)
               |
-ASP.NET Core Web API (.NET 11)
+ASP.NET Core Web API (.NET 10, planejada)
   Endpoints / Autenticacao / Validacao
       |
   Application: casos de uso e DTOs (ver modelo-de-dominio.md, secao 4)
@@ -39,12 +57,12 @@ Aplicados com justificativa concreta neste domínio, não por padrão:
 - **Clean Architecture** — justificada porque o backend tem lógica de negócio real (cálculo de consumo, previsão de vencimento) que precisa ser testável isoladamente de EF Core/HTTP (RNF-08); para um CRUD puro sem regra, essa separação em camadas seria injustificada, mas não é o caso aqui.
 - **TDD** — fluxo obrigatório descrito em `docs/convencoes.md`/processo global: teste → falha → implementação mínima → passa → refatoração. Prioridade de cobertura: serviços de domínio de cálculo (seção 5), depois casos de uso, depois endpoints.
 
-## 3. Backend — ASP.NET Core / .NET 11
+## 3. Backend planejado — ASP.NET Core / .NET 10
 
-Estrutura de solução (PT-BR, sem acentuação — ver `docs/convencoes.md`):
+Estrutura conceitual proposta para `src/api` (os nomes abaixo são ilustrativos, não diretórios já implementados; PT-BR sem acentuação — ver `docs/convencoes.md`):
 
 ```text
-src/
+src/api/  (proposta)
   MeusVeiculos.Api/
     Endpoints/
     Filtros/
@@ -84,9 +102,9 @@ testes/
 Recomendações:
 
 - ASP.NET Core Web API com injeção de dependência nativa.
-- EF Core para persistência e migrations, tendo **PostgreSQL** como tecnologia planejada/indicada. A exclusividade do PostgreSQL permanece como pergunta de produto pendente (D4); não há decisão de excluir alternativas.
+- EF Core para persistência e migrations, com **PostgreSQL aprovado para persistência remota**; SQLite permanece no dispositivo. A decisão não estabelece exclusividade sobre alternativas futuras.
 - OpenAPI para contrato da API; gera modelos para o Flutter (sem expor entidades EF diretamente).
-- JWT/OIDC para autenticação; refresh token rotacionado e revogável.
+- ASP.NET Core Identity para identidade, com emissão JWT de curta duração e refresh token rotativo, revogável e com detecção de reutilização; a escolha do mecanismo de emissão e a gestão de sessões serão pesquisadas e revisadas.
 - Problem Details para erros HTTP.
 - Validação de entrada no limite da API e novamente nos casos de uso (defesa em profundidade).
 - `decimal` para valores monetários; nunca `double` para dinheiro (RNF-04).
@@ -182,7 +200,7 @@ Padrão por funcionalidade: `apresentacao` (telas/widgets/estado), `dominio` (en
 - `servicos`
 - `lembretes`
 - `anexos` (se RF de anexos for priorizado — ver pergunta de produto)
-- `operacoes_pendentes` (fila de sincronização, espelha a entidade `OperacaoPendente` do domínio)
+- a fila persistente de operações pendentes pertence ao dispositivo; o servidor deverá manter apenas os registros necessários à idempotência e ao processamento seguro, cujo modelo ainda será planejado
 
 Índices mínimos:
 
@@ -230,6 +248,6 @@ Padrão por funcionalidade: `apresentacao` (telas/widgets/estado), `dominio` (en
 
 ## 9. Decisões confirmadas e pendências que afetam esta arquitetura
 
-**Confirmadas e já refletidas neste documento:** utilização pessoal sem compartilhamento (D1 — seção 6, dono único), mercado inicial Brasil/BRL/pt-BR (D2), funcionamento offline essencial cobrindo as cinco operações essenciais do MVP (D3 — seção 6). O produto será entregue completo por módulos, em incrementos com integração contínua; PostgreSQL é a tecnologia planejada/indicada, mas sua exclusividade permanece pendente (D4).
+**Confirmadas e já refletidas neste documento:** utilização pessoal sem compartilhamento (D1 — seção 6, dono único), mercado inicial Brasil/BRL/pt-BR (D2), funcionamento offline essencial cobrindo as cinco operações essenciais do MVP (D3 — seção 6). O produto será entregue completo por módulos, em incrementos com integração contínua; PostgreSQL foi aprovado para a persistência remota; SQLite permanece no dispositivo, sem decisão de exclusividade para alternativas futuras (D4).
 
-O roadmap detalhado, suas dependências, decisões bloqueadoras e critérios de conclusão estão exclusivamente em `docs/catalogo-funcionalidades-e-requisitos.md`, seção 8. As perguntas pendentes e a política de resolução de conflito de sincronização permanecem na seção 7.2 deste catálogo e devem ser tratadas conforme os módulos que bloqueiam.
+O roadmap detalhado, suas dependências, decisões bloqueadoras e critérios de conclusão estão exclusivamente em `docs/catalogo-funcionalidades-e-requisitos.md`, seção 8. As decisões de sincronização mais recentes estão na seção “Estado e decisões aprovadas” e em `.planning/PROJECT.md`; eventuais divergências com perguntas históricas do catálogo não reabrem as decisões já tomadas. Detalhes ainda não definidos devem ser tratados nas fases correspondentes.

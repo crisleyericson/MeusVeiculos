@@ -1,0 +1,140 @@
+Resolving dependencies...
+Downloading packages...
+  code_assets 1.2.1 (2.2.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.18.3 (1.19.0 available)
+  native_toolchain_c 0.19.2 (0.19.6 available)
+  objective_c 9.5.0 (9.6.4 available)
+  record_use 0.6.0 (1.1.1 available)
+  sqlite3 3.5.2 (3.9.3 available)
+  test_api 0.7.12 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+11 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Analyzing mobile...                                             
+No issues found! (ran in 28.1s)
+Resolving dependencies...
+Downloading packages...
+  code_assets 1.2.1 (2.2.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.18.3 (1.19.0 available)
+  native_toolchain_c 0.19.2 (0.19.6 available)
+  objective_c 9.5.0 (9.6.4 available)
+  record_use 0.6.0 (1.1.1 available)
+  sqlite3 3.5.2 (3.9.3 available)
+  test_api 0.7.12 (0.7.16 available)
+  vector_math 2.4.3 (2.4.4 available)
+Got dependencies!
+11 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart
+00:00 +0: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +1: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +2: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +3: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +4: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +5: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +6: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +7: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +8: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +9: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/detalhes_veiculo_page_test.dart: formata placa antiga como na garagem
+00:00 +10: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +11: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +12: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +13: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +14: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +15: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +16: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +17: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +18: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +19: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +20: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +21: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +22: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +22: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart: falha de leitura propaga excecao em vez de devolver lista vazia
+WARNING (drift): It looks like you've created the database class BancoLocal multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$BancoLocal (package:meus_veiculos/nucleo/armazenamento/banco_local.g.dart:675:35)
+#4      new BancoLocal.comExecutor (package:meus_veiculos/nucleo/armazenamento/banco_local.dart)
+#5      main.<anonymous closure> (file:///D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart:66:40)
+#6      Declarer.test.<anonymous closure>.<anonymous closure> (package:test_api/src/backend/declarer.dart:253:25)
+<asynchronous suspension>
+#7      Declarer.test.<anonymous closure> (package:test_api/src/backend/declarer.dart:250:11)
+<asynchronous suspension>
+#8      Invoker._waitForOutstandingCallbacks.<anonymous closure> (package:test_api/src/backend/invoker.dart:318:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+00:00 +23: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +24: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +25: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +26: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +27: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +28: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +29: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +30: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +31: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +32: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +33: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +34: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +34: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart: placa duplicada gera PlacaDuplicada mesmo atraves do isolate de fundo usado em producao
+WARNING (drift): It looks like you've created the database class BancoLocal multiple times. When these two databases use the same QueryExecutor, race conditions will occur and might corrupt the database. 
+Try to follow the advice at https://drift.simonbinder.eu/faq/#using-the-database or, if you know what you're doing, set driftRuntimeOptions.dontWarnAboutMultipleDatabases = true
+Here is the stacktrace from when the database was opened a second time:
+#0      GeneratedDatabase._handleInstantiated (package:drift/src/runtime/api/db_base.dart:96:30)
+#1      GeneratedDatabase._whenConstructed (package:drift/src/runtime/api/db_base.dart:73:12)
+#2      new GeneratedDatabase (package:drift/src/runtime/api/db_base.dart:64:5)
+#3      new _$BancoLocal (package:meus_veiculos/nucleo/armazenamento/banco_local.g.dart:675:35)
+#4      new BancoLocal.comExecutor (package:meus_veiculos/nucleo/armazenamento/banco_local.dart)
+#5      main.<anonymous closure> (file:///D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/veiculo_repositorio_local_test.dart:188:34)
+#6      Declarer.test.<anonymous closure>.<anonymous closure> (package:test_api/src/backend/declarer.dart:253:25)
+<asynchronous suspension>
+#7      Declarer.test.<anonymous closure> (package:test_api/src/backend/declarer.dart:250:11)
+<asynchronous suspension>
+#8      Invoker._waitForOutstandingCallbacks.<anonymous closure> (package:test_api/src/backend/invoker.dart:318:9)
+<asynchronous suspension>
+This warning will only appear on debug builds.
+00:00 +35: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +36: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +37: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +38: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +39: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: edição habilita salvar após digitação e limpa ao restaurar
+00:00 +40: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +41: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +42: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +43: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +44: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +45: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +46: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +47: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edição retorna aos detalhes atualizados e recarrega garagem
+00:01 +48: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: falha inesperada do repositorio mantem a mensagem generica, nao a de duplicidade
+00:01 +48: D:/Projetos/MeusVeiculos/src/mobile/test/main_test.dart: fechamentoBanco repassa o erro quando close() do banco falha, sem interromper o dispose()
+Nao foi possivel fechar o banco de dados local.
+00:01 +49: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/cadastro_veiculo_page_test.dart: falha inesperada do repositorio mantem a mensagem generica, nao a de duplicidade
+00:01 +50: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: edições sucessivas usam os dados mais recentes e a saída pelo voltar do sistema recarrega o último valor
+00:01 +51: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: cancelar sem alterações não recarrega a garagem ao voltar
+00:01 +52: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: cancelar depois de edição salva preserva a sinalização e a seta recarrega
+00:01 +53: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: voltar do sistema durante definir principal em andamento nao sai dos detalhes e a garagem recarrega ao concluir
+00:02 +54: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: voltar da AppBar durante definir principal em andamento apos editar nao sai dos detalhes
+00:02 +55: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: definir principal após editar continua recarregando a garagem
+00:02 +56: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: estrela de definir principal continua ausente apos editar veiculo principal
+00:02 +57: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: editar durante definir principal em andamento mantem o formulario aberto e libera o voltar ao concluir
+00:02 +58: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: principal concluido durante edicao e refletido ao cancelar
+00:03 +59: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: falha ao definir principal restaura a estrela e libera o voltar com aviso
+00:03 +60: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: apresenta carregamento e garagem vazia em português
+00:03 +61: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: apresenta dados em português
+00:03 +62: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: oferece cadastrar outro veículo quando há dados
+00:03 +63: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: mostra erro seguro e tentar novamente refaz leitura
+00:03 +64: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: aplicativo usa locale pt-BR
+00:03 +65: D:/Projetos/MeusVeiculos/src/mobile/test/funcionalidades/veiculos/garagem_page_test.dart: definir principal nos detalhes recarrega a lista da garagem
+00:03 +66: All tests passed!
+
+[exited with code 0]
