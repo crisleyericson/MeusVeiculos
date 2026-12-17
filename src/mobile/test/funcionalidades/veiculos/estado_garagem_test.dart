@@ -20,6 +20,15 @@ class _RepositorioFake implements VeiculoRepositorio {
   Future<void> definirPrincipal(String id) async {}
 
   @override
+  Future<List<Veiculo>> listarInativos() async => <Veiculo>[];
+
+  @override
+  Future<void> inativar(String id) async {}
+
+  @override
+  Future<void> recuperar(String id) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() async {
     final resposta =
         _respostas[leituras < _respostas.length

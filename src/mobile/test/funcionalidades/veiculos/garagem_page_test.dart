@@ -22,6 +22,15 @@ class RepositorioTeste implements VeiculoRepositorio {
   Future<void> definirPrincipal(String id) async {}
 
   @override
+  Future<List<Veiculo>> listarInativos() async => <Veiculo>[];
+
+  @override
+  Future<void> inativar(String id) async {}
+
+  @override
+  Future<void> recuperar(String id) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() => respostas[leituras++]();
 
   @override
@@ -78,6 +87,15 @@ class RepositorioPersistente implements VeiculoRepositorio {
       );
     }
   }
+
+  @override
+  Future<List<Veiculo>> listarInativos() async => <Veiculo>[];
+
+  @override
+  Future<void> inativar(String id) async {}
+
+  @override
+  Future<void> recuperar(String id) async {}
 
   @override
   Future<List<Veiculo>> listarAtivos() async {
@@ -427,39 +445,38 @@ void main() {
     },
   );
 
-  testWidgets(
-    'principal concluido durante edicao e refletido ao cancelar',
-    (tester) async {
-      final repositorio = _repositorioUnico(principal: false)
-        ..bloqueioDefinirPrincipal = Completer<void>();
-      final controlador = await _abrirDetalhes(tester, repositorio);
+  testWidgets('principal concluido durante edicao e refletido ao cancelar', (
+    tester,
+  ) async {
+    final repositorio = _repositorioUnico(principal: false)
+      ..bloqueioDefinirPrincipal = Completer<void>();
+    final controlador = await _abrirDetalhes(tester, repositorio);
 
-      await tester.tap(find.byTooltip('Definir como principal'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Definir como principal'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Editar'));
-      await tester.pumpAndSettle();
-      expect(find.text('Editar veículo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Definir como principal'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Definir como principal'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar veículo'), findsOneWidget);
 
-      repositorio.bloqueioDefinirPrincipal!.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Editar veículo'), findsOneWidget);
+    repositorio.bloqueioDefinirPrincipal!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Editar veículo'), findsOneWidget);
 
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Definir como principal'), findsNothing);
-      expect(find.byTooltip('Editar'), findsOneWidget);
-      expect(repositorio.veiculos.single.principal, isTrue);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Definir como principal'), findsNothing);
+    expect(find.byTooltip('Editar'), findsOneWidget);
+    expect(repositorio.veiculos.single.principal, isTrue);
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Principal'), findsOneWidget);
-      await _encerrar(tester, controlador);
-    },
-  );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Principal'), findsOneWidget);
+    await _encerrar(tester, controlador);
+  });
 
   testWidgets(
     'falha ao definir principal restaura a estrela e libera o voltar com aviso',

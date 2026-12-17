@@ -1,7 +1,10 @@
 import 'package:drift/drift.dart';
 
-@TableIndex(name: 'veiculos_placa_normalizada_unica', columns: {#placaNormalizada}, unique: true)
-
+@TableIndex(
+  name: 'veiculos_placa_normalizada_unica',
+  columns: {#placaNormalizada},
+  unique: true,
+)
 /// Tabela local dos veiculos cadastrados pelo usuario.
 ///
 /// Mantida isolada em `nucleo/armazenamento` via composicao: nenhuma camada

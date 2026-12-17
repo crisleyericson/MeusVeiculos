@@ -88,21 +88,27 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   @override
   Future<void> definirPrincipal(String id) async {
     await _banco.transaction(() async {
-      await (_banco.update(_banco.veiculos)
-            ..where((t) => t.ativo.equals(true)))
+      await (_banco.update(_banco.veiculos)..where((t) => t.ativo.equals(true)))
           .write(const VeiculosCompanion(principal: Value(false)));
       antesDeMarcarPrincipal?.call();
-      final alteradas = await (_banco.update(_banco.veiculos)
-            ..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(true)])))
-          .write(const VeiculosCompanion(principal: Value(true)));
+      final alteradas =
+          await (_banco.update(_banco.veiculos)..where(
+                (t) => Expression.and([t.id.equals(id), t.ativo.equals(true)]),
+              ))
+              .write(const VeiculosCompanion(principal: Value(true)));
       if (alteradas == 0) throw StateError('Veículo ativo não encontrado.');
     });
   }
 
   @override
-  Future<List<Veiculo>> listarAtivos() async {
+  Future<List<Veiculo>> listarAtivos() => _listar(true);
+
+  @override
+  Future<List<Veiculo>> listarInativos() => _listar(false);
+
+  Future<List<Veiculo>> _listar(bool ativo) async {
     final consulta = _banco.select(_banco.veiculos)
-      ..where((t) => t.ativo.equals(true))
+      ..where((t) => t.ativo.equals(ativo))
       ..orderBy([
         (t) => OrderingTerm.asc(t.apelido),
         (t) => OrderingTerm.asc(t.id),
@@ -122,5 +128,32 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
           placaNormalizada: linha.placaNormalizada,
         ),
     ];
+  }
+
+  @override
+  Future<void> inativar(String id) async {
+    await _banco.transaction(() async {
+      final alteradas =
+          await (_banco.update(
+            _banco.veiculos,
+          )..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(true)]))).write(
+            const VeiculosCompanion(
+              ativo: Value(false),
+              principal: Value(false),
+            ),
+          );
+      if (alteradas == 0) throw StateError('Veículo ativo não encontrado.');
+    });
+  }
+
+  @override
+  Future<void> recuperar(String id) async {
+    final alteradas =
+        await (_banco.update(
+          _banco.veiculos,
+        )..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(false)]))).write(
+          const VeiculosCompanion(ativo: Value(true), principal: Value(false)),
+        );
+    if (alteradas == 0) throw StateError('Veículo inativo não encontrado.');
   }
 }

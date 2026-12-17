@@ -16,6 +16,15 @@ class _RepositorioTeste implements VeiculoRepositorio {
   Future<void> definirPrincipal(String id) async => definicoes++;
 
   @override
+  Future<List<Veiculo>> listarInativos() async => <Veiculo>[];
+
+  @override
+  Future<void> inativar(String id) async {}
+
+  @override
+  Future<void> recuperar(String id) async {}
+
+  @override
   Future<List<Veiculo>> listarAtivos() async => veiculos;
 
   @override
@@ -24,16 +33,18 @@ class _RepositorioTeste implements VeiculoRepositorio {
 
 void main() {
   testWidgets('formata placa antiga como na garagem', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: DetalhesVeiculoPage(
-        veiculo: Veiculo(
-          id: 'id',
-          ativo: true,
-          principal: false,
-          placaNormalizada: 'ABC1234',
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: DetalhesVeiculoPage(
+          veiculo: Veiculo(
+            id: 'id',
+            ativo: true,
+            principal: false,
+            placaNormalizada: 'ABC1234',
+          ),
         ),
       ),
-    ));
+    );
 
     expect(find.text('ABC-1234'), findsOneWidget);
   });
@@ -52,12 +63,14 @@ void main() {
         placaNormalizada: 'ABC1234',
       ),
     ]);
-    await tester.pumpWidget(MaterialApp(
-      home: DetalhesVeiculoPage(
-        veiculo: repositorio.veiculos.single,
-        repositorio: repositorio,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetalhesVeiculoPage(
+          veiculo: repositorio.veiculos.single,
+          repositorio: repositorio,
+        ),
       ),
-    ));
+    );
 
     await tester.tap(find.byTooltip('Editar'));
     await tester.pumpAndSettle();
@@ -72,12 +85,14 @@ void main() {
       const Veiculo(id: 'atual', ativo: true, principal: true),
       const Veiculo(id: 'novo', ativo: true, principal: false),
     ]);
-    await tester.pumpWidget(MaterialApp(
-      home: DetalhesVeiculoPage(
-        veiculo: repositorio.veiculos[1],
-        repositorio: repositorio,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetalhesVeiculoPage(
+          veiculo: repositorio.veiculos[1],
+          repositorio: repositorio,
+        ),
       ),
-    ));
+    );
 
     await tester.tap(find.byTooltip('Definir como principal'));
     await tester.pumpAndSettle();

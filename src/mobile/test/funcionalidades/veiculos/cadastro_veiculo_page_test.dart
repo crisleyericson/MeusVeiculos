@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/cadastro_veiculo_page.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
-import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
+    hide Veiculo;
 
 Future<void> _preencherFormulario(
   WidgetTester tester, {
@@ -38,19 +39,23 @@ void main() {
   testWidgets('edição habilita salvar após digitação e limpa ao restaurar', (
     tester,
   ) async {
-    await repositorio.cadastrar(CadastroVeiculo(
-      apelido: 'Original',
-      marca: 'Marca',
-      modelo: 'Modelo',
-      ano: 2024,
-      odometroInicialKm: 100,
-      placaNormalizada: 'ABC1234',
-    ));
+    await repositorio.cadastrar(
+      CadastroVeiculo(
+        apelido: 'Original',
+        marca: 'Marca',
+        modelo: 'Modelo',
+        ano: 2024,
+        odometroInicialKm: 100,
+        placaNormalizada: 'ABC1234',
+      ),
+    );
     final veiculo = (await repositorio.listarAtivos()).single;
 
-    await tester.pumpWidget(MaterialApp(
-      home: CadastroVeiculoPage(repositorio: repositorio, veiculo: veiculo),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CadastroVeiculoPage(repositorio: repositorio, veiculo: veiculo),
+      ),
+    );
     final botao = find.widgetWithText(FilledButton, 'Salvar veículo');
     expect(tester.widget<FilledButton>(botao).onPressed, isNull);
 
@@ -71,18 +76,20 @@ void main() {
   testWidgets(
     'placa duplicada exibe mensagem especifica e preserva os campos preenchidos',
     (tester) async {
-      await repositorio.cadastrar(CadastroVeiculo(
-        apelido: 'Original',
-        marca: 'M',
-        modelo: 'X',
-        ano: 2024,
-        odometroInicialKm: 0,
-        placaNormalizada: 'ABC1234',
-      ));
+      await repositorio.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Original',
+          marca: 'M',
+          modelo: 'X',
+          ano: 2024,
+          odometroInicialKm: 0,
+          placaNormalizada: 'ABC1234',
+        ),
+      );
 
-      await tester.pumpWidget(MaterialApp(
-        home: CadastroVeiculoPage(repositorio: repositorio),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(home: CadastroVeiculoPage(repositorio: repositorio)),
+      );
 
       await _preencherFormulario(
         tester,
@@ -118,18 +125,20 @@ void main() {
   testWidgets(
     'falha inesperada do repositorio mantem a mensagem generica, nao a de duplicidade',
     (tester) async {
-      await repositorio.cadastrar(CadastroVeiculo(
-        apelido: 'Original',
-        marca: 'M',
-        modelo: 'X',
-        ano: 2024,
-        odometroInicialKm: 0,
-        placaNormalizada: 'ABC1234',
-      ));
+      await repositorio.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Original',
+          marca: 'M',
+          modelo: 'X',
+          ano: 2024,
+          odometroInicialKm: 0,
+          placaNormalizada: 'ABC1234',
+        ),
+      );
 
-      await tester.pumpWidget(MaterialApp(
-        home: CadastroVeiculoPage(repositorio: repositorio),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(home: CadastroVeiculoPage(repositorio: repositorio)),
+      );
 
       await _preencherFormulario(
         tester,

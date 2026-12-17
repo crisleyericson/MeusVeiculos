@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
-import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
+    hide Veiculo;
 
 /// Simula falha de leitura do armazenamento local.
 class _FalhaNaLeitura extends QueryInterceptor {
@@ -15,8 +16,7 @@ class _FalhaNaLeitura extends QueryInterceptor {
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) =>
-      Future.error(StateError('falha simulada de leitura'));
+  ) => Future.error(StateError('falha simulada de leitura'));
 }
 
 void main() {
@@ -48,7 +48,9 @@ void main() {
 
   test('veiculos inativos nao aparecem na garagem ativa', () async {
     await banco.inserirVeiculo();
-    await banco.into(banco.veiculos).insert(
+    await banco
+        .into(banco.veiculos)
+        .insert(
           VeiculosCompanion.insert(id: 'inativo-1', ativo: const Value(false)),
         );
 
@@ -58,36 +60,112 @@ void main() {
     expect(veiculos, hasLength(1));
   });
 
-  test('falha de leitura propaga excecao em vez de devolver lista vazia',
-      () async {
-    final bancoComFalha = BancoLocal.comExecutor(
-      NativeDatabase.memory().interceptWith(_FalhaNaLeitura()),
-    );
-    addTearDown(bancoComFalha.close);
+  test(
+    'falha de leitura propaga excecao em vez de devolver lista vazia',
+    () async {
+      final bancoComFalha = BancoLocal.comExecutor(
+        NativeDatabase.memory().interceptWith(_FalhaNaLeitura()),
+      );
+      addTearDown(bancoComFalha.close);
 
-    expect(
-      VeiculoRepositorioLocal(bancoComFalha).listarAtivos(),
-      throwsA(isA<StateError>()),
-    );
-  });
+      expect(
+        VeiculoRepositorioLocal(bancoComFalha).listarAtivos(),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
 
   test('placa duplicada gera erro de domínio inclusive em inativo', () async {
-    await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1234'));
-    await banco.update(banco.veiculos).write(const VeiculosCompanion(ativo: Value(false)));
-    expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'abc-1234')), throwsA(isA<PlacaDuplicada>()));
+    await repositorio.cadastrar(
+      CadastroVeiculo(
+        apelido: 'A',
+        marca: 'M',
+        modelo: 'X',
+        ano: 2026,
+        odometroInicialKm: 0,
+        placaNormalizada: 'ABC1234',
+      ),
+    );
+    await banco
+        .update(banco.veiculos)
+        .write(const VeiculosCompanion(ativo: Value(false)));
+    expect(
+      () => repositorio.cadastrar(
+        CadastroVeiculo(
+          apelido: 'B',
+          marca: 'M',
+          modelo: 'X',
+          ano: 2026,
+          odometroInicialKm: 0,
+          placaNormalizada: 'abc-1234',
+        ),
+      ),
+      throwsA(isA<PlacaDuplicada>()),
+    );
   });
 
-  for (final variante in ['ABC1234', 'abc1234', 'ABC-1234', 'abc-1234', 'ABC 1234']) {
-    test('placa formato antigo duplicada ($variante) gera PlacaDuplicada', () async {
-      await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1234'));
-      expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: variante)), throwsA(isA<PlacaDuplicada>()));
-    });
+  for (final variante in [
+    'ABC1234',
+    'abc1234',
+    'ABC-1234',
+    'abc-1234',
+    'ABC 1234',
+  ]) {
+    test(
+      'placa formato antigo duplicada ($variante) gera PlacaDuplicada',
+      () async {
+        await repositorio.cadastrar(
+          CadastroVeiculo(
+            apelido: 'A',
+            marca: 'M',
+            modelo: 'X',
+            ano: 2026,
+            odometroInicialKm: 0,
+            placaNormalizada: 'ABC1234',
+          ),
+        );
+        expect(
+          () => repositorio.cadastrar(
+            CadastroVeiculo(
+              apelido: 'B',
+              marca: 'M',
+              modelo: 'X',
+              ano: 2026,
+              odometroInicialKm: 0,
+              placaNormalizada: variante,
+            ),
+          ),
+          throwsA(isA<PlacaDuplicada>()),
+        );
+      },
+    );
   }
 
   for (final variante in ['ABC1D23', 'abc1d23', 'ABC 1D23', 'abc-1d23']) {
     test('placa Mercosul duplicada ($variante) gera PlacaDuplicada', () async {
-      await repositorio.cadastrar(CadastroVeiculo(apelido: 'A', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: 'ABC1D23'));
-      expect(() => repositorio.cadastrar(CadastroVeiculo(apelido: 'B', marca: 'M', modelo: 'X', ano: 2026, odometroInicialKm: 0, placaNormalizada: variante)), throwsA(isA<PlacaDuplicada>()));
+      await repositorio.cadastrar(
+        CadastroVeiculo(
+          apelido: 'A',
+          marca: 'M',
+          modelo: 'X',
+          ano: 2026,
+          odometroInicialKm: 0,
+          placaNormalizada: 'ABC1D23',
+        ),
+      );
+      expect(
+        () => repositorio.cadastrar(
+          CadastroVeiculo(
+            apelido: 'B',
+            marca: 'M',
+            modelo: 'X',
+            ano: 2026,
+            odometroInicialKm: 0,
+            placaNormalizada: variante,
+          ),
+        ),
+        throwsA(isA<PlacaDuplicada>()),
+      );
     });
   }
 
@@ -100,48 +178,51 @@ void main() {
     expect(veiculos, hasLength(2));
   });
 
-  test(
-    'placa duplicada gera PlacaDuplicada mesmo atraves do isolate de fundo usado em producao',
-    () async {
-      final diretorioTemporario =
-          Directory.systemTemp.createTempSync('qoe_db_');
-      addTearDown(() => diretorioTemporario.deleteSync(recursive: true));
-      final arquivoBanco =
-          File('${diretorioTemporario.path}${Platform.pathSeparator}db.sqlite');
+  test('placa duplicada gera PlacaDuplicada mesmo atraves do isolate de fundo usado em producao', () async {
+    final diretorioTemporario = Directory.systemTemp.createTempSync('qoe_db_');
+    addTearDown(() => diretorioTemporario.deleteSync(recursive: true));
+    final arquivoBanco = File(
+      '${diretorioTemporario.path}${Platform.pathSeparator}db.sqlite',
+    );
 
-      final bancoReal = BancoLocal.comExecutor(
-        NativeDatabase.createInBackground(arquivoBanco),
-      );
-      addTearDown(bancoReal.close);
-      final repositorioReal = VeiculoRepositorioLocal(bancoReal);
+    final bancoReal = BancoLocal.comExecutor(
+      NativeDatabase.createInBackground(arquivoBanco),
+    );
+    addTearDown(bancoReal.close);
+    final repositorioReal = VeiculoRepositorioLocal(bancoReal);
 
-      await repositorioReal.cadastrar(CadastroVeiculo(
+    await repositorioReal.cadastrar(
+      CadastroVeiculo(
         apelido: 'A',
         marca: 'M',
         modelo: 'X',
         ano: 2026,
         odometroInicialKm: 0,
         placaNormalizada: 'ABC1234',
-      ));
+      ),
+    );
 
-      expect(
-        () => repositorioReal.cadastrar(CadastroVeiculo(
+    expect(
+      () => repositorioReal.cadastrar(
+        CadastroVeiculo(
           apelido: 'B',
           marca: 'M',
           modelo: 'X',
           ano: 2026,
           odometroInicialKm: 0,
           placaNormalizada: 'abc-1234',
-        )),
-        throwsA(isA<PlacaDuplicada>()),
-      );
-    },
-  );
+        ),
+      ),
+      throwsA(isA<PlacaDuplicada>()),
+    );
+  });
 
   test('define o primeiro principal e substitui somente ativos', () async {
     final primeiro = await banco.inserirVeiculo();
     final segundo = await banco.inserirVeiculo();
-    await banco.into(banco.veiculos).insert(
+    await banco
+        .into(banco.veiculos)
+        .insert(
           VeiculosCompanion.insert(id: 'inativo', ativo: const Value(false)),
         );
 
