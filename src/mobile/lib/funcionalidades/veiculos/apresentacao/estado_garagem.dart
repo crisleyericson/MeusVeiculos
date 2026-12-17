@@ -33,6 +33,69 @@ class GaragemComErro extends EstadoGaragem {
   final String mensagem;
 }
 
+sealed class EstadoInativos {
+  const EstadoInativos();
+}
+
+class InativosCarregando extends EstadoInativos {
+  const InativosCarregando();
+}
+
+class InativosVazios extends EstadoInativos {
+  const InativosVazios();
+}
+
+class InativosComDados extends EstadoInativos {
+  const InativosComDados(this.veiculos);
+
+  final List<Veiculo> veiculos;
+}
+
+class InativosComErro extends EstadoInativos {
+  const InativosComErro(this.mensagem);
+
+  final String mensagem;
+}
+
+const mensagemErroLeituraInativos =
+    'Não foi possível consultar os veículos inativos. Tente novamente.';
+
+class ControladorInativos extends ChangeNotifier {
+  ControladorInativos(this._repositorio) {
+    carregar();
+  }
+
+  final VeiculoRepositorio _repositorio;
+  EstadoInativos _estado = const InativosCarregando();
+  bool _descartado = false;
+
+  EstadoInativos get estado => _estado;
+
+  Future<void> carregar() async {
+    _definir(const InativosCarregando());
+    try {
+      final veiculos = await _repositorio.listarInativos();
+      _definir(
+        veiculos.isEmpty ? const InativosVazios() : InativosComDados(veiculos),
+      );
+    } catch (_) {
+      _definir(const InativosComErro(mensagemErroLeituraInativos));
+    }
+  }
+
+  void _definir(EstadoInativos novo) {
+    if (_descartado) return;
+    _estado = novo;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _descartado = true;
+    super.dispose();
+  }
+}
+
 /// Estado simples por tela da Garagem: carrega ao criar e permite repetir
 /// a leitura. Falha de leitura nunca vira garagem vazia (D-05).
 class ControladorGaragem extends ChangeNotifier {
