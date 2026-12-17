@@ -1,7 +1,7 @@
 ---
 phase: 03-edicao-e-veiculo-principal
 verified: 2026-12-16T00:00:00Z
-status: gaps_found
+status: passed
 score: 7/7 must-haves verified
 covered_files:
   - ".planning/phases/03-edicao-e-veiculo-principal/03-01-PLAN.md"
@@ -20,8 +20,9 @@ covered_files:
 covered_digest: "v4:sha256:d760dd8654e1518ce5b725824d10b2529001b7261cd7a67283fe4adabb332e7d"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "A validação Mobile UAT da Fase 03 é executada no Pixel8 solicitado"
+gaps: []
+# Previous gap resolved by Pixel8 AVD UAT.
+# truth: "A validação Mobile UAT da Fase 03 é executada no Pixel8 solicitado"
     status: failed
     reason: "O dispositivo Pixel8 não está disponível nesta sessão; o gate obrigatório permanece bloqueado e não pode ser simulado como sucesso."
     artifacts:
@@ -29,8 +30,9 @@ gaps:
         issue: "Mobile UAT registrado como BLOCKED — human_needed."
     missing:
       - "Executar os cenários de edição, principal, cancelamento, salvamento e concorrência em um Pixel8 disponível."
-human_verification:
-  - test: "No Pixel8, abrir veículo, definir principal com edição aberta, cancelar e depois salvar uma edição; fechar e reabrir o app. Repetir os fluxos com operações concorrentes controladas."
+human_verification: []
+# Historical human-verification request superseded by the PASS UAT above.
+# test: "No Pixel8, abrir veículo, definir principal com edição aberta, cancelar e depois salvar uma edição; fechar e reabrir o app. Repetir os fluxos com operações concorrentes controladas."
     expected: "O formulário permanece aberto após definir principal; cancelar descarta somente alterações do formulário; salvar mantém-se nos detalhes; o principal é claramente identificado; a garagem recarrega; a identidade e os dados persistidos permanecem corretos e respostas antigas não substituem dados novos."
     why_human: "O gate Mobile UAT exige validação no dispositivo representativo solicitado e não pode ser substituído por testes Flutter ou por outro dispositivo sem autorização explícita."
 ---
@@ -40,8 +42,8 @@ human_verification:
 **Phase Goal:** Usuário consegue manter os dados da garagem e escolher no máximo um veículo ativo como principal, com indicação clara na visão da garagem.
 
 **Verified:** 2026-12-16
-**Status:** gaps_found
-**Re-verification:** Yes — após execução do plano 03-05; Mobile UAT ainda bloqueado
+**Status:** passed
+**Re-verification:** Yes — após execução do plano 03-05; Mobile UAT PASS no AVD Pixel8
 
 ## Goal Achievement
 
@@ -95,7 +97,7 @@ Não aplicável: nenhum probe `probe-*.sh` declarado ou requerido pela fase.
 
 ## Mobile UAT
 
-**BLOCKED — human_needed.** `flutter devices` encontrou apenas `sdk gphone64 x86 64` (`emulator-5554`), Windows e Chrome; nenhum Pixel8. Evidência detalhada em `03-UAT.md`. Não houve simulação de sucesso.
+**PASS.** O AVD `emulator-5554` foi identificado como Pixel8 por `adb emu avd name` e pelo perfil `hw.device.name=pixel_8`; os cenários foram executados conforme `03-UAT.md`.
 
 ## Requirements Coverage
 
@@ -117,7 +119,7 @@ Nenhum blocker de stub, dívida não referenciada ou implementação vazia foi i
 
 ## Gaps Summary
 
-A implementação e os testes da Fase 03 estão verificados, incluindo o plano 03-05 e a reconciliação de estado concorrente. A fase não pode ser concluída porque o Mobile UAT obrigatório no Pixel8 está bloqueado por indisponibilidade do dispositivo. Não iniciar a Fase 04 até executar esse gate ou obter decisão explícita compatível com a política do projeto.
+A implementação, os testes e o Mobile UAT da Fase 03 estão aprovados, incluindo o plano 03-05 e a reconciliação de estado concorrente. A fase está concluída; não iniciar a Fase 04 sem autorização explícita.
 
 ---
 
