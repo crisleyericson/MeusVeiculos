@@ -1,0 +1,42 @@
+schema: spec-driven
+
+context: |
+  Produto de uso pessoal para o mercado brasileiro; escreva todos os artefatos em português brasileiro.
+  Monorepo com aplicativo Flutter existente, API e sincronização offline-first.
+  O workstream api-sincronizacao usa OpenSpec; o planejamento legado em .planning permanece como referência e rollback.
+  Preserve a distinção entre capacidades existentes, planejadas e implementadas; não trate requisitos futuros como entregues.
+  Desenvolvimento incremental por módulos, segurança desde a concepção, baixo custo operacional e manutenção simples.
+  Diagnostique antes de alterações relevantes e use planejamento proporcional à complexidade.
+  Não invente requisitos nem altere contratos públicos sem avaliar impactos.
+  Não implemente funcionalidades novas sem aprovação humana explícita da mudança proposta.
+  Preserve alterações preexistentes, não exponha credenciais ou secrets e não execute operações Git destrutivas.
+  Commits exigem autorização explícita do usuário.
+
+rules:
+  proposal:
+    - Identificar claramente o escopo, fora de escopo, riscos, impactos em contrato e dependências.
+    - Preservar rastreabilidade para os requisitos e decisões existentes do workstream api-sincronizacao.
+    - Distinguir requisitos aprovados, decisões abertas e comportamento já implementado.
+  specs:
+    - Usar requisitos testáveis e cenários Given/When/Then em português brasileiro.
+    - Referenciar os identificadores originais quando houver requisito ou decisão correspondente.
+    - Não declarar funcionalidades planejadas como existentes.
+  design:
+    - Priorizar soluções simples, legíveis e sustentáveis; aplicar SOLID, DRY, KISS e YAGNI pragmaticamente.
+    - Cobrir separação de responsabilidades, segurança, isolamento multiusuário, offline-first e impactos no contrato.
+    - Registrar alternativas rejeitadas, migração/rollback e decisões ainda pendentes sem inventar políticas.
+  tasks:
+    - Organizar tarefas por módulo e dependência, com testes unitários e de integração conforme aplicabilidade.
+    - Incluir revisão de código, revisão de segurança, validação de testes e build antes da conclusão.
+    - Não incluir deploy, migrations, infraestrutura ou alterações no Flutter quando estiverem fora do escopo aprovado.
+
+operations:
+  apply:
+    guidance:
+      - Implementar somente após aprovação humana da proposta e do plano da mudança.
+      - Diagnosticar o estado atual antes de editar e preservar alterações preexistentes.
+      - Executar testes, build e revisões aplicáveis; parar diante de requisito funcional indefinido.
+  archive:
+    guidance:
+      - Arquivar somente mudança concluída e verificada, mantendo rastreabilidade dos requisitos e decisões.
+      - Não converter planejamento em evidência de implementação; registrar pendências e gates não executados.
