@@ -70,7 +70,7 @@ void main() {
     final controlador = ControladorGaragem(
       _RepositorioFake([
         Exception(
-          r'SqliteException(14): C:\Users\Maria\AppData\meus_veiculos.sqlite, '
+          r'SqliteException(14): Users\Example\AppData\meus_veiculos.sqlite, '
           'SELECT * FROM veiculos WHERE placa = ABC1D23',
         ),
       ]),
