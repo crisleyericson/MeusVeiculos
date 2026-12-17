@@ -87,7 +87,10 @@ Roadmap autorizado da primeira entrega de MeusVeiculos: uma fatia inicial do pro
   3. Ao inativar o veículo principal, ele deixa de ser principal, nenhum outro é promovido automaticamente e outro pode ser definido depois.
   4. Os fluxos de cadastro, edição, definição de principal, inativação e recuperação possuem testes automatizados, e a aplicação diferencia carregando, vazio, dados disponíveis e erro.
   5. Na plataforma confirmada, usuário consegue executar cold start, fechar e reabrir o app, confirmar persistência real dos veículos e usar a garagem offline.
-**Plans**: TBD
+**Plans**: 3 plans
+- [ ] 04-01-PLAN.md — Implementar inativação, consulta e recuperação de veículos
+- [ ] 04-02-PLAN.md — Consolidar estados explícitos e regressões automatizadas
+- [ ] 04-03-PLAN.md — Validar a entrega offline no AVD Pixel8 e consolidar evidências
 **UI hint**: yes
 
 ## Progress
