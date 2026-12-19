@@ -135,15 +135,19 @@ public class OutboxTransactionFlowTests(ApiFactory factory) : IClassFixture<ApiF
     [InlineData("commit", true)]
     public async Task Convite_reverte_negocio_auditoria_e_outbox(string failure, bool accept)
     {
+        // Não usa Accounts.Bootstrap + GetUsersInRoleAsync(...).Single() aqui: em um banco
+        // compartilhado pelo processo de teste (ApiFactory.Database), outras classes também
+        // podem ter administradores próprios, então ".Single()" não é confiável. `Create(true)`
+        // garante que `seed` vira administrador de forma independente de quem mais já existe,
+        // e localizamos esse administrador pelo próprio e-mail (não pela role inteira).
         var seed = new Flow(factory);
-        using (var setup = factory.Services.CreateScope())
-            await setup.ServiceProvider.GetRequiredService<Accounts>().Bootstrap(seed.Email, seed.Password);
+        await seed.Create(true);
 
         using var scope = factory.Services.CreateScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<MeusVeiculosDbContext>();
         var users = sp.GetRequiredService<UserManager<Usuario>>();
-        var admin = (await users.GetUsersInRoleAsync("Administrador")).Single();
+        var admin = (await users.FindByEmailAsync(seed.Email))!;
         var session = Guid.NewGuid();
         sp.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
         {

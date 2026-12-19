@@ -12,7 +12,10 @@ namespace MeusVeiculos.Testes;
 
 public class ApiFactory : WebApplicationFactory<Program>
 {
-    static readonly Lazy<string> Database = new(() =>
+    // Cria um banco Postgres novo (nome único) e já migrado. Reaproveitado pelo `Database`
+    // estático abaixo (compartilhado pelo processo de teste, como antes) e por qualquer
+    // subclasse que precise de um banco isolado e exclusivo (ex.: BootstrapFactory).
+    protected static string CreateDatabase()
     {
         var connection = new NpgsqlConnectionStringBuilder
         {
@@ -23,7 +26,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         using var db = new MeusVeiculosDbContext(new DbContextOptionsBuilder<MeusVeiculosDbContext>().UseNpgsql(connection.ConnectionString).Options);
         db.Database.Migrate();
         return connection.ConnectionString;
-    });
+    }
+    static readonly Lazy<string> Database = new(CreateDatabase);
     static readonly IDataProtectionProvider TestProtection = new EphemeralDataProtectionProvider();
     public static string Connection => Database.Value;
     public static int MailPort => int.Parse(Environment.GetEnvironmentVariable("MAIL_PORT") ?? "8025");

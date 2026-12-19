@@ -15,6 +15,25 @@ public class AccountFactory : ApiFactory
     }
 }
 
+// Banco Postgres exclusivo (migrado na hora, nunca compartilhado com outra fixture ou
+// classe de teste). Necessário apenas para o teste que exercita a regra de negócio do
+// bootstrap do primeiro administrador: esse teste precisa ser o único a popular a role
+// "Administrador" no seu banco, senão `Assert.Single` deixa de valer sempre que outro
+// teste (nesta classe ou em outra, já que `ApiFactory.Database` é compartilhado pelo
+// processo) também cria um administrador. Herda de AccountFactory (em vez de ApiFactory
+// diretamente) para manter os mesmos limites de taxa elevados (Limites:convites/identidade)
+// que este teste já precisava antes do isolamento.
+public sealed class BootstrapFactory : AccountFactory
+{
+    readonly Lazy<string> own = new(CreateDatabase);
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("ConnectionStrings:DefaultConnection", own.Value);
+    }
+}
+
 public class AccountsTests(AccountFactory factory) : IClassFixture<AccountFactory>
 {
     [Theory]
@@ -34,28 +53,64 @@ public class AccountsTests(AccountFactory factory) : IClassFixture<AccountFactor
     }
 
     [Fact]
-    public async Task Bootstrap_convites_confirmacao_e_recuperacao()
+    public async Task Perfil_exige_bearer_e_retorna_somente_a_identidade_da_sessao()
     {
         var f = new Flow(factory);
+        await f.Create(true);
+        var (api, _) = await f.Login();
+        var anon = factory.CreateClient();
+
+        Assert.Equal(Unauthorized, (await anon.GetAsync("/v1/conta/perfil")).StatusCode);
+        var response = await api.GetAsync("/v1/conta/perfil");
+        Assert.Equal(OK, response.StatusCode);
+        var perfil = await response.Content.ReadFromJsonAsync<PerfilDto>();
+        Assert.NotNull(perfil);
+        Assert.Equal(f.Email, perfil.Email);
+        Assert.True(perfil.EmailConfirmado);
+        Assert.Equal(f.Owner, perfil.Id);
+        Assert.DoesNotContain("owner", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Perfil_nao_aceita_identidade_fornecida_pelo_cliente()
+    {
+        var f = new Flow(factory);
+        await f.Create(true);
+        var (api, _) = await f.Login();
+        var response = await api.GetAsync("/v1/conta/perfil?owner=" + Guid.NewGuid());
+        Assert.Equal(OK, response.StatusCode);
+        var perfil = await response.Content.ReadFromJsonAsync<PerfilDto>();
+        Assert.Equal(f.Owner, perfil!.Id);
+    }
+
+    [Fact]
+    public async Task Bootstrap_convites_confirmacao_e_recuperacao()
+    {
+        // Testa diretamente a regra de negócio do bootstrap do primeiro administrador
+        // (idempotência + concorrência), por isso precisa de um banco exclusivo: se
+        // dividisse o banco com qualquer outro teste que também crie um administrador
+        // (nesta classe ou em outra), o Assert.Single abaixo deixaria de ser confiável.
+        using var isolado = new BootstrapFactory();
+        var f = new Flow(isolado);
         async Task Bootstrap()
         {
-            using var scope = factory.Services.CreateScope();
+            using var scope = isolado.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<Accounts>().Bootstrap(f.Email,f.Password);
         }
         await Task.WhenAll(Bootstrap(),Bootstrap());
         await Bootstrap();
         await f.Create(true);
-        using var scope = factory.Services.CreateScope();
+        using var scope = isolado.Services.CreateScope();
         var sp = scope.ServiceProvider;
         var users = sp.GetRequiredService<UserManager<Usuario>>();
         Assert.Single(await users.GetUsersInRoleAsync("Administrador"));
         Assert.Equal(TimeSpan.FromHours(24),sp.GetRequiredService<IOptions<DataProtectionTokenProviderOptions>>().Value.TokenLifespan);
         var db = sp.GetRequiredService<MeusVeiculosDbContext>();
         var (admin,_) = await f.Login();
-        var anon = factory.CreateClient();
+        var anon = isolado.CreateClient();
         async Task<(ConviteDto,Aceite)> Invite()
         {
-            var email = new Flow(factory).Email;
+            var email = new Flow(isolado).Email;
             var response = await admin.PostAsJsonAsync("/v1/convites",new Endereco(email));
             var dto = (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ConviteDto>())!;
             Assert.InRange((dto.Expira-DateTimeOffset.UtcNow).TotalHours,47.9,48);
@@ -83,7 +138,7 @@ public class AccountsTests(AccountFactory factory) : IClassFixture<AccountFactor
         var (a,first) = await f.Login(input.Email,input.Senha);
         var (b,second) = await f.Login(input.Email,input.Senha);
         Assert.Equal(Forbidden,(await a.PostAsJsonAsync("/v1/convites",new Endereco(input.Email))).StatusCode);
-        foreach (var address in new[]{input.Email,new Flow(factory).Email})
+        foreach (var address in new[]{input.Email,new Flow(isolado).Email})
         {
             var response = await anon.PostAsJsonAsync("/v1/conta/recuperar",new Endereco(address));
             Assert.Equal(Accepted,response.StatusCode);

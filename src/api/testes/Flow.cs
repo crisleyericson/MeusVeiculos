@@ -23,7 +23,26 @@ public sealed class Flow(ApiFactory factory)
         var sp = scope.ServiceProvider;
         await Routes.Register(sp, Client, Redirect);
         var users = sp.GetRequiredService<UserManager<Usuario>>();
-        if (admin) await sp.GetRequiredService<Accounts>().Bootstrap(Email,Password);
+        if (admin)
+        {
+            // Não usa Accounts.Bootstrap aqui: Bootstrap é idempotente por desenho (regra de
+            // negócio do "primeiro administrador") e vira no-op se outro teste já criou um
+            // administrador no mesmo banco. Este é apenas um helper de teste para obter um
+            // usuário com a role "Administrador", então cria/garante isso diretamente e de
+            // forma independente de qualquer outro administrador já existente.
+            const string Admin = "Administrador";
+            var roles = sp.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+            if (!await roles.RoleExistsAsync(Admin))
+                await roles.CreateAsync(new IdentityRole<Guid>(Admin) { Id = Guid.CreateVersion7() });
+            var user = await users.FindByEmailAsync(Email);
+            if (user is null)
+            {
+                user = new Usuario { UserName = Email, Email = Email, EmailConfirmed = true };
+                Assert.True((await users.CreateAsync(user, Password)).Succeeded);
+            }
+            if (!await users.IsInRoleAsync(user, Admin))
+                Assert.True((await users.AddToRoleAsync(user, Admin)).Succeeded);
+        }
         else Assert.True((await users.CreateAsync(new Usuario { UserName = Email, Email = Email, EmailConfirmed = true }, Password)).Succeeded);
         Owner = (await users.FindByEmailAsync(Email))!.Id;
     }
