@@ -1,0 +1,7 @@
+**/bin
+**/obj
+**/.env*
+**/*.pfx
+testes
+**/*.key
+**/*.pem

@@ -2,7 +2,7 @@
 
 ## Context
 
-Consulte `proposal.md` para a motivação. O repositório contém Flutter com Drift/SQLite, mas não contém `src/api`; a API é uma capacidade planejada. O roadmap e `01-CONTEXT.md` aprovam monólito modular, PostgreSQL, identidade desde a fundação, uso offline-first e ausência de deploy nesta fase.
+Consulte `proposal.md` para a motivação. O repositório contém Flutter com Drift/SQLite e a implementação da API em `src/api`, ainda em andamento nesta mudança. O roadmap e `01-CONTEXT.md` aprovam monólito modular, PostgreSQL, identidade desde a fundação, uso offline-first e ausência de deploy nesta fase.
 
 ## Goals / Non-Goals
 
@@ -24,7 +24,7 @@ Consulte `proposal.md` para a motivação. O repositório contém Flutter com Dr
 
 ### Estrutura modular
 
-Usar uma solução em `src/api` com projetos/limites equivalentes a API, Aplicacao, Dominio, Infraestrutura e Contratos. A API referencia Aplicacao e Contratos; Aplicacao referencia Dominio e abstrações; Infraestrutura implementa persistência, Identity, e-mail e sessões. Entidades EF não atravessam a fronteira HTTP.
+Usar uma solução em `src/api` com projetos/limites equivalentes a API, Aplicacao, Dominio, Infraestrutura e Contratos. A API pode referenciar Infraestrutura exclusivamente na composition root para configuração e registro de dependências; endpoints e regras de negócio não devem depender diretamente das implementações de persistência. Aplicacao referencia Dominio e abstrações; Infraestrutura implementa persistência, Identity, e-mail e sessões; Dominio permanece independente. Entidades EF não atravessam a fronteira HTTP.
 
 **Alternativas:** um projeto único seria mais rápido, mas misturaria transporte e persistência; microserviços aumentariam custo operacional sem necessidade. A separação modular é o menor limite que preserva testabilidade e evolução.
 
@@ -72,9 +72,30 @@ O contrato da API não presume controle sobre o armazenamento Flutter nesta muda
 
 Não há migração de dados reais nem deploy nesta mudança. Criar apenas schema/migrations locais versionadas quando o modelo estiver aprovado, executar Compose limpo em testes e preservar estratégia de rollback por remoção/recriação do ambiente local. Antes de eventual publicação futura, exigir revisão de segurança, backup/restauração e validação de configuração HTTPS/banco privado.
 
+## Versões e chaves aprovadas
+
+A implementação usa .NET 10 LTS com `Microsoft.EntityFrameworkCore` e `Microsoft.EntityFrameworkCore.Design` 10.0.16, `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 e `OpenIddict.AspNetCore`/`OpenIddict.EntityFrameworkCore` 7.10.1, mantendo os pacotes de cada família alinhados. Essas versões foram restauradas do NuGet e compiladas localmente; a análise de vulnerabilidades deve ser concluída antes do fechamento.
+
+Em desenvolvimento, certificados persistentes de assinatura e criptografia serão fornecidos pelo ambiente, sem arquivos versionados. Testes usarão chaves efêmeras isoladas ou certificados temporários persistentes somente quando a persistência for objeto do teste. Ambientes publicados exigirão certificados X.509 distintos, montados fora da imagem em modo somente leitura, senhas por secrets externos, falha explícita quando inválidos/ausentes e rotação com sobreposição. Certificados HTTPS do proxy não serão reutilizados. O ASP.NET Core Data Protection usará key ring durável, protegido em repouso e com identificação estável da aplicação; backup, recuperação e rotação serão documentados sem provisionar produção.
+
+## Decisão adicional — Authorization Code + PKCE S256
+
+O fluxo de autenticação aprovado usa Authorization Code + PKCE S256 completo no OpenIddict. A aplicação hospedará interface mínima Razor Pages com cookie de autenticação do servidor, antiforgery e validação de redirect/state/nonce. Endpoints de API permanecem protegidos por Bearer. Fixtures de integração criam usuários via UserManager e clientes públicos via OpenIddictApplicationManager exclusivamente em banco PostgreSQL isolado de testes. Não haverá password grant nem endpoint alternativo de login por senha.
+
+## Decisões aprovadas para conclusão
+
+- **Offline e contratos (3.7):** validar os contratos da API nesta mudança. A validação end-to-end do Flutter, incluindo preservação das pendências durante expiração remota e troca de conta, é obrigação rastreável da fase de sincronização; não representa evidência de funcionamento mobile nesta fase.
+- **Isolamento (4.4):** RLS permanece desativado e a autorização da aplicação continua obrigatória. Desenvolvimento pode acessar PostgreSQL por loopback; produção deverá manter banco privado, isolamento de rede e privilégios mínimos.
+- **Produção (5.4):** preparar Docker Compose com Nginx Proxy Manager e HTTPS, secrets externos, certificados e chaves persistentes protegidos, e PostgreSQL privado; não executar deploy. Certificados TLS e certificados de assinatura/criptografia têm responsabilidades distintas.
+- **Outbox (5.5):** usar PostgreSQL, EF Core e BackgroundService nativo do .NET, sem infraestrutura adicional e sem alterar contratos públicos. Persistir a mensagem na mesma transação da operação de negócio e enviar somente após commit; configurar cinco tentativas com backoff e jitter, concorrência controlada e recuperação após reinício. Proteger conteúdos sensíveis com Data Protection, tratar mensagens expiradas e falhas definitivas e cobrir cenários de falha com testes de integração.
+- **Legado:** preservar a tabela `RefreshTokensLegado`, seus dados e migrations aplicadas. Sua remoção futura é dívida técnica e depende de análise de impacto e estratégia de preservação aprovadas antes de qualquer exclusão.
+- **Revisão (6.3):** usar as evidências disponíveis, identificando explicitamente limitações históricas sem presumir ou inventar comprovações.
+- **Consolidação autorizada:** validar IDs atualmente suportados e geração de modelos Dart sem alterar Flutter; o mapeamento de IDs legados pertence à futura sincronização. Validar Production em Docker local isolado com proxy confiável, HTTPS e issuer validados, cabeçalhos encaminhados não confiáveis rejeitados, secrets externos, chaves persistentes, OpenAPI protegido ou desativado, PostgreSQL privado e papéis distintos para migrations e runtime. Nenhum deploy ou acesso à VPS é autorizado.
+- **Retenção da outbox:** retenção configurável de sete dias para mensagens entregues e trinta dias para falhas definitivas, eliminação do conteúdo sensível quando não for mais necessário, expurgo periódico com controle de concorrência e preservação de mensagens pendentes válidas. A entrega permanece pelo menos uma vez; falha após aceitação SMTP pode causar duplicidade.
+- **Contrato numérico da Garagem (1.4):** `EditarVeiculoRequest.versao` aceita somente número inteiro JSON `int64`, não string numérica; a alteração é restrita a essa propriedade e não muda configuração global, Identity, OpenIddict ou parâmetros de query. A análise local não encontrou requisito ou consumidor mobile que dependa da representação anterior como string; consumidores externos não foram inventariados. Os parâmetros de query `versao` permanecem interpretados como `long` no servidor e são descritos como `integer/int64` no OpenAPI, sem alteração de comportamento do binding. Respostas mantêm `versao` inteira e `idOffline` anulável.
+
 ## Open Questions
 
 - Definir os valores iniciais concretos de cada categoria de rate limiting e o formato de identificação/apresentação de dispositivos.
-- Confirmar a versão final suportada do OpenIddict, armazenamento de chaves e redirect seguro do aplicativo nativo após consulta à documentação oficial.
 - Confirmar o conjunto completo de operações sensíveis além de troca de senha, recuperação de pendências e revogação global.
 - Confirmar o formato de preservação/mapeamento dos IDs offline legados, sem usar UUID como cursor.

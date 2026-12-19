@@ -1,0 +1,8 @@
+@page
+@model MeusVeiculos.Api.Pages.Account.LoginModel
+<form method="post" asp-route-returnUrl="@Request.Query["ReturnUrl"]">
+    <label>E-mail <input asp-for="Email" type="email" autocomplete="username" /></label>
+    <label>Senha <input asp-for="Password" type="password" autocomplete="current-password" /></label>
+    <button type="submit">Entrar</button>
+    <div asp-validation-summary="All"></div>
+</form>

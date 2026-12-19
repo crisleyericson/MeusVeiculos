@@ -28,11 +28,26 @@ Eventos relevantes SHALL ser auditáveis por 90 dias, com expurgo automático e 
 - **THEN** o evento auditável contém contexto mínimo suficiente para investigação, sem credenciais ou tokens
 
 ### Requirement: Configuração deve aplicar menor privilégio
-Secrets SHALL permanecer fora do código e do repositório; configurações destinadas a ambientes publicados SHALL exigir HTTPS e PostgreSQL não exposto publicamente, sem efetuar deploy nesta mudança.
+Secrets SHALL permanecer fora do código e do repositório; ambientes publicados SHALL exigir HTTPS, PostgreSQL privado, isolamento de rede e privilégios mínimos, sem efetuar deploy nesta mudança.
 
 #### Scenario: Verificação de configuração
 - **WHEN** o ambiente é iniciado com configuração incompleta ou insegura
 - **THEN** a aplicação falha de forma explícita ou bloqueia o modo publicado, sem usar segredo embutido
+
+#### Scenario: Preparação de ambientes
+- **WHEN** a configuração de produção é preparada
+- **THEN** considera Docker Compose, Nginx Proxy Manager, secrets externos, certificados e chaves persistentes protegidos; desenvolvimento pode acessar PostgreSQL por loopback, enquanto RLS permanece desativado e a autorização da aplicação obrigatória
+
+### Requirement: Mensagens transacionais devem sobreviver a falhas
+A entrega de mensagens de negócio SHALL usar outbox PostgreSQL com EF Core e BackgroundService nativo do .NET, sem infraestrutura adicional ou alteração de contratos públicos. Mensagens SHALL ser persistidas na transação de negócio e enviadas somente após commit, com conteúdo sensível protegido por Data Protection. Testes de integração SHALL cobrir falhas.
+
+#### Scenario: Falha antes do commit
+- **WHEN** a transação de negócio é revertida
+- **THEN** sua mensagem não é enviada
+
+#### Scenario: Reinício ou falha de entrega
+- **WHEN** o processo reinicia ou uma entrega falha
+- **THEN** mensagens elegíveis são recuperadas com concorrência controlada e cinco tentativas configuráveis com backoff e jitter, respeitando expiração e falhas definitivas
 
 ### Requirement: Proteções futuras devem ser avaliadas sem serem declaradas entregues
 A documentação técnica SHALL registrar avaliação de RLS, criptografia local, biometria e estratégia de UUID v7, distinguindo preparação ou recomendação de funcionalidade operacional.
