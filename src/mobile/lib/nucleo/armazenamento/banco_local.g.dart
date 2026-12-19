@@ -17,6 +17,26 @@ class $VeiculosTable extends Veiculos with TableInfo<$VeiculosTable, Veiculo> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _issuerMeta = const VerificationMeta('issuer');
+  @override
+  late final GeneratedColumn<String> issuer = GeneratedColumn<String>(
+    'issuer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subjectMeta = const VerificationMeta(
+    'subject',
+  );
+  @override
+  late final GeneratedColumn<String> subject = GeneratedColumn<String>(
+    'subject',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _ativoMeta = const VerificationMeta('ativo');
   @override
   late final GeneratedColumn<bool> ativo = GeneratedColumn<bool>(
@@ -132,6 +152,8 @@ class $VeiculosTable extends Veiculos with TableInfo<$VeiculosTable, Veiculo> {
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    issuer,
+    subject,
     ativo,
     principal,
     criadoEm,
@@ -159,6 +181,18 @@ class $VeiculosTable extends Veiculos with TableInfo<$VeiculosTable, Veiculo> {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('issuer')) {
+      context.handle(
+        _issuerMeta,
+        issuer.isAcceptableOrUnknown(data['issuer']!, _issuerMeta),
+      );
+    }
+    if (data.containsKey('subject')) {
+      context.handle(
+        _subjectMeta,
+        subject.isAcceptableOrUnknown(data['subject']!, _subjectMeta),
+      );
     }
     if (data.containsKey('ativo')) {
       context.handle(
@@ -242,6 +276,14 @@ class $VeiculosTable extends Veiculos with TableInfo<$VeiculosTable, Veiculo> {
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      issuer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issuer'],
+      ),
+      subject: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject'],
+      ),
       ativo: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}ativo'],
@@ -293,6 +335,8 @@ class $VeiculosTable extends Veiculos with TableInfo<$VeiculosTable, Veiculo> {
 
 class Veiculo extends DataClass implements Insertable<Veiculo> {
   final String id;
+  final String? issuer;
+  final String? subject;
   final bool ativo;
   final bool principal;
   final DateTime criadoEm;
@@ -305,6 +349,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   final String? placaNormalizada;
   const Veiculo({
     required this.id,
+    this.issuer,
+    this.subject,
     required this.ativo,
     required this.principal,
     required this.criadoEm,
@@ -320,6 +366,12 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    if (!nullToAbsent || issuer != null) {
+      map['issuer'] = Variable<String>(issuer);
+    }
+    if (!nullToAbsent || subject != null) {
+      map['subject'] = Variable<String>(subject);
+    }
     map['ativo'] = Variable<bool>(ativo);
     map['principal'] = Variable<bool>(principal);
     map['criado_em'] = Variable<DateTime>(criadoEm);
@@ -348,6 +400,12 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   VeiculosCompanion toCompanion(bool nullToAbsent) {
     return VeiculosCompanion(
       id: Value(id),
+      issuer: issuer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuer),
+      subject: subject == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subject),
       ativo: Value(ativo),
       principal: Value(principal),
       criadoEm: Value(criadoEm),
@@ -378,6 +436,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Veiculo(
       id: serializer.fromJson<String>(json['id']),
+      issuer: serializer.fromJson<String?>(json['issuer']),
+      subject: serializer.fromJson<String?>(json['subject']),
       ativo: serializer.fromJson<bool>(json['ativo']),
       principal: serializer.fromJson<bool>(json['principal']),
       criadoEm: serializer.fromJson<DateTime>(json['criadoEm']),
@@ -395,6 +455,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'issuer': serializer.toJson<String?>(issuer),
+      'subject': serializer.toJson<String?>(subject),
       'ativo': serializer.toJson<bool>(ativo),
       'principal': serializer.toJson<bool>(principal),
       'criadoEm': serializer.toJson<DateTime>(criadoEm),
@@ -410,6 +472,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
 
   Veiculo copyWith({
     String? id,
+    Value<String?> issuer = const Value.absent(),
+    Value<String?> subject = const Value.absent(),
     bool? ativo,
     bool? principal,
     DateTime? criadoEm,
@@ -422,6 +486,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
     Value<String?> placaNormalizada = const Value.absent(),
   }) => Veiculo(
     id: id ?? this.id,
+    issuer: issuer.present ? issuer.value : this.issuer,
+    subject: subject.present ? subject.value : this.subject,
     ativo: ativo ?? this.ativo,
     principal: principal ?? this.principal,
     criadoEm: criadoEm ?? this.criadoEm,
@@ -440,6 +506,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   Veiculo copyWithCompanion(VeiculosCompanion data) {
     return Veiculo(
       id: data.id.present ? data.id.value : this.id,
+      issuer: data.issuer.present ? data.issuer.value : this.issuer,
+      subject: data.subject.present ? data.subject.value : this.subject,
       ativo: data.ativo.present ? data.ativo.value : this.ativo,
       principal: data.principal.present ? data.principal.value : this.principal,
       criadoEm: data.criadoEm.present ? data.criadoEm.value : this.criadoEm,
@@ -463,6 +531,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   String toString() {
     return (StringBuffer('Veiculo(')
           ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
           ..write('ativo: $ativo, ')
           ..write('principal: $principal, ')
           ..write('criadoEm: $criadoEm, ')
@@ -480,6 +550,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
   @override
   int get hashCode => Object.hash(
     id,
+    issuer,
+    subject,
     ativo,
     principal,
     criadoEm,
@@ -496,6 +568,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
       identical(this, other) ||
       (other is Veiculo &&
           other.id == this.id &&
+          other.issuer == this.issuer &&
+          other.subject == this.subject &&
           other.ativo == this.ativo &&
           other.principal == this.principal &&
           other.criadoEm == this.criadoEm &&
@@ -510,6 +584,8 @@ class Veiculo extends DataClass implements Insertable<Veiculo> {
 
 class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   final Value<String> id;
+  final Value<String?> issuer;
+  final Value<String?> subject;
   final Value<bool> ativo;
   final Value<bool> principal;
   final Value<DateTime> criadoEm;
@@ -523,6 +599,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   final Value<int> rowid;
   const VeiculosCompanion({
     this.id = const Value.absent(),
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
     this.ativo = const Value.absent(),
     this.principal = const Value.absent(),
     this.criadoEm = const Value.absent(),
@@ -537,6 +615,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   });
   VeiculosCompanion.insert({
     required String id,
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
     this.ativo = const Value.absent(),
     this.principal = const Value.absent(),
     this.criadoEm = const Value.absent(),
@@ -551,6 +631,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   }) : id = Value(id);
   static Insertable<Veiculo> custom({
     Expression<String>? id,
+    Expression<String>? issuer,
+    Expression<String>? subject,
     Expression<bool>? ativo,
     Expression<bool>? principal,
     Expression<DateTime>? criadoEm,
@@ -565,6 +647,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (issuer != null) 'issuer': issuer,
+      if (subject != null) 'subject': subject,
       if (ativo != null) 'ativo': ativo,
       if (principal != null) 'principal': principal,
       if (criadoEm != null) 'criado_em': criadoEm,
@@ -581,6 +665,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
 
   VeiculosCompanion copyWith({
     Value<String>? id,
+    Value<String?>? issuer,
+    Value<String?>? subject,
     Value<bool>? ativo,
     Value<bool>? principal,
     Value<DateTime>? criadoEm,
@@ -595,6 +681,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   }) {
     return VeiculosCompanion(
       id: id ?? this.id,
+      issuer: issuer ?? this.issuer,
+      subject: subject ?? this.subject,
       ativo: ativo ?? this.ativo,
       principal: principal ?? this.principal,
       criadoEm: criadoEm ?? this.criadoEm,
@@ -614,6 +702,12 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (issuer.present) {
+      map['issuer'] = Variable<String>(issuer.value);
+    }
+    if (subject.present) {
+      map['subject'] = Variable<String>(subject.value);
     }
     if (ativo.present) {
       map['ativo'] = Variable<bool>(ativo.value);
@@ -655,6 +749,8 @@ class VeiculosCompanion extends UpdateCompanion<Veiculo> {
   String toString() {
     return (StringBuffer('VeiculosCompanion(')
           ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
           ..write('ativo: $ativo, ')
           ..write('principal: $principal, ')
           ..write('criadoEm: $criadoEm, ')
@@ -675,22 +771,17 @@ abstract class _$BancoLocal extends GeneratedDatabase {
   _$BancoLocal(QueryExecutor e) : super(e);
   $BancoLocalManager get managers => $BancoLocalManager(this);
   late final $VeiculosTable veiculos = $VeiculosTable(this);
-  late final Index veiculosPlacaNormalizadaUnica = Index(
-    'veiculos_placa_normalizada_unica',
-    'CREATE UNIQUE INDEX veiculos_placa_normalizada_unica ON veiculos (placa_normalizada)',
-  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [
-    veiculos,
-    veiculosPlacaNormalizadaUnica,
-  ];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [veiculos];
 }
 
 typedef $$VeiculosTableCreateCompanionBuilder = VeiculosCompanion Function({
   required String id,
+  Value<String?> issuer,
+  Value<String?> subject,
   Value<bool> ativo,
   Value<bool> principal,
   Value<DateTime> criadoEm,
@@ -705,6 +796,8 @@ typedef $$VeiculosTableCreateCompanionBuilder = VeiculosCompanion Function({
 });
 typedef $$VeiculosTableUpdateCompanionBuilder = VeiculosCompanion Function({
   Value<String> id,
+  Value<String?> issuer,
+  Value<String?> subject,
   Value<bool> ativo,
   Value<bool> principal,
   Value<DateTime> criadoEm,
@@ -729,6 +822,16 @@ class $$VeiculosTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subject => $composableBuilder(
+    column: $table.subject,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -797,6 +900,16 @@ class $$VeiculosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get ativo => $composableBuilder(
     column: $table.ativo,
     builder: (column) => ColumnOrderings(column),
@@ -859,6 +972,12 @@ class $$VeiculosTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get issuer =>
+      $composableBuilder(column: $table.issuer, builder: (column) => column);
+
+  GeneratedColumn<String> get subject =>
+      $composableBuilder(column: $table.subject, builder: (column) => column);
 
   GeneratedColumn<bool> get ativo =>
       $composableBuilder(column: $table.ativo, builder: (column) => column);
@@ -926,6 +1045,8 @@ class $$VeiculosTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
                 Value<bool> ativo = const Value.absent(),
                 Value<bool> principal = const Value.absent(),
                 Value<DateTime> criadoEm = const Value.absent(),
@@ -939,6 +1060,8 @@ class $$VeiculosTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => VeiculosCompanion(
                 id: id,
+                issuer: issuer,
+                subject: subject,
                 ativo: ativo,
                 principal: principal,
                 criadoEm: criadoEm,
@@ -954,6 +1077,8 @@ class $$VeiculosTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
                 Value<bool> ativo = const Value.absent(),
                 Value<bool> principal = const Value.absent(),
                 Value<DateTime> criadoEm = const Value.absent(),
@@ -967,6 +1092,8 @@ class $$VeiculosTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => VeiculosCompanion.insert(
                 id: id,
+                issuer: issuer,
+                subject: subject,
                 ativo: ativo,
                 principal: principal,
                 criadoEm: criadoEm,

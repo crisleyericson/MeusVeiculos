@@ -21,10 +21,6 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -45,10 +41,30 @@ android {
     }
 
     buildTypes {
+        create("development") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".dev"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             // Keep the release variant fail-closed without evaluating credentials during
             // project configuration, so debug and Windows tasks remain usable.
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+}
+
+// O plugin Flutter registra o motor para o tipo personalizado antes de
+// initWith(debug) estar refletido em todas as configurações. Mantenha o
+// motor nativo coerente com os assets Dart de debug somente nesta variante.
+configurations.configureEach {
+    if (name.startsWith("development", ignoreCase = true)) {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "io.flutter" &&
+                requested.name in setOf("arm64_v8a_release", "armeabi_v7a_release", "x86_64_release")) {
+                useTarget("${requested.group}:${requested.name.removeSuffix("_release")}_debug:${requested.version}")
+            }
         }
     }
 }
@@ -61,4 +77,15 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// O buildType "development" tem um ponto de entrada Dart próprio
+// (lib/main_development.dart, com o SecurityContext HTTPS restrito a localhost:7443 só
+// para uso local) em vez do padrão lib/main.dart. O plugin do Flutter não expõe um
+// "target" por buildType/variante na DSL (`flutter { target = ... }` é um valor global
+// único) — por isso selecionamos aqui, condicionado às tasks realmente pedidas nesta
+// execução do Gradle, para não afetar debug/profile/release (que continuam resolvendo
+// para lib/main.dart por padrão).
+if (gradle.startParameter.taskNames.any { it.contains("Development", ignoreCase = true) }) {
+    extra["target"] = "lib/main_development.dart"
 }

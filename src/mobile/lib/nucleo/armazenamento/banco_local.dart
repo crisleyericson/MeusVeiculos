@@ -22,7 +22,9 @@ String gerarIdOpaco() {
 QueryExecutor _abrirConexaoLocal() {
   return driftDatabase(
     name: 'meus_veiculos',
-    native: DriftNativeOptions(databaseDirectory: getApplicationSupportDirectory),
+    native: DriftNativeOptions(
+      databaseDirectory: getApplicationSupportDirectory,
+    ),
   );
 }
 
@@ -42,26 +44,50 @@ class BancoLocal extends _$BancoLocal {
   BancoLocal.comExecutor(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
+
+  Future<void> _indicesPorConta() async {
+    await customStatement(
+      'CREATE UNIQUE INDEX veiculos_placa_legado '
+      'ON veiculos (placa_normalizada) WHERE issuer IS NULL AND subject IS NULL',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX veiculos_placa_conta '
+      'ON veiculos (issuer, subject, placa_normalizada) WHERE issuer IS NOT NULL AND subject IS NOT NULL',
+    );
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) => m.createAll(),
-        onUpgrade: (Migrator m, int from, int to) async {
-          if (from < 2) {
-            await m.addColumn(veiculos, veiculos.apelido);
-            await m.addColumn(veiculos, veiculos.marca);
-            await m.addColumn(veiculos, veiculos.modelo);
-            await m.addColumn(veiculos, veiculos.ano);
-            await m.addColumn(veiculos, veiculos.odometroInicialKm);
-            await m.addColumn(veiculos, veiculos.placaNormalizada);
-            await customStatement(
-              'CREATE UNIQUE INDEX veiculos_placa_normalizada_unica '
-              'ON veiculos (placa_normalizada)',
-            );
-          }
-        },
-      );
+    onCreate: (Migrator m) async {
+      await m.createAll();
+      await _indicesPorConta();
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      await transaction(() async {
+        if (from < 2) {
+          await m.addColumn(veiculos, veiculos.apelido);
+          await m.addColumn(veiculos, veiculos.marca);
+          await m.addColumn(veiculos, veiculos.modelo);
+          await m.addColumn(veiculos, veiculos.ano);
+          await m.addColumn(veiculos, veiculos.odometroInicialKm);
+          await m.addColumn(veiculos, veiculos.placaNormalizada);
+          await customStatement(
+            'CREATE UNIQUE INDEX veiculos_placa_normalizada_unica '
+            'ON veiculos (placa_normalizada)',
+          );
+        }
+        if (from < 3) {
+          await m.addColumn(veiculos, veiculos.issuer);
+          await m.addColumn(veiculos, veiculos.subject);
+          await customStatement(
+            'DROP INDEX IF EXISTS veiculos_placa_normalizada_unica',
+          );
+          await _indicesPorConta();
+        }
+      });
+    },
+  );
 
   /// Insere um veiculo minimo (usado pelos testes de durabilidade) e
   /// devolve o id opaco gerado. Nao representa o contrato de repositorio
@@ -73,7 +99,6 @@ class BancoLocal extends _$BancoLocal {
   }
 
   Future<Veiculo?> buscarVeiculoPorId(String id) {
-    return (select(veiculos)..where((t) => t.id.equals(id)))
-        .getSingleOrNull();
+    return (select(veiculos)..where((t) => t.id.equals(id))).getSingleOrNull();
   }
 }
