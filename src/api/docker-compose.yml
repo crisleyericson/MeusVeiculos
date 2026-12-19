@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: meusveiculos
+      POSTGRES_USER: meusveiculos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${PG_PORT:-54329}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "meusveiculos"]
+      interval: 2s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.22
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
+  api:
+    build: .
+    user: app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${API_PORT:-7443}:8443"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/https.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${PFX_PASSWORD:?}
+      ConnectionStrings__DefaultConnection: Host=postgres;Database=meusveiculos;Username=meusveiculos;Password=${POSTGRES_PASSWORD:?}
+      Mailpit__Host: mailpit
+      Issuer: https://localhost:${API_PORT:-7443}/
+      Keys__Signing: /certs/sign.pfx
+      Keys__Encryption: /certs/encrypt.pfx
+      Keys__SigningPassword: ${PFX_PASSWORD:?}
+      Keys__EncryptionPassword: ${PFX_PASSWORD:?}
+      Keys__Directory: /app/keys
+    volumes:
+      - "${CERT_DIR:?}:/certs:ro"
+      - keys:/app/keys
+    command: ["sh", "-c", "dotnet MeusVeiculos.Api.dll migrate && exec dotnet MeusVeiculos.Api.dll"]
+volumes:
+  postgres-data:
+  keys:

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/testes/">
+    <Project Path="testes/MeusVeiculos.Testes.csproj" />
+  </Folder>
+  <Project Path="MeusVeiculos.Api/MeusVeiculos.Api.csproj" />
+  <Project Path="MeusVeiculos.Aplicacao/MeusVeiculos.Aplicacao.csproj" />
+  <Project Path="MeusVeiculos.Contratos/MeusVeiculos.Contratos.csproj" />
+  <Project Path="MeusVeiculos.Dominio/MeusVeiculos.Dominio.csproj" />
+  <Project Path="MeusVeiculos.Infraestrutura/MeusVeiculos.Infraestrutura.csproj" />
+</Solution>

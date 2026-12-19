@@ -1,0 +1,181 @@
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json.Serialization;
+using MeusVeiculos.Api.Authorization;
+using MeusVeiculos.Infraestrutura.Persistencia;
+using MeusVeiculos.Infraestrutura.Identidade;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Server;
+using OpenIddict.Validation.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+var test = builder.Environment.IsEnvironment("Testing");
+var dev = builder.Environment.IsDevelopment();
+if (!dev && !test) throw new InvalidOperationException("Perfil publicado bloqueado até validação de HTTPS, rede privada e privilégios.");
+string Required(string name) => !string.IsNullOrWhiteSpace(config[name]) ? config[name]! : throw new InvalidOperationException($"Configuração obrigatória {name}");
+var connection = Required("ConnectionStrings:DefaultConnection");
+var settings = new Npgsql.NpgsqlConnectionStringBuilder(connection);
+if (settings.Host is not ("localhost" or "127.0.0.1" or "postgres") || string.IsNullOrEmpty(settings.Password)
+    || (test && (settings.Database?.StartsWith("mv_test_", StringComparison.Ordinal) != true ||
+        config.GetSection("Smtp").Exists() || config["Mailpit:Host"] is not (null or "127.0.0.1"))))
+    throw new InvalidOperationException("Configuração local inválida.");
+builder.Logging.ClearProviders().AddConsole();
+builder.Logging.AddFilter("Microsoft", LogLevel.Critical).AddFilter("OpenIddict", LogLevel.Critical);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 65536);
+builder.Services.AddDbContext<MeusVeiculosDbContext>(o => o.UseNpgsql(connection));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddAuthentication(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+    .AddCookie(IdentityConstants.ApplicationScheme, o =>
+    {
+        o.LoginPath = "/Account/Login";
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        o.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+        o.SlidingExpiration = false;
+    });
+
+X509Certificate2 Load(string name) => X509CertificateLoader.LoadPkcs12FromFile(Required($"Keys:{name}"),
+    Required($"Keys:{name}Password"), X509KeyStorageFlags.EphemeralKeySet);
+var signing = test ? null : Load("Signing");
+var encryption = test ? null : Load("Encryption");
+var protection = builder.Services.AddDataProtection().SetApplicationName("MeusVeiculos.Api");
+if (test) protection.UseEphemeralDataProtectionProvider();
+else
+{
+    if (signing!.Thumbprint == encryption!.Thumbprint) throw new InvalidOperationException("Certificados distintos obrigatórios.");
+    protection.PersistKeysToFileSystem(new DirectoryInfo(Required("Keys:Directory"))).ProtectKeysWithCertificate(encryption);
+}
+
+var issuer = new Uri(test ? "https://localhost/" : Required("Issuer"), UriKind.Absolute);
+if (issuer.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(issuer.UserInfo) ||
+    !string.IsNullOrEmpty(issuer.Query) || !string.IsNullOrEmpty(issuer.Fragment))
+    throw new InvalidOperationException("Issuer HTTPS absoluto inválido.");
+builder.Services.AddOpenIddict().AddCore(o => o.UseEntityFrameworkCore().UseDbContext<MeusVeiculosDbContext>()).AddServer(o =>
+{
+    o.SetIssuer(issuer);
+    o.SetAuthorizationEndpointUris("/connect/authorize").SetTokenEndpointUris("/connect/token");
+    o.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange();
+    o.Configure(options => options.CodeChallengeMethods.Remove("plain"));
+    o.SetAccessTokenLifetime(TimeSpan.FromMinutes(10)).SetRefreshTokenLifetime(TimeSpan.FromDays(30))
+        .SetRefreshTokenReuseLeeway(TimeSpan.Zero);
+    if (test) o.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
+    else o.AddEncryptionCertificate(encryption!).AddSigningCertificate(signing!);
+    o.AddEventHandler<OpenIddictServerEvents.ValidateTokenContext>(h => h.UseScopedHandler<Reuse>()
+        .SetOrder(OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 1));
+    o.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
+}).AddValidation(o =>
+{
+    o.UseLocalServer();
+    o.AddAudiences(AuthorizationHandler.Audience);
+    o.EnableTokenEntryValidation().EnableAuthorizationEntryValidation();
+    o.UseAspNetCore();
+});
+builder.Services.AddIdentityCore<Usuario>(o =>
+{
+    o.Password.RequiredLength = 15;
+    o.Password.RequireDigit = o.Password.RequireLowercase = o.Password.RequireUppercase = o.Password.RequireNonAlphanumeric = false;
+    o.User.RequireUniqueEmail = o.SignIn.RequireConfirmedEmail = true;
+    o.Tokens.PasswordResetTokenProvider = "Recovery";
+}).AddRoles<IdentityRole<Guid>>().AddEntityFrameworkStores<MeusVeiculosDbContext>().AddSignInManager()
+    .AddPasswordValidator<PasswordPolicy>().AddDefaultTokenProviders().AddTokenProvider<RecoveryProvider>("Recovery");
+builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(24));
+builder.Services.AddScoped<Accounts>();
+if (config.GetSection("Smtp").Exists())
+{
+    foreach (var key in new[] { "Host", "Port", "From", "User", "Password" }) Required($"Smtp:{key}");
+    builder.Services.AddScoped<IMail, SmtpTls>();
+}
+else builder.Services.AddScoped<IMail, Mail>();
+builder.Services.AddScoped<RecoveryQueue>();
+builder.Services.AddScoped<Outbox>();
+builder.Services.AddHostedService<OutboxWorker>();
+builder.Services.AddScoped<Garage>();
+Security.Configure(builder);
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
+builder.Services.AddRazorPages();
+builder.Services.AddOpenApi("v1", options =>
+{
+    options.AddSchemaTransformer((schema, context, _) =>
+    {
+        // This DTO is output-only: System.Text.Json writes its version as a JSON number.
+        if (context.JsonTypeInfo.Type == typeof(MeusVeiculos.Contratos.Veiculos.VeiculoResponse)
+            && schema.Properties?.TryGetValue("versao", out var version) == true
+            && version is Microsoft.OpenApi.OpenApiSchema numeric)
+        {
+            numeric.Type = Microsoft.OpenApi.JsonSchemaType.Integer;
+            numeric.Pattern = null;
+        }
+        return Task.CompletedTask;
+    });
+    options.AddOperationTransformer((operation, context, _) =>
+    {
+        // Query values use HTTP text encoding, but binding parses this parameter as Int64.
+        if (context.Description.RelativePath?.StartsWith("v1/veiculos/", StringComparison.Ordinal) == true)
+            foreach (var parameter in operation.Parameters ?? [])
+                if (parameter.Name == "versao" && parameter.In == Microsoft.OpenApi.ParameterLocation.Query
+                    && parameter.Schema is Microsoft.OpenApi.OpenApiSchema numeric)
+                {
+                    numeric.Type = Microsoft.OpenApi.JsonSchemaType.Integer;
+                    numeric.Pattern = null;
+                }
+        return Task.CompletedTask;
+    });
+});
+var app = builder.Build();
+if (args.Contains("bootstrap") || args.Contains("migrate") || args.Contains("client"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var services = scope.ServiceProvider;
+    if (args.Contains("migrate")) await services.GetRequiredService<MeusVeiculosDbContext>().Database.MigrateAsync();
+    if (args.Contains("bootstrap")) await services.GetRequiredService<Accounts>().Bootstrap(Required("Admin:Email"), Required("Admin:Password"));
+    if (args.Contains("client")) await Routes.Register(services, Required("Client:Id"), Required("Client:Redirect"));
+    return;
+}
+app.Use(async (h, next) =>
+{
+    if (!h.Request.IsHttps) { h.Response.StatusCode = 400; return; }
+    h.Response.Headers.CacheControl = "no-store";
+    h.Response.Headers["Referrer-Policy"] = "no-referrer";
+    try { await next(); }
+    catch (Exception ex) when (!h.Response.HasStarted)
+    {
+        h.Response.Clear();
+        h.Response.StatusCode = ex switch
+        {
+            BadHttpRequestException or System.Text.Json.JsonException => 400,
+            DbUpdateConcurrencyException or DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } } => 409,
+            _ => 500
+        };
+        if (h.Response.StatusCode == 500) app.Logger.LogError("Falha interna {Tipo}", ex.GetType().Name);
+    }
+    if (h.Response.StatusCode is 401 or 403 or 404)
+    {
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<Audit>().Write("acesso", "negado",
+            Guid.TryParse(h.User.FindFirst(AuthorizationHandler.Session)?.Value, out var id) ? id : null);
+    }
+});
+app.UseRateLimiter();
+app.Use(Security.Transaction);
+app.UseAuthentication();
+app.Use(async (h, next) =>
+{
+    using var lease = h.RequestServices.GetRequiredService<System.Threading.RateLimiting.PartitionedRateLimiter<HttpContext>>().AttemptAcquire(h);
+    if (lease.IsAcquired) await next();
+    else
+    {
+        h.Response.StatusCode = 429;
+        await h.RequestServices.GetRequiredService<Audit>().Write("limite", "negado");
+    }
+});
+app.UseAuthorization();
+app.MapRazorPages().AllowAnonymous();
+app.MapGet("/health", async (MeusVeiculosDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok() : Results.StatusCode(503)).AllowAnonymous();
+if (dev || test) app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+app.MapGet("/connect/authorize", AuthorizationHandler.HandleAsync).AllowAnonymous();
+app.MapPost("/connect/token", AuthorizationHandler.Exchange).AllowAnonymous();
+app.MapGet("/", () => Results.Ok(new { name = "MeusVeiculos.Api", version = "v1" })).AllowAnonymous();
+Routes.Map(app);
+app.Run();
+public partial class Program;

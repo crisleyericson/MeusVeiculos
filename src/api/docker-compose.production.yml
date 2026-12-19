@@ -1,0 +1,84 @@
+# Preparação para revisão; o perfil Production da API permanece deliberadamente bloqueado.
+services:
+  proxy:
+    image: ${PROXY_IMAGE:?Informe imagem Nginx Proxy Manager fixada por digest}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:81:81"
+    volumes:
+      - proxy-data:/data
+      - proxy-certificates:/etc/letsencrypt
+    networks: [edge]
+    restart: unless-stopped
+
+  postgres:
+    image: ${POSTGRES_IMAGE:?Informe imagem PostgreSQL fixada por digest}
+    environment:
+      POSTGRES_DB: meusveiculos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    secrets: [postgres_admin_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    restart: unless-stopped
+
+  api:
+    image: ${API_IMAGE:?Informe imagem da API fixada por digest}
+    user: app
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      Issuer: ${ISSUER:?Informe issuer HTTPS}
+      Keys__Signing: /certs/sign.pfx
+      Keys__Encryption: /certs/encrypt.pfx
+      Keys__Directory: /app/keys
+      Smtp__Host: ${SMTP_HOST:?Informe servidor SMTP}
+      Smtp__Port: ${SMTP_PORT:?Informe porta SMTP TLS}
+      Smtp__From: ${SMTP_FROM:?Informe remetente SMTP}
+      Smtp__User: ${SMTP_USER:?Informe usuário SMTP}
+    secrets: [connection_string, signing_password, encryption_password, smtp_password]
+    volumes:
+      - type: bind
+        source: ${CERT_DIR:?Informe diretório externo de certificados}
+        target: /certs
+        read_only: true
+        bind:
+          create_host_path: false
+      - api-keys:/app/keys
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export ConnectionStrings__DefaultConnection="$$(cat /run/secrets/connection_string)"
+        export Keys__SigningPassword="$$(cat /run/secrets/signing_password)"
+        export Keys__EncryptionPassword="$$(cat /run/secrets/encryption_password)"
+        export Smtp__Password="$$(cat /run/secrets/smtp_password)"
+        exec dotnet MeusVeiculos.Api.dll
+    networks: [edge, database]
+    restart: unless-stopped
+
+networks:
+  edge:
+  database:
+    internal: true
+volumes:
+  postgres-data:
+  api-keys:
+  proxy-data:
+  proxy-certificates:
+secrets:
+  postgres_admin_password:
+    file: ${POSTGRES_ADMIN_PASSWORD_FILE:?Informe arquivo externo}
+  connection_string:
+    file: ${CONNECTION_STRING_FILE:?Informe arquivo externo}
+  signing_password:
+    file: ${SIGNING_PASSWORD_FILE:?Informe arquivo externo}
+  encryption_password:
+    file: ${ENCRYPTION_PASSWORD_FILE:?Informe arquivo externo}
+  smtp_password:
+    file: ${SMTP_PASSWORD_FILE:?Informe arquivo externo}
