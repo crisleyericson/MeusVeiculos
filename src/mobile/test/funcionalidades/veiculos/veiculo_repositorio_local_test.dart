@@ -251,6 +251,6 @@ void main() {
   });
 
   test('schema de producao esta versionado desde a primeira versao', () {
-    expect(banco.schemaVersion, 2);
+    expect(banco.schemaVersion, 3);
   });
 }

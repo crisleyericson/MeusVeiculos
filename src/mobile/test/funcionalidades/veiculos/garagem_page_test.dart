@@ -568,7 +568,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Veículo com cadastro incompleto'), findsOneWidget);
-    expect(find.textContaining('Não informado'), findsOneWidget);
+    expect(find.textContaining('Não informado'), findsWidgets);
     expect(find.text('opaco'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     controlador.dispose();

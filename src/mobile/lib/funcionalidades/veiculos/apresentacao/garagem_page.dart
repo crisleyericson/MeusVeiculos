@@ -8,6 +8,7 @@ import 'formatadores_veiculo.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 import '../dominio/veiculo_regras.dart';
+import '../../../nucleo/visual/tema.dart';
 
 /// Chaves estaveis para testes de integracao/widget.
 const chaveGaragemPage = Key('garagem_page');
@@ -101,44 +102,70 @@ class GaragemPage extends StatelessWidget {
           ),
           GaragemComDados(:final veiculos) => ListView(
             key: chaveGaragemDados,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             children: [
-              if (veiculos.any((v) => v.principal))
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Text(
-                    'Principal',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  '${veiculos.length} ${veiculos.length == 1 ? 'veículo' : 'veículos'}',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+              for (final veiculo in veiculos)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Material(
+                    color: Visual.superficie,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _abrirDetalhes(context, veiculo),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 72,
+                              child: Icon(
+                                Icons.directions_car_outlined,
+                                size: 48,
+                                color: Visual.azulClaro,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    veiculo.apelido ??
+                                        'Veículo com cadastro incompleto',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${veiculo.marca ?? 'Não informado'} / ${veiculo.modelo ?? 'Não informado'}${veiculo.ano == null ? '' : ' · ${veiculo.ano}'}',
+                                  ),
+                                  Text(
+                                    '${formatarOdometro(veiculo.odometroInicialKm)}${veiculo.placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculo.placaNormalizada!)}'}',
+                                  ),
+                                  if (veiculo.principal)
+                                    const Text(
+                                      'Principal',
+                                      style: TextStyle(color: Visual.azulClaro),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              for (var i = 0; i < veiculos.length; i++)
-                if (!veiculos.any((v) => v.principal) || veiculos[i].principal)
-                  ListTile(
-                    leading: const Icon(Icons.directions_car),
-                    title: Text(
-                      veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
-                    ),
-                    subtitle: Text(
-                      '${veiculos[i].marca ?? 'Não informado'} / ${veiculos[i].modelo ?? 'Não informado'}${veiculos[i].ano == null ? '' : ' · ${veiculos[i].ano}'} · ${formatarOdometro(veiculos[i].odometroInicialKm)}${veiculos[i].placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculos[i].placaNormalizada!)}'}',
-                    ),
-                    onTap: () => _abrirDetalhes(context, veiculos[i]),
-                  ),
-              if (veiculos.any((v) => v.principal))
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-                  child: Text(
-                    'Outros veículos',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              for (var i = 0; i < veiculos.length; i++)
-                if (veiculos.any((v) => v.principal) && !veiculos[i].principal)
-                  ListTile(
-                    leading: const Icon(Icons.directions_car),
-                    title: Text(
-                      veiculos[i].apelido ?? 'Veículo com cadastro incompleto',
-                    ),
-                    onTap: () => _abrirDetalhes(context, veiculos[i]),
-                  ),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: FilledButton.icon(

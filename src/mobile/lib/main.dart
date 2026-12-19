@@ -3,10 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
-import 'funcionalidades/veiculos/apresentacao/garagem_page.dart';
-import 'funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
+import 'funcionalidades/identidade/apresentacao/tela_acesso.dart';
+import 'funcionalidades/identidade/apresentacao/tela_aceitar_convite.dart';
+import 'funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
+import 'funcionalidades/identidade/apresentacao/tela_confirmar_email.dart';
+import 'funcionalidades/identidade/apresentacao/tela_recuperar_senha.dart';
+import 'funcionalidades/identidade/apresentacao/tela_redefinir_senha.dart';
+import 'funcionalidades/identidade/apresentacao/tela_sessao_expirada.dart';
 import 'nucleo/armazenamento/banco_local.dart';
+import 'nucleo/visual/tema.dart';
+import 'nucleo/identidade/conta_servico.dart';
+import 'nucleo/identidade/servico_sessao.dart';
 
 void main({BancoLocal Function()? criarBanco}) {
   runApp(MeusVeiculosApp(criarBanco: criarBanco));
@@ -21,12 +28,18 @@ abstract class FechamentoBancoObservavel {
 
 /// Raiz de composicao do aplicativo.
 ///
-/// Abre o banco local e apresenta diretamente a Garagem, sem autenticacao,
-/// sem chamadas de rede, sem sincronizacao e sem dados de exemplo (D-04).
+/// Mantém a garagem fechada até existir uma identidade OIDC validada.
 class MeusVeiculosApp extends StatefulWidget {
-  const MeusVeiculosApp({super.key, this.criarBanco});
+  const MeusVeiculosApp({
+    super.key,
+    this.criarBanco,
+    this.criarSessao,
+    this.criarContaServico,
+  });
 
   final BancoLocal Function()? criarBanco;
+  final ServicoSessao Function()? criarSessao;
+  final ContaServico Function()? criarContaServico;
 
   @override
   State<MeusVeiculosApp> createState() => _MeusVeiculosAppState();
@@ -35,14 +48,19 @@ class MeusVeiculosApp extends StatefulWidget {
 class _MeusVeiculosAppState extends State<MeusVeiculosApp>
     implements FechamentoBancoObservavel {
   late final BancoLocal _bancoLocal;
-  late final ControladorGaragem _controlador;
+  late final ServicoSessao _sessao;
+  late final ContaServico _conta;
+  bool _inicializando = true;
+  bool _falha = false;
   final _fechamentoBanco = Completer<void>();
 
   @override
   void initState() {
     super.initState();
     _bancoLocal = (widget.criarBanco ?? BancoLocal.new)();
-    _controlador = ControladorGaragem(VeiculoRepositorioLocal(_bancoLocal));
+    _sessao = (widget.criarSessao ?? ServicoSessao.new)();
+    _conta = (widget.criarContaServico ?? ContaServico.new)();
+    unawaited(_inicializar());
     // Garante um listener em producao (onde ninguem mais aguarda
     // [fechamentoBanco]) para que um erro de fechamento nao seja reportado
     // como excecao nao tratada pela zone.
@@ -51,9 +69,19 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
 
   @override
   void dispose() {
-    _controlador.dispose();
+    _conta.dispose();
     unawaited(_fecharBanco());
     super.dispose();
+  }
+
+  Future<void> _inicializar() async {
+    try {
+      await _sessao.inicializar();
+    } catch (_) {
+      _falha = true;
+    } finally {
+      if (mounted) setState(() => _inicializando = false);
+    }
   }
 
   Future<void> _fecharBanco() async {
@@ -81,7 +109,21 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: GaragemPage(controlador: _controlador, repositorio: VeiculoRepositorioLocal(_bancoLocal)),
+      debugShowCheckedModeBanner: false,
+      theme: Visual.tema,
+      routes: {
+        '/acesso': (_) => TelaAcesso(sessao: _sessao),
+        '/recuperar': (_) => TelaRecuperarSenha(servico: _conta),
+        '/redefinir': (_) => TelaRedefinirSenha(servico: _conta),
+        '/convite': (_) => TelaAceitarConvite(servico: _conta),
+        '/confirmar': (_) => TelaConfirmarEmail(servico: _conta),
+        '/sessao-expirada': (_) => const TelaSessaoExpirada(),
+      },
+      home: _inicializando
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : _sessao.estado == EstadoSessao.expirado
+          ? const TelaSessaoExpirada()
+          : TelaBoasVindas(falhaRestauracao: _falha, sessao: _sessao),
     );
   }
 }

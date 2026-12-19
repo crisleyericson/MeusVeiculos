@@ -12,9 +12,44 @@ import '../dominio/veiculo_repositorio.dart';
 /// Os tipos gerados pelo Drift ficam restritos a este arquivo; o contrato
 /// devolve apenas entidades de dominio.
 class VeiculoRepositorioLocal implements VeiculoRepositorio {
-  VeiculoRepositorioLocal(this._banco, {this.antesDeMarcarPrincipal});
+  VeiculoRepositorioLocal(
+    this._banco, {
+    this.antesDeMarcarPrincipal,
+    this.issuer,
+    this.subject,
+  }) {
+    if ((issuer == null) != (subject == null) ||
+        (issuer != null && (issuer!.isEmpty || subject!.isEmpty))) {
+      throw ArgumentError('Identidade incompleta');
+    }
+  }
 
   final BancoLocal _banco;
+  final String? issuer;
+  final String? subject;
+
+  Expression<bool> _escopo($VeiculosTable t) => issuer == null
+      ? Expression.and([t.issuer.isNull(), t.subject.isNull()])
+      : Expression.and([t.issuer.equals(issuer!), t.subject.equals(subject!)]);
+
+  /// Exige confirmação na camada chamadora. Não associa automaticamente dados legados.
+  Future<int> vincularLegados({required bool confirmado}) async {
+    if (!confirmado || issuer == null || subject == null) {
+      throw StateError('Confirmação e identidade são necessárias');
+    }
+    return _banco.transaction(
+      () async =>
+          (_banco.update(_banco.veiculos)..where(
+                (t) => Expression.and([t.issuer.isNull(), t.subject.isNull()]),
+              ))
+              .write(
+                VeiculosCompanion(
+                  issuer: Value(issuer),
+                  subject: Value(subject),
+                ),
+              ),
+    );
+  }
 
   /// Hook para injetar uma falha no meio da transacao de
   /// [definirPrincipal] em testes (ex.: validar rollback). Nao deve ser
@@ -31,6 +66,8 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
           .insert(
             VeiculosCompanion.insert(
               id: id,
+              issuer: Value(issuer),
+              subject: Value(subject),
               apelido: Value(cadastro.apelido),
               marca: Value(cadastro.marca),
               modelo: Value(cadastro.modelo),
@@ -62,7 +99,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       final alteradas =
           await (_banco.update(
             _banco.veiculos,
-          )..where((t) => t.id.equals(id))).write(
+          )..where((t) => Expression.and([t.id.equals(id), _escopo(t)]))).write(
             VeiculosCompanion(
               apelido: Value(cadastro.apelido),
               marca: Value(cadastro.marca),
@@ -88,12 +125,17 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   @override
   Future<void> definirPrincipal(String id) async {
     await _banco.transaction(() async {
-      await (_banco.update(_banco.veiculos)..where((t) => t.ativo.equals(true)))
+      await (_banco.update(_banco.veiculos)
+            ..where((t) => Expression.and([t.ativo.equals(true), _escopo(t)])))
           .write(const VeiculosCompanion(principal: Value(false)));
       antesDeMarcarPrincipal?.call();
       final alteradas =
           await (_banco.update(_banco.veiculos)..where(
-                (t) => Expression.and([t.id.equals(id), t.ativo.equals(true)]),
+                (t) => Expression.and([
+                  t.id.equals(id),
+                  t.ativo.equals(true),
+                  _escopo(t),
+                ]),
               ))
               .write(const VeiculosCompanion(principal: Value(true)));
       if (alteradas == 0) throw StateError('Veículo ativo não encontrado.');
@@ -108,7 +150,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
 
   Future<List<Veiculo>> _listar(bool ativo) async {
     final consulta = _banco.select(_banco.veiculos)
-      ..where((t) => t.ativo.equals(ativo))
+      ..where((t) => Expression.and([t.ativo.equals(ativo), _escopo(t)]))
       ..orderBy([
         (t) => OrderingTerm.asc(t.apelido),
         (t) => OrderingTerm.asc(t.id),
@@ -134,14 +176,19 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   Future<void> inativar(String id) async {
     await _banco.transaction(() async {
       final alteradas =
-          await (_banco.update(
-            _banco.veiculos,
-          )..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(true)]))).write(
-            const VeiculosCompanion(
-              ativo: Value(false),
-              principal: Value(false),
-            ),
-          );
+          await (_banco.update(_banco.veiculos)..where(
+                (t) => Expression.and([
+                  t.id.equals(id),
+                  t.ativo.equals(true),
+                  _escopo(t),
+                ]),
+              ))
+              .write(
+                const VeiculosCompanion(
+                  ativo: Value(false),
+                  principal: Value(false),
+                ),
+              );
       if (alteradas == 0) throw StateError('Veículo ativo não encontrado.');
     });
   }
@@ -149,11 +196,19 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   @override
   Future<void> recuperar(String id) async {
     final alteradas =
-        await (_banco.update(
-          _banco.veiculos,
-        )..where((t) => Expression.and([t.id.equals(id), t.ativo.equals(false)]))).write(
-          const VeiculosCompanion(ativo: Value(true), principal: Value(false)),
-        );
+        await (_banco.update(_banco.veiculos)..where(
+              (t) => Expression.and([
+                t.id.equals(id),
+                t.ativo.equals(false),
+                _escopo(t),
+              ]),
+            ))
+            .write(
+              const VeiculosCompanion(
+                ativo: Value(true),
+                principal: Value(false),
+              ),
+            );
     if (alteradas == 0) throw StateError('Veículo inativo não encontrado.');
   }
 }
