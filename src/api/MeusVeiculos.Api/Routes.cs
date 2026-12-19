@@ -43,6 +43,14 @@ public static class Routes
         v.MapPost("/conta/recuperar", (Endereco input, RecoveryQueue q) => q.Schedule(input)).AllowAnonymous();
         v.MapPost("/conta/redefinir", (Aceite input, Accounts a) => a.Reset(input)).AllowAnonymous();
         v.MapPost("/conta/senha", (Troca input, Accounts a, Current c) => a.Change(input,c)).RequireAuthorization("recente");
+        v.MapGet("/conta/perfil", async (Current c, MeusVeiculosDbContext db) =>
+        {
+            var perfil = await db.Users.AsNoTracking()
+                .Where(user => user.Id == c.Owner)
+                .Select(user => new PerfilDto(user.Id, user.Email!, user.EmailConfirmed))
+                .SingleOrDefaultAsync();
+            return perfil is null ? Results.Unauthorized() : Results.Ok(perfil);
+        });
         v.MapGet("/conta/pendencias/{conta:guid}/acesso", (Guid conta, Current c) =>
             conta == c.Owner ? Results.NoContent() : Results.NotFound()).RequireAuthorization("recente");
         v.MapGet("/sessoes", async (Current c, SessionStore store) => await store.DoUsuario(c.Owner)
