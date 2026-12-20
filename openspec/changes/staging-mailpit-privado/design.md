@@ -1,0 +1,5 @@
+﻿# Design
+
+A API de Staging usará imagem derivada específica com CA pública interna adicionada à cadeia de confiança, sem alterar a verificação TLS. A CA privada não integra o contexto de build. Mailpit e API compartilham rede interna SMTP dedicada; um proxy dedicado ao painel participa dessa rede e de uma rede separada e publica apenas 127.0.0.1:18025. A autenticação do painel é realizada pelo Mailpit usando arquivo externo. SMTP exige STARTTLS e autenticação em arquivo, com certificado cujo SAN corresponde ao nome de serviço mailpit. Segredos e chaves permanecem em arquivos externos montados somente para leitura. Mailpit não tem relay nem encaminhamento configurados e usa expurgo periódico por idade de 24h; não é garantia de exclusão exata no instante de 24h.
+
+A mudança não afeta contratos, autenticação de usuários, isolamento de dados nem modo offline. Development e Production permanecem inalterados. O rollback de Staging retorna à composição e imagem anteriores; preservar banco e chaves. A implantação exige aprovação própria e confirmação de permissões e acesso SSH. Alternativas rejeitadas: desativar validação TLS, publicar SMTP ou usar provedor externo.
