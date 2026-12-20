@@ -1,84 +1,138 @@
-# Preparação para revisão; o perfil Production da API permanece deliberadamente bloqueado.
-services:
-  proxy:
-    image: ${PROXY_IMAGE:?Informe imagem Nginx Proxy Manager fixada por digest}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "127.0.0.1:81:81"
-    volumes:
-      - proxy-data:/data
-      - proxy-certificates:/etc/letsencrypt
-    networks: [edge]
-    restart: unless-stopped
+# Preparacao local: Production permanece bloqueado pela aplicacao.
+name: ${COMPOSE_PROJECT_NAME:-meusveiculos-production}
 
+x-api: &api
+  image: ${API_IMAGE:?Informe imagem da API fixada por digest}
+  user: app
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+  environment: &api-environment
+    ASPNETCORE_ENVIRONMENT: Production
+    ASPNETCORE_URLS: http://+:8080
+    Issuer: ${ISSUER:?Informe issuer HTTPS}
+    AllowedHosts: ${ALLOWED_HOST:?Informe host permitido}
+    ForwardedHeaders__TrustedProxy: ${TRUSTED_PROXY_IP:?Informe IP do proxy}
+    CONNECTION_STRING_FILE: /run/secrets/runtime_connection
+    SIGNING_PASSWORD_FILE: /run/secrets/signing_password
+    ENCRYPTION_PASSWORD_FILE: /run/secrets/encryption_password
+    SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    Keys__Signing: /certs/sign.pfx
+    Keys__Encryption: /certs/encrypt.pfx
+    Keys__Directory: /app/keys
+    Smtp__Host: ${SMTP_HOST:?Informe servidor SMTP}
+    Smtp__Port: ${SMTP_PORT:?Informe porta SMTP}
+    Smtp__From: ${SMTP_FROM:?Informe remetente SMTP}
+    Smtp__User: ${SMTP_USER:?Informe usuario SMTP}
+  secrets: [runtime_connection, signing_password, encryption_password, smtp_password]
+  volumes:
+    - type: bind
+      source: ${CERT_DIR:?Informe diretorio de certificados}
+      target: /certs
+      read_only: true
+      bind: {create_host_path: false}
+    - keys:/app/keys
+  networks: [database]
+  mem_limit: 1g
+  cpus: 1.0
+  logging: &logs
+    driver: json-file
+    options: {max-size: '10m', max-file: '3'}
+
+services:
   postgres:
     image: ${POSTGRES_IMAGE:?Informe imagem PostgreSQL fixada por digest}
+    user: "${POSTGRES_UID_GID:?Informe UID:GID nao root da imagem PostgreSQL}"
     environment:
       POSTGRES_DB: meusveiculos
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
-    secrets: [postgres_admin_password]
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
+      POSTGRES_USER: mv_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password]
+    volumes: [postgres-data:/var/lib/postgresql/data]
     networks: [database]
     restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U mv_admin -d meusveiculos']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *logs
 
-  api:
-    image: ${API_IMAGE:?Informe imagem da API fixada por digest}
-    user: app
-    read_only: true
+  provision:
+    image: ${POSTGRES_IMAGE:?Informe imagem PostgreSQL fixada por digest}
+    user: "${POSTGRES_UID_GID:?Informe UID:GID nao root da imagem PostgreSQL}"
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment: {PGHOST: postgres, PGDATABASE: meusveiculos, PGUSER: mv_admin}
+    secrets: [admin_password, migration_password, runtime_password]
+    volumes: ['./infra/provision.sh:/scripts/provision.sh:ro', './infra/provision.sql:/scripts/provision.sql:ro']
+    entrypoint: ['/bin/sh', '/scripts/provision.sh']
+    networks: [database]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp]
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *logs
+
+  migrations:
+    <<: *api
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: http://+:8080
-      Issuer: ${ISSUER:?Informe issuer HTTPS}
-      Keys__Signing: /certs/sign.pfx
-      Keys__Encryption: /certs/encrypt.pfx
-      Keys__Directory: /app/keys
-      Smtp__Host: ${SMTP_HOST:?Informe servidor SMTP}
-      Smtp__Port: ${SMTP_PORT:?Informe porta SMTP TLS}
-      Smtp__From: ${SMTP_FROM:?Informe remetente SMTP}
-      Smtp__User: ${SMTP_USER:?Informe usuário SMTP}
-    secrets: [connection_string, signing_password, encryption_password, smtp_password]
-    volumes:
-      - type: bind
-        source: ${CERT_DIR:?Informe diretório externo de certificados}
-        target: /certs
-        read_only: true
-        bind:
-          create_host_path: false
-      - api-keys:/app/keys
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        export ConnectionStrings__DefaultConnection="$$(cat /run/secrets/connection_string)"
-        export Keys__SigningPassword="$$(cat /run/secrets/signing_password)"
-        export Keys__EncryptionPassword="$$(cat /run/secrets/encryption_password)"
-        export Smtp__Password="$$(cat /run/secrets/smtp_password)"
-        exec dotnet MeusVeiculos.Api.dll
-    networks: [edge, database]
+      <<: *api-environment
+      CONNECTION_STRING_FILE: /run/secrets/migration_connection
+    secrets: [migration_connection, signing_password, encryption_password, smtp_password]
+    command: ['dotnet', 'MeusVeiculos.Api.dll', 'migrate']
+    depends_on:
+      provision: {condition: service_completed_successfully}
+
+  grants:
+    image: ${POSTGRES_IMAGE:?Informe imagem PostgreSQL fixada por digest}
+    user: "${POSTGRES_UID_GID:?Informe UID:GID nao root da imagem PostgreSQL}"
+    depends_on:
+      migrations: {condition: service_completed_successfully}
+    environment: {PGHOST: postgres, PGDATABASE: meusveiculos, PGUSER: mv_admin}
+    secrets: [admin_password]
+    volumes: ['./infra/grants.sh:/scripts/grants.sh:ro', './infra/grants.sql:/scripts/grants.sql:ro']
+    entrypoint: ['/bin/sh', '/scripts/grants.sh']
+    networks: [database]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *logs
+
+  api:
+    <<: *api
+    depends_on:
+      grants: {condition: service_completed_successfully}
+    networks: [database, edge]
     restart: unless-stopped
+    healthcheck:
+      test: [CMD, dotnet, MeusVeiculos.Api.dll, healthcheck]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
 
 networks:
   edge:
+    name: ${PROXY_NETWORK:?Informe rede externa do proxy}
+    external: true
   database:
     internal: true
 volumes:
   postgres-data:
-  api-keys:
-  proxy-data:
-  proxy-certificates:
+  keys:
 secrets:
-  postgres_admin_password:
-    file: ${POSTGRES_ADMIN_PASSWORD_FILE:?Informe arquivo externo}
-  connection_string:
-    file: ${CONNECTION_STRING_FILE:?Informe arquivo externo}
-  signing_password:
-    file: ${SIGNING_PASSWORD_FILE:?Informe arquivo externo}
-  encryption_password:
-    file: ${ENCRYPTION_PASSWORD_FILE:?Informe arquivo externo}
-  smtp_password:
-    file: ${SMTP_PASSWORD_FILE:?Informe arquivo externo}
+  admin_password: {file: '${ADMIN_PASSWORD_FILE:?Informe arquivo externo}'}
+  migration_password: {file: '${MIGRATION_PASSWORD_FILE:?Informe arquivo externo}'}
+  runtime_password: {file: '${RUNTIME_PASSWORD_FILE:?Informe arquivo externo}'}
+  migration_connection: {file: '${MIGRATION_CONNECTION_FILE:?Informe arquivo externo}'}
+  runtime_connection: {file: '${RUNTIME_CONNECTION_FILE:?Informe arquivo externo}'}
+  signing_password: {file: '${SIGNING_PASSWORD_FILE:?Informe arquivo externo}'}
+  encryption_password: {file: '${ENCRYPTION_PASSWORD_FILE:?Informe arquivo externo}'}
+  smtp_password: {file: '${SMTP_PASSWORD_FILE:?Informe arquivo externo}'}
