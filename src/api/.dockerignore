@@ -5,3 +5,7 @@
 testes
 **/*.key
 **/*.pem
+staging
+staging-docs
+docker-compose*.yml
+infra

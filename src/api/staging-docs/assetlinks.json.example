@@ -1,0 +1,6 @@
+{
+  "appId": "com.meusveiculos.meus_veiculos.dev",
+  "sha256CertFingerprints": [
+    "YOUR_DEVELOPMENT_KEYSTORE_SHA256_FINGERPRINT_HERE"
+  ]
+}

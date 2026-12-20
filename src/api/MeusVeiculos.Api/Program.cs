@@ -1,5 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Serialization;
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
 using MeusVeiculos.Api.Authorization;
 using MeusVeiculos.Infraestrutura.Persistencia;
 using MeusVeiculos.Infraestrutura.Identidade;
@@ -9,11 +11,34 @@ using Microsoft.EntityFrameworkCore;
 using OpenIddict.Server;
 using OpenIddict.Validation.AspNetCore;
 
+if (args.Contains("healthcheck"))
+{
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    using var request = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:8080/health");
+    request.Headers.Host = new Uri(Environment.GetEnvironmentVariable("Issuer")!).Authority;
+    using var response = await client.SendAsync(request);
+    Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var test = builder.Environment.IsEnvironment("Testing");
 var dev = builder.Environment.IsDevelopment();
-if (!dev && !test) throw new InvalidOperationException("Perfil publicado bloqueado até validação de HTTPS, rede privada e privilégios.");
+var staging = builder.Environment.IsStaging();
+if (!dev && !test && !staging) throw new InvalidOperationException("Perfil publicado bloqueado até validação de HTTPS, rede privada e privilégios.");
+if (staging)
+{
+    foreach (var (key, variable) in new[] {
+        ("ConnectionStrings:DefaultConnection", "CONNECTION_STRING_FILE"),
+        ("Keys:SigningPassword", "SIGNING_PASSWORD_FILE"),
+        ("Keys:EncryptionPassword", "ENCRYPTION_PASSWORD_FILE"),
+        ("Smtp:Password", "SMTP_PASSWORD_FILE") })
+    {
+        var path = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException($"Arquivo obrigatório: {variable}");
+        config[key] = File.ReadAllText(path).TrimEnd('\r', '\n');
+    }
+}
 string Required(string name) => !string.IsNullOrWhiteSpace(config[name]) ? config[name]! : throw new InvalidOperationException($"Configuração obrigatória {name}");
 var connection = Required("ConnectionStrings:DefaultConnection");
 var settings = new Npgsql.NpgsqlConnectionStringBuilder(connection);
@@ -21,6 +46,9 @@ if (settings.Host is not ("localhost" or "127.0.0.1" or "postgres") || string.Is
     || (test && (settings.Database?.StartsWith("mv_test_", StringComparison.Ordinal) != true ||
         config.GetSection("Smtp").Exists() || config["Mailpit:Host"] is not (null or "127.0.0.1"))))
     throw new InvalidOperationException("Configuração local inválida.");
+if (staging && (settings.Host != "postgres" || settings.Database != "meusveiculos_staging" ||
+    settings.Username != (args.Contains("migrate") ? "mv_migrations" : "mv_runtime")))
+    throw new InvalidOperationException("Credencial de banco incompatível com o serviço.");
 builder.Logging.ClearProviders().AddConsole();
 builder.Logging.AddFilter("Microsoft", LogLevel.Critical).AddFilter("OpenIddict", LogLevel.Critical);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 65536);
@@ -44,6 +72,10 @@ if (test) protection.UseEphemeralDataProtectionProvider();
 else
 {
     if (signing!.Thumbprint == encryption!.Thumbprint) throw new InvalidOperationException("Certificados distintos obrigatórios.");
+    if (staging && (!signing.HasPrivateKey || !encryption.HasPrivateKey ||
+        signing.NotBefore.ToUniversalTime() > DateTime.UtcNow || signing.NotAfter.ToUniversalTime() <= DateTime.UtcNow ||
+        encryption.NotBefore.ToUniversalTime() > DateTime.UtcNow || encryption.NotAfter.ToUniversalTime() <= DateTime.UtcNow))
+        throw new InvalidOperationException("Certificados inválidos ou sem chave privada.");
     protection.PersistKeysToFileSystem(new DirectoryInfo(Required("Keys:Directory"))).ProtectKeysWithCertificate(encryption);
 }
 
@@ -51,6 +83,25 @@ var issuer = new Uri(test ? "https://localhost/" : Required("Issuer"), UriKind.A
 if (issuer.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(issuer.UserInfo) ||
     !string.IsNullOrEmpty(issuer.Query) || !string.IsNullOrEmpty(issuer.Fragment))
     throw new InvalidOperationException("Issuer HTTPS absoluto inválido.");
+if (staging)
+{
+    var probe = Path.Combine(Required("Keys:Directory"), $".write-check-{Guid.NewGuid():N}");
+    using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+    if (issuer.AbsolutePath != "/" || !IPAddress.TryParse(Required("ForwardedHeaders:TrustedProxy"), out var proxy)
+        || IPAddress.IsLoopback(proxy) || proxy.Equals(IPAddress.Any) || proxy.Equals(IPAddress.IPv6Any))
+        throw new InvalidOperationException("Proxy ou issuer inválido.");
+    if (!string.Equals(Required("AllowedHosts"), issuer.Host, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Host permitido deve corresponder ao issuer.");
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        options.KnownProxies.Add(proxy);
+    });
+    foreach (var key in new[] { "Host", "Port", "From", "User", "Password" }) Required($"Smtp:{key}");
+}
 builder.Services.AddOpenIddict().AddCore(o => o.UseEntityFrameworkCore().UseDbContext<MeusVeiculosDbContext>()).AddServer(o =>
 {
     o.SetIssuer(issuer);
@@ -123,6 +174,12 @@ builder.Services.AddOpenApi("v1", options =>
     });
 });
 var app = builder.Build();
+if (staging)
+{
+    // Force a key to be written and used at startup, failing closed if the key ring is unavailable.
+    var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("MeusVeiculos.StartupCheck");
+    if (protector.Unprotect(protector.Protect("ok")) != "ok") throw new InvalidOperationException("Data Protection indisponível.");
+}
 if (args.Contains("bootstrap") || args.Contains("migrate") || args.Contains("client"))
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -132,9 +189,10 @@ if (args.Contains("bootstrap") || args.Contains("migrate") || args.Contains("cli
     if (args.Contains("client")) await Routes.Register(services, Required("Client:Id"), Required("Client:Redirect"));
     return;
 }
+if (staging) app.UseForwardedHeaders();
 app.Use(async (h, next) =>
 {
-    if (!h.Request.IsHttps) { h.Response.StatusCode = 400; return; }
+    if (!h.Request.IsHttps && !(staging && h.Request.Path == "/health" && h.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote))) { h.Response.StatusCode = 400; return; }
     h.Response.Headers.CacheControl = "no-store";
     h.Response.Headers["Referrer-Policy"] = "no-referrer";
     try { await next(); }

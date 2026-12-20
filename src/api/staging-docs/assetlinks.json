@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.meusveiculos.meus_veiculos.dev",
+      "sha256_cert_fingerprints": [
+        "51:B1:F9:3C:A0:D6:2C:DA:91:C8:D3:D7:A4:77:B2:D9:B4:A7:54:27:EB:98:A1:57:CA:D7:E6:04:0D:BF:23:80"
+      ]
+    }
+  }
+]
