@@ -74,7 +74,6 @@ public class ControlsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     [Theory]
     [InlineData("Production")]
-    [InlineData("Staging")]
     [InlineData("Outro")]
     public void Perfil_publicado_permanece_bloqueado(string environment)
     {
@@ -82,6 +81,14 @@ public class ControlsTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var host = baseHost.WithWebHostBuilder(b => b.UseEnvironment(environment));
         var error = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
         Assert.Contains("Perfil publicado bloqueado", error.Message);
+    }
+
+    [Fact]
+    public void Staging_sem_arquivos_de_secrets_e_rejeitado()
+    {
+        using var baseHost = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>();
+        using var host = baseHost.WithWebHostBuilder(b => b.UseEnvironment("Staging"));
+        Assert.Throws<InvalidOperationException>(() => host.CreateClient());
     }
 
     [Theory]
