@@ -2,7 +2,7 @@
 
 A composicao e um preparo para revisao e foi testada localmente com PostgreSQL descartavel e proxy TLS de teste. Production possui validações próprias e exige verificação do ambiente antes de publicação. Nao executa deploy nem configura Nginx Proxy Manager. Consulte `staging-docs/operacional.md` para os cuidados operacionais e de rollback.
 
-Na pasta `src/api`, execute `staging/validate-linux.sh` no WSL/Linux com acesso root ao Docker para criar e remover recursos descartáveis. `staging/validate-suite-linux.sh` executa o build e a suíte completa com serviços descartáveis, sem portas publicadas. O script legado `validate-local.ps1` ainda não foi adaptado às novas variáveis e não valida esta composição.
+Na pasta `src/api`, execute `staging/validate-linux.sh` no WSL/Linux com acesso root ao Docker para criar e remover recursos descartáveis. `staging/validate-suite-linux.sh` executa o build e a suíte completa com serviços descartáveis, sem portas publicadas. `staging/validate-local.ps1` valida a composição local e o fluxo HTTP de recuperação com Mailpit privado.
 
 Para configurar a composicao, forneca `PROXY_NETWORK`, `TRUSTED_PROXY_IP`, `ISSUER` HTTPS e `ALLOWED_HOST` igual ao host do issuer. A rede externa deve existir previamente; confirme com `docker network inspect`, sem recria-la. O proxy existente deve sobrescrever `X-Forwarded-Proto` e `X-Forwarded-For`, e estar no IP indicado. A API recebe HTTP na rede Docker e somente aceita requisicoes HTTPS informadas por esse proxy; proteja a rede e seus participantes. O endpoint `/health` tambem aceita loopback interno para o health check.
 
@@ -12,6 +12,6 @@ Os arquivos de secret sao montagens locais do Compose: suas permissoes de origem
 
 Os scripts em `infra/` são compartilhados com a preparação de Production. O provisionamento usa `mv_admin`, cria os papeis sem privilegios administrativos e recusa membros em outros papeis. O servico `migrations` usa `mv_migrations`; apos sua conclusao, `grants` concede acesso explicito ao runtime. Novas tabelas ou sequencias exigem revisao de `grants.sql`. O runtime nao deve receber privilegio de criacao ou propriedade. Os servicos de provisionamento precisam ser executados novamente apos alteracoes aplicaveis; nao execute migrations com a credencial runtime.
 
-O servidor `app-links` serve o arquivo `staging-docs/assetlinks.json` isoladamente na rede do proxy. O fingerprint atual e o da assinatura de desenvolvimento local: confirme a assinatura do aplicativo que sera distribuido antes de qualquer publicacao. A validacao publica do dominio permanece pendente.
+O servidor `meusveiculos-staging-app-links` serve o arquivo `staging-docs/assetlinks.json` isoladamente na rede do proxy. O fingerprint atual e o da assinatura de desenvolvimento local: confirme a assinatura do aplicativo que sera distribuido antes de qualquer publicacao. A validacao publica do dominio permanece pendente.
 
 No WSL com Docker Desktop, `staging/validate-linux.sh` valida Staging com recursos descartáveis; `staging/validate-production-linux.sh` valida Production. Ambos exigem root para atribuir UIDs e permissões e não acessam a VPS.

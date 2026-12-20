@@ -40,6 +40,12 @@ if (published)
         if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException($"Arquivo obrigatório: {variable}");
         config[key] = File.ReadAllText(path).TrimEnd('\r', '\n');
     }
+    if (staging && args.Contains("bootstrap"))
+    {
+        var bootstrapPasswordFile = Environment.GetEnvironmentVariable("ADMIN_BOOTSTRAP_PASSWORD_FILE");
+        if (!string.IsNullOrWhiteSpace(bootstrapPasswordFile))
+            config["Admin:Password"] = File.ReadAllText(bootstrapPasswordFile).TrimEnd('\r', '\n');
+    }
 }
 string Required(string name) => !string.IsNullOrWhiteSpace(config[name]) ? config[name]! : throw new InvalidOperationException($"Configuração obrigatória {name}");
 var connection = Required("ConnectionStrings:DefaultConnection");

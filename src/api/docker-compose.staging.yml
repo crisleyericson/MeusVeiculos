@@ -106,11 +106,15 @@ services:
     cpus: 0.5
     logging: *logs
 
-  api:
+  meusveiculos-staging-api:
     <<: *api
     depends_on:
       grants: {condition: service_completed_successfully}
-    networks: [database, edge, smtp]
+    networks:
+      database: {}
+      smtp: {}
+      edge:
+        aliases: [meusveiculos-staging-api]
     healthcheck:
       test: [CMD, dotnet, MeusVeiculos.Api.dll, healthcheck]
       interval: 5s
@@ -154,10 +158,12 @@ services:
     cpus: 0.5
     logging: *logs
 
-  app-links:
+  meusveiculos-staging-app-links:
     image: nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     volumes: ['./staging-docs/assetlinks.json:/usr/share/nginx/html/.well-known/assetlinks.json:ro']
-    networks: [edge]
+    networks:
+      edge:
+        aliases: [meusveiculos-staging-app-links]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:

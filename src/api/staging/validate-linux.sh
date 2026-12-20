@@ -3,17 +3,38 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 root=$(mktemp -d /tmp/mv-validation-XXXXXX)
 project=mvcheck$(openssl rand -hex 5)
+restore_project=${project}restore
 export COMPOSE_PROJECT_NAME=$project PROXY_NETWORK=${project}-edge
 cleanup() {
-  docker compose -f docker-compose.staging.yml down --volumes --remove-orphans >/dev/null 2>&1 || true
-  docker compose -f docker-compose.production.yml down --volumes --remove-orphans >/dev/null 2>&1 || true
+  COMPOSE_PROJECT_NAME="$restore_project" docker compose -f docker-compose.staging.yml down --volumes --remove-orphans >/dev/null 2>&1 || true
+  COMPOSE_PROJECT_NAME="$project" docker compose -f docker-compose.staging.yml down --volumes --remove-orphans >/dev/null 2>&1 || true
   docker network rm "$PROXY_NETWORK" >/dev/null 2>&1 || true
   docker image rm "${project}-api:local" >/dev/null 2>&1 || true
+  docker image rm "${restore_project}-api:local" >/dev/null 2>&1 || true
   rm -rf -- "$root"
 }
 trap cleanup EXIT
 chmod 700 "$root"
 mkdir "$root/certs" "$root/ca"
+python3 - "$root" <<'PY'
+import io, subprocess, sys, tarfile
+from pathlib import Path
+root = Path(sys.argv[1])
+for index, entry in enumerate(("../escape", "/absolute", "keys/link")):
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w") as archive:
+        member = tarfile.TarInfo(entry)
+        if entry.endswith("link"):
+            member.type = tarfile.SYMTYPE
+            member.linkname = "../../escape"
+        else:
+            member.size = 1
+        archive.addfile(member, io.BytesIO(b"x") if member.isfile() else None)
+    result = subprocess.run(["python3", "staging/extract-backup.py", str(root / f"malicious-{index}")],
+                            input=stream.getvalue(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert result.returncode != 0 and not (root / "escape").exists()
+print('Backup extraction rejected traversal, absolute path and symlink')
+PY
 export ISSUER=https://staging.local/ ALLOWED_HOST=staging.local TRUSTED_PROXY_IP=172.30.0.2
 export SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_FROM=test@example.invalid SMTP_USER=test
 export CERT_DIR=$root/certs
@@ -49,7 +70,7 @@ docker compose -f docker-compose.production.yml config --quiet
 echo 'Compose configs valid'
 docker network create "$PROXY_NETWORK" >/dev/null
 docker compose -f docker-compose.staging.yml build --quiet
-docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 180 api
+docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 180 meusveiculos-staging-api
 docker compose -f docker-compose.staging.yml up -d mailpit-panel
 sleep 2
 if [ "$(docker inspect "$(docker compose -f docker-compose.staging.yml ps -aq mailpit)" --format '{{.State.Running}}')" != true ]; then
@@ -106,7 +127,7 @@ cp staging/production-probe/* "$root/probe-src/"
 sed -i 's/"test-smtp"/"mailpit"/; s/"2525"/"1025"/; s/\["Smtp:User"\] = "temporary", \["Smtp:Password"\] = "temporary"/["Smtp:User"] = "test", ["Smtp:Password"] = File.ReadAllText("\/run\/secrets\/smtp_password").Trim()/' "$root/probe-src/Program.cs"
 sed -i 's/\["Smtp:Host"\] = "mailpit"/["Smtp:Host"] = Environment.GetEnvironmentVariable("TEST_SMTP_HOST") ?? "mailpit"/' "$root/probe-src/Program.cs"
 docker run --rm -v "$root/probe-src:/src:ro" -v "$root/probe:/out" mcr.microsoft.com/dotnet/sdk:10.0 sh -c 'cp -r /src /tmp/probe && dotnet publish /tmp/probe/Probe.csproj -o /out >/dev/null'
-docker compose -f docker-compose.staging.yml run --no-deps --rm -v "$root/probe:/probe:ro" --entrypoint dotnet api /probe/Probe.dll smtp
+docker compose -f docker-compose.staging.yml run --no-deps --rm -v "$root/probe:/probe:ro" --entrypoint dotnet meusveiculos-staging-api /probe/Probe.dll smtp
 smtp_ip=$(docker inspect "$smtp_id" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
 for failure in untrusted hostname; do
   if [ "$failure" = untrusted ]; then
@@ -114,13 +135,13 @@ for failure in untrusted hostname; do
   else
     overrides=(-e "TEST_SMTP_HOST=$smtp_ip")
   fi
-  if docker compose -f docker-compose.staging.yml run --no-deps --rm "${overrides[@]}" -v "$root/probe:/probe:ro" --entrypoint dotnet api /probe/Probe.dll smtp >"$root/tls-failure.log" 2>&1; then
+  if docker compose -f docker-compose.staging.yml run --no-deps --rm "${overrides[@]}" -v "$root/probe:/probe:ro" --entrypoint dotnet meusveiculos-staging-api /probe/Probe.dll smtp >"$root/tls-failure.log" 2>&1; then
     echo "API adapter accepted invalid TLS: $failure"; exit 1
   fi
   grep -Eqi 'AuthenticationException|certificate|RemoteCertificate' "$root/tls-failure.log" || { echo "Unexpected failure for $failure"; exit 1; }
 done
 echo 'API SMTP adapter rejected untrusted CA and hostname mismatch'
-api_id=$(docker compose -f docker-compose.staging.yml ps -q api)
+api_id=$(docker compose -f docker-compose.staging.yml ps -q meusveiculos-staging-api)
 if docker run --rm --network "container:$api_id" -v "$PWD:/src:ro" \
   -v "$root/ca/ca.crt:/ca.crt:ro" -v "$root/smtp-password:/run/secrets/smtp_password:ro" \
   -v "$root/ui-auth:/run/secrets/ui_auth:ro" -e TEST_SECURE_SMTP=1 -e TEST_PG_HOST=postgres \
@@ -140,6 +161,86 @@ for phrase in ('ConnectionStrings', 'Unable to resolve service', 'Configure Post
 PY
   exit 1
 fi
-docker compose -f docker-compose.staging.yml exec -T api sh -c 'id; stat -c "%a %u:%g %n" /run/secrets/runtime_connection /certs/sign.pfx; test -r /run/secrets/runtime_connection && test ! -w /run/secrets/runtime_connection'
+docker compose -f docker-compose.staging.yml exec -T meusveiculos-staging-api sh -c 'id; stat -c "%a %u:%g %n" /run/secrets/runtime_connection /certs/sign.pfx; test -r /run/secrets/runtime_connection && test ! -w /run/secrets/runtime_connection'
 printf '%s\n' 'SELECT count(*) FROM public."AspNetUsers";' | docker compose -f docker-compose.staging.yml exec -T -e PGPASSWORD="$runtime" postgres psql -h postgres -U mv_runtime -d meusveiculos_staging -v ON_ERROR_STOP=1
 echo 'Staging provision, migrations, grants and runtime query verified'
+
+# Back up and restore to separate disposable database, volume and project.
+export GNUPGHOME="$root/gnupg"
+mkdir -m 700 "$GNUPGHOME"
+gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Staging Validation <staging@example.invalid>' default default 1d >/dev/null 2>&1
+fingerprint=$(gpg --batch --with-colons --list-keys | awk -F: '$1 == "fpr" {print $10; exit}')
+test ${#fingerprint} = 40
+python3 - <<'PY'
+import os, pty, select, subprocess, time
+master, slave = pty.openpty()
+process = subprocess.Popen(['bash', 'staging/bootstrap-admin.sh'], stdin=slave, stdout=slave, stderr=slave)
+os.close(slave)
+output = b''
+sent_email = sent_password = False
+password = b'Synthetic-bootstrap-password-12345'
+deadline = time.monotonic() + 30
+while process.poll() is None and time.monotonic() < deadline:
+    if select.select([master], [], [], 0.2)[0]:
+        try:
+            output += os.read(master, 4096)
+        except OSError:
+            break
+    if not sent_email and b'administrador:' in output:
+        os.write(master, b'backup-test@example.invalid\n'); sent_email = True
+    if sent_email and not sent_password and b'Senha do administrador:' in output:
+        os.write(master, password + b'\n'); sent_password = True
+if process.poll() is None:
+    process.kill(); process.wait()
+os.close(master)
+if process.returncode != 0 or not sent_password or password in output:
+    raise SystemExit('Bootstrap interativo falhou ou expôs a senha')
+print('Bootstrap interativo concluído sem eco da senha')
+PY
+if bash staging/backup-staging.sh "$root/backup-must-fail" "$fingerprint" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Backup aceitou API ativa'; exit 1
+fi
+test ! -e "$root/backup-must-fail"
+docker compose -f docker-compose.staging.yml stop meusveiculos-staging-api >/dev/null
+bash staging/backup-staging.sh "$root/backup" "$fingerprint" "$fingerprint"
+export COMPOSE_PROJECT_NAME=$restore_project
+docker compose -f docker-compose.staging.yml up -d provision >/dev/null
+for _ in $(seq 1 60); do
+  provision_id=$(docker compose -f docker-compose.staging.yml ps -aq provision)
+  state=$(docker inspect --format '{{.State.Status}}' "$provision_id")
+  [[ $state == exited ]] && break
+  sleep 1
+done
+test "$(docker inspect --format '{{.State.ExitCode}}' "$provision_id")" = 0
+docker volume create --label "com.docker.compose.project=$restore_project" --label com.docker.compose.volume=keys "${restore_project}_keys" >/dev/null
+if bash staging/restore-staging.sh "$root/backup" "$root/invalid-restore" 0000000000000000000000000000000000000000 >/dev/null 2>&1; then
+  echo 'Restauração aceitou assinante incorreto'; exit 1
+fi
+test ! -e "$root/invalid-restore"
+cp -a "$root/backup" "$root/tampered-backup"
+printf x >> "$root/tampered-backup/postgres.dump.gpg"
+if bash staging/restore-staging.sh "$root/tampered-backup" "$root/tampered-restore" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Restauração aceitou backup alterado'; exit 1
+fi
+test ! -e "$root/tampered-restore"
+bash staging/restore-staging.sh "$root/backup" "$root/restored" "$fingerprint"
+cmp "$root/certs/sign.pfx" "$root/restored/certs/sign.pfx"
+cmp "$root/certs/encrypt.pfx" "$root/restored/certs/encrypt.pfx"
+cmp "$root/signing-password" "$root/restored/run/secrets/signing_password"
+cmp "$root/encryption-password" "$root/restored/run/secrets/encryption_password"
+cmp "$root/ca/ca.crt" "$root/restored/mailpit/ca.crt"
+cmp "$root/mailpit.crt" "$root/restored/mailpit/tls.crt"
+cmp "$root/mailpit.key" "$root/restored/mailpit/tls.key"
+cmp "$root/smtp-auth" "$root/restored/mailpit/smtp-auth"
+cmp "$root/ui-auth" "$root/restored/mailpit/ui-auth"
+cmp "$root/smtp-password" "$root/restored/mailpit/smtp-password"
+source_keys=$(docker run --rm --network none -v "${project}_keys:/keys:ro" --entrypoint sh postgres:17-alpine -c 'cd /keys && sha256sum key-*.xml')
+restored_keys=$(docker run --rm --network none -v "${restore_project}_keys:/keys:ro" --entrypoint sh postgres:17-alpine -c 'cd /keys && sha256sum key-*.xml')
+test "$source_keys" = "$restored_keys"
+test "$(docker compose -f docker-compose.staging.yml exec -T postgres sh -ec 'export PGPASSWORD="$(cat /run/secrets/admin_password)"; psql -U mv_admin -d meusveiculos_staging -At -c '\''SELECT count(*) FROM "AspNetUsers";'\''')" = 1
+docker tag "${project}-api:local" "${restore_project}-api:local"
+export CERT_DIR="$root/restored/certs" SIGNING_PASSWORD_FILE="$root/restored/run/secrets/signing_password" ENCRYPTION_PASSWORD_FILE="$root/restored/run/secrets/encryption_password"
+chown root:1654 "$CERT_DIR" "$CERT_DIR"/*.pfx "$SIGNING_PASSWORD_FILE" "$ENCRYPTION_PASSWORD_FILE"
+chmod 750 "$CERT_DIR"; chmod 440 "$CERT_DIR"/*.pfx "$SIGNING_PASSWORD_FILE" "$ENCRYPTION_PASSWORD_FILE"
+docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 180 meusveiculos-staging-api >/dev/null
+echo 'Encrypted backup restored to isolated PostgreSQL, key volume and certificates; restored API is healthy'

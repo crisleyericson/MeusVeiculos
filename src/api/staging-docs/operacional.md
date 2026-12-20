@@ -6,7 +6,7 @@ Esta é uma preparação para homologação, não uma autorização de publicaç
 
 - Preserve a árvore `src/api`, incluindo Dockerfile, projetos, `staging/` e `staging-docs/`; o Compose compila a imagem a partir desse contexto. Use uma versão identificável e registre a imagem anterior e a versão do banco antes de qualquer atualização.
 - Verifique a rede externa existente com `docker network inspect "$PROXY_NETWORK"`. `PROXY_NETWORK` pode apontar para `proxy-network`; não a recrie se estiver em uso. Configure `TRUSTED_PROXY_IP` com o IP efetivo e estável do NPM nessa rede, sem presumir um valor fixo. Restrinja os participantes da rede.
-- O NPM termina HTTPS e encaminha **HTTP para a porta 8080** do serviço `api` na rede externa. Confirme o nome DNS efetivo do serviço na rede e configure o proxy para substituir `X-Forwarded-For` e `X-Forwarded-Proto`. Configure `ISSUER` HTTPS e `ALLOWED_HOST` igual ao host do issuer. Não exponha diretamente o PostgreSQL nem a porta da API ao público.
+- O NPM termina HTTPS e encaminha **HTTP para a porta 8080** do serviço `meusveiculos-staging-api` na rede externa. Confirme o nome DNS efetivo do serviço na rede e configure o proxy para substituir `X-Forwarded-For` e `X-Forwarded-Proto`. Configure `ISSUER` HTTPS e `ALLOWED_HOST` igual ao host do issuer. Não exponha diretamente o PostgreSQL nem a porta da API ao público.
 - Defina fora do repositório os oito arquivos indicados no README: senhas do administrador, migrations e runtime, as duas conexões, duas senhas de certificados e senha SMTP. As conexões usam host `postgres`, banco `meusveiculos_staging` e os respectivos usuários `mv_migrations` e `mv_runtime`.
 - Configure `CERT_DIR` com `sign.pfx` e `encrypt.pfx`, distintos e com chave privada, e as variáveis SMTP indicadas no README. Staging usa Mailpit privado em `mailpit:1025`, com STARTTLS e autenticação obrigatórios. Nunca use credenciais reais nos testes locais.
 - Restrinja diretórios e arquivos externos aos usuários autorizados; confirme UID/GID da imagem e permissões efetivas no host e nos containers. As montagens dos certificados e secrets devem ser somente leitura para a API. O volume de chaves deve ser gravável pela API e persistente. Valide no Linux de destino, inclusive após atualização de imagens.
@@ -35,6 +35,34 @@ O Compose espera o PostgreSQL saudável e executa `provision`, `migrations` e `g
 ## Recuperação e rollback
 
 Antes de atualizar, produza e teste em ambiente isolado um backup consistente do PostgreSQL, das chaves Data Protection e dos certificados necessários para lê-las. Proteja os backups e documente versões e compatibilidade de schema. Nunca remova volumes persistentes com `down --volumes`.
+
+Os scripts `staging/backup-staging.sh` e `staging/restore-staging.sh` exigem GnuPG, Python 3 e fingerprints de 40 caracteres. O backup é criptografado para a chave pública indicada e assinado pela chave privada indicada; os arquivos de dados e os metadados são vinculados por manifesto assinado. Prepare e valide a confiança dos fingerprints fora de banda, mantenha a chave de descriptografia e sua recuperação fora da VPS e copie o backup criptografado para armazenamento externo. O assinante deve estar disponível ao GnuPG do operador e desbloqueado no agente quando necessário; os scripts não recebem senhas em argumentos. Uma restauração precisa de acesso controlado à chave de descriptografia, por exemplo mediante agente seguro, sem presumir que ela já esteja no servidor.
+
+Com janela de manutenção autorizada, suspenda a API e qualquer outro gravador do banco e das chaves, mantenha o PostgreSQL e o container parado da API disponíveis e execute, a partir de `src/api`:
+
+```sh
+bash staging/backup-staging.sh /caminho/externo/backup-novo FINGERPRINT_DESTINATARIO FINGERPRINT_ASSINANTE
+```
+
+O diretório de destino precisa ser novo. O pacote contém dump do PostgreSQL, anel Data Protection, conteúdo de `CERT_DIR`, as duas senhas dos certificados da API e os arquivos externos do Mailpit: certificado, chave, CA pública e autenticação SMTP/painel. A chave privada da CA não é incluída. O operador precisa ter permissão de leitura dos arquivos externos para produzir o backup; não amplie o acesso dos containers. Para a restauração automatizada, `CERT_DIR` deve conter somente `sign.pfx` e `encrypt.pfx`; outros arquivos são rejeitados na extração. Se houve rotação e chaves antigas exigem outros certificados ou senhas, preserve-os separadamente e valide a recuperação de todo o histórico antes de confiar no backup.
+
+Para um ensaio isolado, configure outro `COMPOSE_PROJECT_NAME` e os arquivos externos exigidos pelo Compose. Crie apenas PostgreSQL e roles, confira que `provision` terminou com código zero e prepare o volume vazio; não execute migrations nem inicie a API antes de restaurar:
+
+```sh
+docker compose -f docker-compose.staging.yml up -d provision
+docker compose -f docker-compose.staging.yml ps -a
+docker volume create --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" --label com.docker.compose.volume=keys "${COMPOSE_PROJECT_NAME}_keys"
+```
+
+Em seguida use, somente depois de confirmar o projeto e o destino:
+
+```sh
+bash staging/restore-staging.sh /caminho/externo/backup /caminho/novo/materiais-restaurados FINGERPRINT_ASSINANTE
+```
+
+O script copia os arquivos criptografados para um diretório temporário privado antes da verificação; reserve espaço suficiente no filesystem temporário ou configure `TMPDIR` protegido com capacidade adequada. Ele verifica assinaturas e manifesto antes de alterar o banco, rejeita banco com objetos e volume de chaves não vazio, restaura as chaves no volume e aplica o dump em transação única. Certificados e senhas ficam no diretório novo, com acesso restrito: configure `CERT_DIR`, `SIGNING_PASSWORD_FILE` e `ENCRYPTION_PASSWORD_FILE` para os arquivos restaurados. Em `mailpit/` ficam os arquivos do SMTP e painel: configure os respectivos caminhos, copie somente `ca.crt` para o diretório de `SMTP_CA_DIR` e ajuste proprietário/grupo e permissões para os UID/GID efetivos da API e Mailpit. Confirme a leitura antes de iniciar serviços. Esse diretório contém material sensível em claro e precisa permanecer protegido. Se uma etapa falhar, trate o destino como restauração parcial; não reutilize nem apague dados existentes automaticamente.
+
+O arquivo `README.txt` assinado registra a imagem de origem. Use a mesma imagem identificada no teste de restauração; antes de usar outra versão, confirme explicitamente a compatibilidade do schema e das migrations. O teste descartável não prova que backups reais são íntegros nem substitui cópia externa, gestão de chaves, retenção ou ensaios periódicos.
 
 O rollback exige uma imagem anterior identificada e compatibilidade comprovada com o schema atual; o Compose atual usa uma imagem local construída do código, portanto `--build` reconstruiria o código corrente e não garante retorno à versão anterior. Caso o schema não seja retrocompatível, planeje restauração coordenada de banco e chaves a partir de backups compatíveis. O procedimento de restauração, incluindo perda de dados entre backup e falha, deve ser testado e aprovado antes da publicação. Não execute comandos de restauração sobre dados reais sem autorização operacional.
 

@@ -44,8 +44,10 @@ try {
   & $openssl x509 -req -in "$root/mailpit.csr" -CA "$root/ca/ca.crt" -CAkey "$root/ca.key" -CAcreateserial -out "$root/mailpit.crt" -days 1 -extfile "$root/server.ext" 2>$null
   if ($LASTEXITCODE -ne 0) { throw 'Mailpit certificate signing failed' }
   $mailpitPassword = [guid]::NewGuid().ToString('N')
+  Write-Secret 'smtp-password' $mailpitPassword
   Write-Secret 'mailpit-smtp-auth' "test:$mailpitPassword"
-  Write-Secret 'mailpit-ui-auth' "test:$([guid]::NewGuid().ToString('N'))"
+  $uiPassword = [guid]::NewGuid().ToString('N')
+  Write-Secret 'mailpit-ui-auth' "test:$uiPassword"
   $env:COMPOSE_PROJECT_NAME=$project; $env:PROXY_NETWORK=$network; $env:TRUSTED_PROXY_IP=$proxyIp
   $env:ISSUER='https://staging.local/'; $env:ALLOWED_HOST='staging.local'
   $env:SMTP_FROM='test@staging.local'; $env:SMTP_USER='test'
@@ -64,20 +66,75 @@ try {
   $imageBuilt = $true
   Invoke-Checked ($compose + @('up','-d','--wait','--wait-timeout','180'))
   Invoke-Checked ($compose + @('ps','-a'))
-  Invoke-Checked ($compose + @('logs','--no-color','api','migrations','provision','grants'))
-  Invoke-Checked ($compose + @('exec','-T','api','printenv','ASPNETCORE_ENVIRONMENT'))
-  Invoke-Checked ($compose + @('exec','-T','api','sh','-c','test -r /run/secrets/runtime_connection && test -r /certs/sign.pfx && stat -c %a:%u:%g:%n /run/secrets/runtime_connection /certs/sign.pfx'))
-  $missing = & docker @compose run --no-deps --rm -e SIGNING_PASSWORD_FILE=/missing-secret api 2>&1
+  foreach ($pair in @(@('meusveiculos-staging-api','meusveiculos-staging-api'), @('meusveiculos-staging-app-links','meusveiculos-staging-app-links'))) {
+    $containerId = (& docker @compose ps -q $pair[0]).Trim()
+    $inspection = & docker inspect $containerId | ConvertFrom-Json
+    $aliases = $inspection[0].NetworkSettings.Networks.$network.Aliases
+    if ($LASTEXITCODE -ne 0 -or $aliases -notcontains $pair[1]) { throw "Alias ausente: $($pair[1])" }
+    if ($aliases -contains 'api' -or $aliases -contains 'app-links') { throw 'Alias genérico presente na rede compartilhada' }
+  }
+  Invoke-Checked ($compose + @('exec','-T','test-proxy','getent','hosts','meusveiculos-staging-app-links'))
+  Write-Output 'Exclusive Staging aliases present on proxy network'
+  # Exercita a API no container, PostgreSQL, Outbox e SMTP TLS real, sem imprimir token ou senha.
+  $bootstrapScript = @'
+set -eu
+umask 077
+IFS= read -r password
+file=$(mktemp /tmp/bootstrap.XXXXXXXX)
+trap 'rm -f "$file"' EXIT HUP INT TERM
+printf '%s' "$password" > "$file"
+unset password
+export Admin__Email=review@staging.local ADMIN_BOOTSTRAP_PASSWORD_FILE="$file"
+dotnet MeusVeiculos.Api.dll bootstrap
+'@
+  $testPassword = 'Test-' + [guid]::NewGuid().ToString('N')
+  $testPassword | & docker @compose exec -T meusveiculos-staging-api sh -c $bootstrapScript
+  if ($LASTEXITCODE -ne 0) { throw 'Bootstrap failed' }
+  $endpoint = (& docker @compose port test-proxy 8443).Trim()
+  $port = ($endpoint -split ':')[-1]
+  [IO.File]::WriteAllText("$root/recovery.json", '{"email":"review@staging.local"}')
+  $recoveryStatus = & curl.exe -sk -o NUL -w '%{http_code}' -H 'Host: staging.local' -H 'Content-Type: application/json' --data-binary "@$root/recovery.json" "https://127.0.0.1:$port/v1/conta/recuperar"
+  if ($recoveryStatus -ne '202') { throw "Recovery returned $recoveryStatus" }
+  $headers = @{Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("test:$uiPassword"))}
+  $captured = $null
+  for ($attempt = 0; $attempt -lt 30; $attempt++) {
+    Start-Sleep -Seconds 2
+    try {
+      $messages = Invoke-RestMethod -Uri 'http://127.0.0.1:18025/api/v1/messages' -Headers $headers
+      if ($messages.total -gt 0) { $captured = $messages.messages[0]; break }
+    } catch { }
+  }
+  if (-not $captured) { throw 'No recovery message in Mailpit' }
+  $message = Invoke-RestMethod -Uri "http://127.0.0.1:18025/api/v1/message/$($captured.ID)" -Headers $headers
+  $env:PGPASSWORD = $runtime
+  $sent = 0
+  for ($attempt = 0; $attempt -lt 15; $attempt++) {
+    $sent = 'SELECT count(*) FROM "Outbox" WHERE "Estado" = ''Enviada'';' | & docker @compose exec -T -e PGPASSWORD postgres psql -At -v ON_ERROR_STOP=1 -h postgres -U mv_runtime -d meusveiculos_staging
+    if ($LASTEXITCODE -ne 0) { throw 'Outbox query failed' }
+    if ([int]$sent -ge 2) { break }
+    Start-Sleep -Seconds 1
+  }
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+  if ([int]$sent -lt 2) { throw 'Outbox did not finish both recovery messages' }
+  $reset = @{email='review@staging.local'; token=$message.Text.Trim(); senha=('New-' + [guid]::NewGuid().ToString('N'))} | ConvertTo-Json -Compress
+  [IO.File]::WriteAllText("$root/reset.json", $reset)
+  $resetStatus = & curl.exe -sk -o NUL -w '%{http_code}' -H 'Host: staging.local' -H 'Content-Type: application/json' --data-binary "@$root/reset.json" "https://127.0.0.1:$port/v1/conta/redefinir"
+  if ($resetStatus -ne '204') { throw "Reset returned $resetStatus" }
+  Write-Output "Real Staging recovery HTTP=$recoveryStatus Outbox sent=$sent Mailpit=captured reset HTTP=$resetStatus"
+  Invoke-Checked ($compose + @('logs','--no-color','meusveiculos-staging-api','migrations','provision','grants'))
+  Invoke-Checked ($compose + @('exec','-T','meusveiculos-staging-api','printenv','ASPNETCORE_ENVIRONMENT'))
+  Invoke-Checked ($compose + @('exec','-T','meusveiculos-staging-api','sh','-c','test -r /run/secrets/runtime_connection && test -r /certs/sign.pfx && stat -c %a:%u:%g:%n /run/secrets/runtime_connection /certs/sign.pfx'))
+  $missing = & docker @compose run --no-deps --rm -e SIGNING_PASSWORD_FILE=/missing-secret meusveiculos-staging-api 2>&1
   if ($LASTEXITCODE -eq 0 -or ($missing -join ' ') -notmatch 'missing-secret') { throw 'Missing secret was not rejected' }
   Write-Output 'Missing signing secret rejected'
-  $missingCert = & docker @compose run --no-deps --rm -e Keys__Signing=/certs/missing.pfx api 2>&1
+  $missingCert = & docker @compose run --no-deps --rm -e Keys__Signing=/certs/missing.pfx meusveiculos-staging-api 2>&1
   if ($LASTEXITCODE -eq 0 -or ($missingCert -join ' ') -notmatch 'missing.pfx') { throw 'Missing certificate was not rejected' }
-  $sameCert = & docker @compose run --no-deps --rm -e Keys__Signing=/certs/encrypt.pfx api 2>&1
+  $sameCert = & docker @compose run --no-deps --rm -e Keys__Signing=/certs/encrypt.pfx meusveiculos-staging-api 2>&1
   if ($LASTEXITCODE -eq 0 -or ($sameCert -join ' ') -notmatch 'distintos') { throw 'Identical certificates were not rejected' }
-  $insecureIssuer = & docker @compose run --no-deps --rm -e Issuer=http://staging.local/ api 2>&1
+  $insecureIssuer = & docker @compose run --no-deps --rm -e Issuer=http://staging.local/ meusveiculos-staging-api 2>&1
   if ($LASTEXITCODE -eq 0 -or ($insecureIssuer -join ' ') -notmatch 'Issuer HTTPS') { throw 'Insecure issuer was not rejected' }
   Write-Output 'Missing certificate, duplicate certificates and HTTP issuer rejected'
-  $staticResponse = & docker @compose exec -T app-links wget -S -O /dev/null http://127.0.0.1:8080/.well-known/assetlinks.json 2>&1
+  $staticResponse = & docker @compose exec -T meusveiculos-staging-app-links wget -S -O /dev/null http://127.0.0.1:8080/.well-known/assetlinks.json 2>&1
   if ($LASTEXITCODE -ne 0 -or ($staticResponse -join ' ') -notmatch 'Content-Type: application/json') { throw 'App Links response invalid' }
   Write-Output 'App Links: HTTP 200 application/json'
   $endpoint = (& docker @compose port test-proxy 8443).Trim()
@@ -93,21 +150,21 @@ try {
   $badHostStatus = & curl.exe -sk -o NUL -w '%{http_code}' -H 'Host: untrusted.invalid' "https://127.0.0.1:$port/health"
   if ($badHostStatus -ne '400') { throw "Unexpected host response $badHostStatus" }
   Write-Output "OpenAPI=$openApiStatus invalid-host=$badHostStatus"
-  $untrusted = & docker @compose exec -T postgres wget -S -O /dev/null --header='Host: staging.local' --header='X-Forwarded-Proto: https' http://api:8080/ 2>&1
+  $untrusted = & docker @compose exec -T postgres wget -S -O /dev/null --header='Host: staging.local' --header='X-Forwarded-Proto: https' http://meusveiculos-staging-api:8080/ 2>&1
   if (($untrusted -join ' ') -notmatch 'HTTP/1.1 400') { throw 'Untrusted forwarded header rejection was not observed' }
   Write-Output 'Untrusted forwarded proto: HTTP 400'
   'SELECT count(*) AS migrations FROM "__EFMigrationsHistory";' | & docker @compose exec -T postgres psql -v ON_ERROR_STOP=1 -U mv_admin -d meusveiculos_staging
   if ($LASTEXITCODE -ne 0) { throw 'Migration verification failed' }
-  Invoke-Checked ($compose + @('exec','-T','api','sh','-c','id && grep -q encryptedSecret /app/keys/*.xml'))
-  $before = & docker @compose exec -T api sh -c 'sha256sum /app/keys/*.xml'
+  Invoke-Checked ($compose + @('exec','-T','meusveiculos-staging-api','sh','-c','id && grep -q encryptedSecret /app/keys/*.xml'))
+  $before = & docker @compose exec -T meusveiculos-staging-api sh -c 'sha256sum /app/keys/*.xml'
   if ($LASTEXITCODE -ne 0) { throw 'Key ring unavailable' }
   Write-Output "Before restart: $before"
-  Invoke-Checked ($compose + @('restart','api'))
+  Invoke-Checked ($compose + @('restart','meusveiculos-staging-api'))
   Start-Sleep -Seconds 5
-  $after = & docker @compose exec -T api sh -c 'sha256sum /app/keys/*.xml'
+  $after = & docker @compose exec -T meusveiculos-staging-api sh -c 'sha256sum /app/keys/*.xml'
   if ($LASTEXITCODE -ne 0 -or $before -ne $after) { throw 'Key ring changed after restart' }
   Write-Output "After restart: $after"
-  Invoke-Checked ($compose + @('exec','-T','api','dotnet','MeusVeiculos.Api.dll','healthcheck'))
+  Invoke-Checked ($compose + @('exec','-T','meusveiculos-staging-api','dotnet','MeusVeiculos.Api.dll','healthcheck'))
   $env:PGPASSWORD=$runtime
   'SELECT current_user; SELECT count(*) FROM public."AspNetUsers";' | & docker @compose exec -T -e PGPASSWORD postgres psql -v ON_ERROR_STOP=1 -h postgres -U mv_runtime -d meusveiculos_staging
   if ($LASTEXITCODE -ne 0) { throw 'Runtime query failed' }

@@ -16,7 +16,7 @@ Este roteiro **não foi executado**. Nenhum destes passos acessou a VPS, fez pus
 | Redirect URI proposto | `https://meusveiculos-auth.srv1921690.hstgr.cloud/mobile/callback` |
 | Pacote Android | `com.meusveiculos.meus_veiculos.dev` |
 
-Observação sobre os hosts: a API e o App Links usam **subdomínios distintos** (`meusveiculos-api...` e `meusveiculos-auth...`). Isso exige dois hosts configurados no Nginx Proxy Manager, cada um com seu próprio certificado TLS, apontando para os serviços correspondentes da composição (`api` na porta 8080, `app-links` na porta do serviço de App Links). O `ISSUER` e o `ALLOWED_HOST` da API devem usar o host da própria API (`meusveiculos-api...`), não o do App Links.
+Observação sobre os hosts: a API e o App Links usam **subdomínios distintos** (`meusveiculos-api...` e `meusveiculos-auth...`). Isso exige dois hosts configurados no Nginx Proxy Manager, cada um com seu próprio certificado TLS, apontando para os serviços `meusveiculos-staging-api` e `meusveiculos-staging-app-links`, ambos na porta 8080. O `ISSUER` e o `ALLOWED_HOST` da API devem usar o host da própria API (`meusveiculos-api...`), não o do App Links.
 
 ## 0. Pré-condições a confirmar antes de iniciar (não presumir)
 
@@ -83,12 +83,17 @@ docker compose -f docker-compose.staging.yml up -d --build
 docker compose -f docker-compose.staging.yml ps -a
 ```
 
-Conferir, nessa ordem: PostgreSQL saudável; `provision`, `migrations` e `grants` concluídos com sucesso; `api` saudável; `mailpit` sem porta publicada no host; `mailpit-panel` publicado apenas em `127.0.0.1:18025`.
+Conferir, nessa ordem: PostgreSQL saudável; `provision`, `migrations` e `grants` concluídos com sucesso; `meusveiculos-staging-api` saudável; `mailpit` sem porta publicada no host; `mailpit-panel` publicado apenas em `127.0.0.1:18025`.
+
+### Bootstrap administrativo
+
+Após a autorização de implantação e com a API saudável, execute `bash staging/bootstrap-admin.sh` em terminal seguro. O script solicita o e-mail e a senha sem eco e encaminha a senha pela entrada padrão para um arquivo temporário privado no `/tmp` do container, removido ao término. A senha não aparece nos argumentos ou na configuração persistente do Docker. O acesso administrativo ao host ou ao Docker continua permitindo acesso ao container e à sua memória. O bootstrap preserva a regra existente: se já houver administrador, não cria outro nem redefine a senha. Valide o acesso com o procedimento de cliente aprovado; não registre a senha ou tokens.
 
 ## 5. Configurar o Nginx Proxy Manager
 
-- Host 1: `meusveiculos-api.srv1921690.hstgr.cloud` → serviço `api`, porta 8080 (HTTP interno), com TLS terminado no NPM, repassando `X-Forwarded-For`/`X-Forwarded-Proto` corretos.
-- Host 2: `meusveiculos-auth.srv1921690.hstgr.cloud` → serviço `app-links`, para servir `assetlinks.json` e, futuramente, a página/endpoint de retorno do fluxo mobile (`/mobile/callback`). Confirmar com o time mobile se esse callback já é tratado pela própria API, por `app-links`, ou se depende de um recurso ainda não implementado — este roteiro **não presume** a existência desse endpoint; ele apenas reserva o host e o caminho propostos.
+- Host 1: `meusveiculos-api.srv1921690.hstgr.cloud` → alias `meusveiculos-staging-api`, porta 8080 (HTTP interno), com TLS terminado no NPM, repassando `X-Forwarded-For`/`X-Forwarded-Proto` corretos.
+- Host 2: `meusveiculos-auth.srv1921690.hstgr.cloud` → alias `meusveiculos-staging-app-links`, porta 8080, para servir `assetlinks.json` e, futuramente, a página/endpoint de retorno do fluxo mobile (`/mobile/callback`). Confirmar com o time mobile se esse callback já é tratado pela própria API, por `app-links`, ou se depende de um recurso ainda não implementado — este roteiro **não presume** a existência desse endpoint; ele apenas reserva o host e o caminho propostos.
+- Antes de configurar os hosts, confirme que os aliases específicos ainda não são usados na rede compartilhada. Não use os nomes genéricos `api` ou `app-links` no NPM: podem pertencer a outros projetos.
 - Não configurar nenhum host do NPM para o Mailpit ou seu painel.
 
 ## 6. Acesso ao painel do Mailpit (sempre via túnel)
