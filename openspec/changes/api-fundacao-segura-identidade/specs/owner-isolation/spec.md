@@ -17,13 +17,6 @@ O servidor SHALL derivar o usuário da autenticação, negar acesso por padrão 
 - **WHEN** uma solicitação substitui um identificador próprio por identificador de outra conta
 - **THEN** a API rejeita a operação e não altera nenhum recurso
 
-### Requirement: O dispositivo deve preservar o isolamento local entre contas
-O fluxo de identidade SHALL manter credenciais e operações offline pendentes vinculadas à conta original, exigindo reautenticação apropriada para recuperar acesso e impedindo exposição a outra conta no mesmo dispositivo.
-
-#### Scenario: Troca de conta com pendências protegidas
-- **WHEN** alguém troca de conta enquanto existem operações pendentes da conta anterior
-- **THEN** as pendências permanecem protegidas e não são exibidas nem executadas no contexto da nova conta
-
 ### Requirement: O isolamento deve ser comprovado por testes negativos
 A entrega SHALL incluir testes que demonstrem negação por padrão e isolamento entre pelo menos duas contas para consultas e alterações de recursos.
 

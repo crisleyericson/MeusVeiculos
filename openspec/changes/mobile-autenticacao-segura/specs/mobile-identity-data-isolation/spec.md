@@ -46,6 +46,14 @@ O armazenamento e as consultas locais SHALL impedir que uma identidade veja ou a
 - **WHEN** a sessão expira enquanto o dispositivo está offline
 - **THEN** dados locais e operações pendentes permanecem preservados, sem serem enviados ou reatribuídos silenciosamente
 
+#### Scenario: Recuperação de pendências após troca de conta
+- **WHEN** a conta original retorna após logout ou troca de conta com operações offline pendentes
+- **THEN** as pendências continuam vinculadas à conta original, não são exibidas nem executadas no contexto de outra conta e sua recuperação exige reautenticação apropriada
+
+#### Scenario: Validação integrada no dispositivo
+- **WHEN** os fluxos de logout, expiração remota, troca e retorno à conta original são exercitados ponta a ponta no dispositivo
+- **THEN** dados e pendências permanecem protegidos e preservados sem exclusão ou reatribuição silenciosa
+
 ### Requirement: Independência da sincronização
 A autenticação SHALL funcionar sem implementar sincronização, upload, download ou resolução de conflitos de veículos nesta mudança.
 

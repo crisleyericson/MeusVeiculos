@@ -25,15 +25,15 @@ O sistema SHALL oferecer confirmação de e-mail em 24 horas e recuperação de 
 - **THEN** a resposta observável não revela se a conta existe, enquanto o fluxo válido entrega um token por provedor configurado
 
 ### Requirement: Sessões devem usar tokens protegidos e rotativos
-A autenticação SHALL emitir access token de 10 minutos e refresh token protegido, rotativo e revogável, com validade deslizante de 30 dias e limite absoluto de 90 dias; o cliente SHALL armazená-los em armazenamento seguro. A renovação SHALL tratar concorrência.
+A autenticação SHALL emitir access token de 10 minutos e refresh token protegido, rotativo e revogável, com validade deslizante de 30 dias e limite absoluto de 90 dias. A renovação SHALL tratar concorrência.
 
 #### Scenario: Renovação normal
 - **WHEN** uma sessão apresenta um refresh token vigente uma única vez
 - **THEN** recebe novo acesso e o token anterior deixa de ser aceito para nova renovação
 
-#### Scenario: Validação de preservação offline
-- **WHEN** os contratos da API são validados nesta fase
-- **THEN** a expiração remota não deve impedir uso offline autorizado nem causar perda de pendências, e a sincronização exige autenticação válida; a validação end-to-end no Flutter permanece obrigação da fase de sincronização, sem alegação de comprovação antecipada
+#### Scenario: Contrato remoto e pendências offline
+- **WHEN** a expiração ou revogação remota é tratada pela API
+- **THEN** a resposta remota não autoriza descarte nem reatribuição de pendências locais, e o acesso remoto protegido exige autenticação válida; preservação no dispositivo e validação ponta a ponta permanecem obrigações da mudança mobile e da futura sincronização, respectivamente
 
 ### Requirement: Reuso de refresh token deve revogar a família afetada
 O sistema SHALL detectar reuso de refresh token rotacionado, revogar toda a família da sessão afetada, exigir nova autenticação nesse dispositivo, registrar o incidente e notificar o usuário sem revogar sessões independentes.

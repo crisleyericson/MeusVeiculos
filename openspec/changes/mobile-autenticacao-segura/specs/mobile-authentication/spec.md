@@ -40,7 +40,7 @@ O aplicativo SHALL iniciar autenticação em navegador externo usando Authorizat
 - **THEN** o aplicativo rejeita a resposta, não armazena tokens e apresenta erro recuperável
 
 ### Requirement: Armazenamento e renovação de sessão
-O aplicativo SHALL proteger tokens com armazenamento nativo seguro, renovar a sessão automaticamente quando possível e aplicar rotação de refresh token sem expor credenciais em logs ou na interface.
+O aplicativo SHALL armazenar access tokens e refresh tokens em armazenamento nativo seguro, proteger seu acesso por identidade, renovar a sessão automaticamente quando possível e aplicar rotação de refresh token sem expor credenciais em logs ou na interface.
 
 #### Scenario: Acesso com token expirado
 - **WHEN** uma chamada autenticada encontra access token expirado e há refresh token válido

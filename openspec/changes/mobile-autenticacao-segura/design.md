@@ -105,3 +105,17 @@ Adicionar uma camada de navegação/estado que preserve componentes visuais exis
 - Confirmar diretamente nos DTOs e contratos atuais da API as validações, autorização, respostas de erro e prevenção de enumeração para recuperação, redefinição, convites, confirmação e alteração de senha.
 - Confirmar a publicação de `GET /v1/conta/perfil`, com Bearer obrigatório e resposta limitada a `id`, `email` e `emailConfirmado`, antes do desenvolvimento mobile.
 - Confirmar issuer, discovery OIDC, cliente público, redirect URIs, revogação e certificado HTTPS de Development para o UAT no Samsung.
+
+## Reconciliação normativa aprovada: API e mobile
+
+| Obrigação original | Destino e estado |
+|---|---|
+| Autenticação, emissão/renovação/revogação de tokens, autorização, reautenticação e acesso por proprietário | `api-fundacao-segura-identidade`: responsabilidades do servidor, preservadas no contrato e nas tarefas concluídas. |
+| `identity-sessions`: armazenamento seguro de tokens no cliente | `mobile-autenticacao-segura`, `mobile-authentication`, requisito Armazenamento e renovação de sessão; tarefas 3.1–3.5 e 5.5 pendentes conforme evidências. |
+| `owner-isolation`: isolamento local entre contas e recuperação de pendências após troca | `mobile-autenticacao-segura`, `mobile-identity-data-isolation`, requisito Isolamento por identidade; tarefas 5.3–5.5 pendentes. |
+| Uso offline, proteção após logout e preservação das pendências | `mobile-autenticacao-segura`, `mobile-authentication` e `mobile-identity-data-isolation`; tarefas 4.1 e 5.3–5.5 pendentes. |
+| Vinculação explícita dos dados legados | `mobile-autenticacao-segura`, `mobile-identity-data-isolation`, Migração conservadora dos dados legados; tarefas 5.1–5.2 e 5.5 pendentes. |
+| Compatibilidade da API e identificadores offline já suportados | `api-foundation` e contratos remotos da API; mapeamento legado não suportado pertence à sincronização futura. |
+| Sincronização, preservação ponta a ponta durante sincronização e resolução de conflitos | Futura mudança de sincronização: obrigações rastreáveis, não implementadas nem consideradas concluídas aqui. |
+
+O cenário original de troca de conta e os requisitos de proteção no dispositivo permanecem obrigatórios no destino mobile; nenhuma garantia local é declarada atendida por esta reconciliação. A validação integrada da futura sincronização permanece adicional à validação do mobile sem sincronização.

@@ -45,6 +45,8 @@
 - [ ] 5.3 Impedir visualização ou alteração cruzada após logout, troca de conta ou sessão expirada; comprovar testes negativos entre duas identidades.
 - [ ] 5.4 Preservar operações pendentes e uso offline após autenticação inicial, sem sincronização remota nesta mudança; comprovar indisponibilidade da API sem perda, envio ou reatribuição silenciosa.
 
+- [ ] 5.5 Comprovar ponta a ponta no dispositivo armazenamento seguro de tokens, proteção após logout, expiração remota, troca e retorno à conta original, preservação e isolamento das pendências e vinculação explícita dos dados legados; não alegar sincronização ou resolução de conflitos nesta tarefa.
+
 ## 6. Verificação integrada e UAT
 
 - [ ] 6.1 Executar testes unitários, widget e integração da mudança e registrar comandos e resultados; corrigir falhas antes do UAT.

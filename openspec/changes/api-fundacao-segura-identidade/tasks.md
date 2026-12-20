@@ -24,7 +24,7 @@
 - [x] 3.4 Implementar armazenamento não reversível/identificador de refresh token, famílias, sessões por dispositivo, revogação individual/global e revogação global após redefinição, verificando testes de sessão.
 - [x] 3.5 Detectar reuso de refresh token, revogar somente a família comprometida, registrar incidente e notificar por e-mail, verificando que o token reutilizado não recupera acesso e sessões independentes permanecem válidas.
 - [x] 3.6 Implementar autenticação recente para troca autenticada de senha, recuperação de pendências após troca de conta, revogação global e operações sensíveis definidas, verificando rejeição de autenticação antiga.
-- [x] 3.7 Validar os contratos da API relativos à expiração remota e autenticação, documentando preservação do uso offline autorizado e das pendências. Transferir a validação end-to-end offline do Flutter para a fase de sincronização, mantendo rastreável a obrigação de verificar que nenhum fluxo descarte pendências.
+- [x] 3.7 Validar os contratos da API relativos à expiração remota e autenticação, documentando preservação do uso offline autorizado e das pendências. Transferir as garantias e a validação ponta a ponta no dispositivo para `mobile-autenticacao-segura`, mantendo na futura sincronização a validação integrada de preservação de pendências, autenticação e resolução de conflitos.
 - [x] 3.8 Preparar extensão arquitetural para MFA/biometria sem endpoints, telas ou exigência funcional, verificando que o contrato não declara essas capacidades como entregues.
 
 ## 4. Autorização de Garagem e isolamento

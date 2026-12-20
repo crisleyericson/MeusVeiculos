@@ -35,3 +35,17 @@ A API ainda não existe em `src/api`, enquanto o aplicativo Flutter já depende 
 - **Decisões consolidadas:** access token de 10 minutos; refresh token rotativo com validade deslizante de 30 dias e limite absoluto de 90 dias; confirmação em 24 horas; recuperação em 30 minutos; senha mínima de 15 caracteres, até pelo menos 64, sem composição artificial e com blocklist local; reautenticação para ações sensíveis; rate limiting configurável por IP/identidade; auditoria por 90 dias com expurgo; bootstrap operacional concorrente-seguro; RLS apenas avaliado nesta fase; UUID v7 via `Guid.CreateVersion7()` na API, sem uso como cursor; ASP.NET Core Identity + OpenIddict com Authorization Code + PKCE S256.
 - **Riscos:** compatibilidade final entre .NET 10, Identity, OpenIddict e o cliente nativo; armazenamento de chaves; corrida na rotação de refresh tokens; preservação de pendências offline durante expiração remota. Esses riscos serão verificados por testes e documentação oficial, sem servidor de identidade separado.
 - **Rastreabilidade:** FUND-01 a FUND-05, GAR-01, AUTH-01 a AUTH-06, ISOL-01 e ISOL-02, SECU-01 a SECU-04 e PRIV-02; decisões D-01 a D-11 preservadas.
+
+## Reconciliação normativa aprovada: API e mobile
+
+| Obrigação original | Destino e estado |
+|---|---|
+| Autenticação, emissão/renovação/revogação de tokens, autorização, reautenticação e acesso por proprietário | `api-fundacao-segura-identidade`: responsabilidades do servidor, preservadas no contrato e nas tarefas concluídas. |
+| `identity-sessions`: armazenamento seguro de tokens no cliente | `mobile-autenticacao-segura`, `mobile-authentication`, requisito Armazenamento e renovação de sessão; tarefas 3.1–3.5 e 5.5 pendentes conforme evidências. |
+| `owner-isolation`: isolamento local entre contas e recuperação de pendências após troca | `mobile-autenticacao-segura`, `mobile-identity-data-isolation`, requisito Isolamento por identidade; tarefas 5.3–5.5 pendentes. |
+| Uso offline, proteção após logout e preservação das pendências | `mobile-autenticacao-segura`, `mobile-authentication` e `mobile-identity-data-isolation`; tarefas 4.1 e 5.3–5.5 pendentes. |
+| Vinculação explícita dos dados legados | `mobile-autenticacao-segura`, `mobile-identity-data-isolation`, Migração conservadora dos dados legados; tarefas 5.1–5.2 e 5.5 pendentes. |
+| Compatibilidade da API e identificadores offline já suportados | `api-foundation` e contratos remotos da API; mapeamento legado não suportado pertence à sincronização futura. |
+| Sincronização, preservação ponta a ponta durante sincronização e resolução de conflitos | Futura mudança de sincronização: obrigações rastreáveis, não implementadas nem consideradas concluídas aqui. |
+
+O cenário original de troca de conta e os requisitos de proteção no dispositivo permanecem obrigatórios no destino mobile; nenhuma garantia local é declarada atendida por esta reconciliação. A validação integrada da futura sincronização permanece adicional à validação do mobile sem sincronização.

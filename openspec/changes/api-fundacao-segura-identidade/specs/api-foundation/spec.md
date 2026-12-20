@@ -21,7 +21,7 @@ A API SHALL publicar um contrato OpenAPI versionado para os casos de uso da fase
 - **THEN** os modelos representam o contrato público sem depender de tipos internos do ORM
 
 ### Requirement: A API deve preservar os identificadores sincronizáveis
-Registros destinados à evolução offline-first SHALL usar identificadores globalmente únicos. IDs gerados pela API SHALL usar UUID v7 nativo do .NET 10 por meio de `Guid.CreateVersion7()`, sem usar UUID como cursor; identificadores gerados offline pelo mobile SHALL ser preservados ou mapeados com segurança.
+Registros destinados à evolução offline-first SHALL usar identificadores globalmente únicos. IDs gerados pela API SHALL usar UUID v7 nativo do .NET 10 por meio de `Guid.CreateVersion7()`, sem usar UUID como cursor; identificadores offline já suportados SHALL ser preservados no contrato. O mapeamento de identificadores legados não suportados permanece obrigação da futura sincronização, sem ser declarado implementado nesta fase.
 
 #### Scenario: Criação de registro com identificador global
 - **WHEN** um veículo sincronizável é criado
