@@ -92,7 +92,9 @@ public sealed class Flow(ApiFactory factory)
 
     public static async Task<string> Message(string email, string subject)
     {
-        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{ApiFactory.MailPort}") };
+        using var client = new HttpClient { BaseAddress = new Uri(Environment.GetEnvironmentVariable("TEST_MAILPIT_URL") ?? $"http://127.0.0.1:{ApiFactory.MailPort}") };
+        if (Environment.GetEnvironmentVariable("TEST_SECURE_SMTP") == "1")
+            client.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(File.ReadAllText("/run/secrets/ui_auth").Trim())));
         for (int i=0;i<50;i++)
         {
             var json = await client.GetFromJsonAsync<JsonElement>("/api/v1/search?query=" + Uri.EscapeDataString("to:"+email));

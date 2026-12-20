@@ -5,6 +5,7 @@ global using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
 
@@ -19,8 +20,8 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         var connection = new NpgsqlConnectionStringBuilder
         {
-            Host = "127.0.0.1", Port = int.Parse(Environment.GetEnvironmentVariable("PG_PORT") ?? "54329"),
-            Database = "mv_test_" + Guid.NewGuid().ToString("N"), Username = "meusveiculos",
+            Host = Environment.GetEnvironmentVariable("TEST_PG_HOST") ?? "127.0.0.1", Port = int.Parse(Environment.GetEnvironmentVariable("PG_PORT") ?? "54329"),
+            Database = "mv_test_" + Guid.NewGuid().ToString("N"), Username = Environment.GetEnvironmentVariable("TEST_PG_USER") ?? "meusveiculos",
             Password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD") ?? throw new InvalidOperationException("Configure PostgreSQL local.")
         };
         using var db = new MeusVeiculosDbContext(new DbContextOptionsBuilder<MeusVeiculosDbContext>().UseNpgsql(connection.ConnectionString).Options);
@@ -38,6 +39,15 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing").UseSetting("ConnectionStrings:DefaultConnection", Connection)
             .UseSetting("Mailpit:Port", Environment.GetEnvironmentVariable("SMTP_PORT") ?? "1025");
+        if (Environment.GetEnvironmentVariable("TEST_SECURE_SMTP") == "1")
+        {
+            builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Scoped<IMail>(_ =>
+                new SmtpTls(new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+                    new Dictionary<string, string?> {
+                        ["Smtp:Host"] = "mailpit", ["Smtp:Port"] = "1025", ["Smtp:From"] = "test@example.invalid",
+                        ["Smtp:User"] = "test", ["Smtp:Password"] = File.ReadAllText("/run/secrets/smtp_password").Trim()
+                    }).Build()))));
+        }
         builder.ConfigureServices(services =>
             services.Replace(ServiceDescriptor.Singleton<IDataProtectionProvider>(TestProtection)));
     }
