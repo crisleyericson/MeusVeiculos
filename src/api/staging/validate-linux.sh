@@ -213,6 +213,24 @@ for _ in $(seq 1 60); do
 done
 test "$(docker inspect --format '{{.State.ExitCode}}' "$provision_id")" = 0
 docker volume create --label "com.docker.compose.project=$restore_project" --label com.docker.compose.volume=keys "${restore_project}_keys" >/dev/null
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.restore_guard_test (id integer)' >/dev/null
+if bash staging/restore-staging.sh "$root/backup" "$root/nonempty-db" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Restauração aceitou banco não vazio'; exit 1
+fi
+test ! -e "$root/nonempty-db"
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'DROP TABLE public.restore_guard_test' >/dev/null
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA restore_guard_test' >/dev/null
+if bash staging/restore-staging.sh "$root/backup" "$root/nonempty-schema" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Restauração aceitou schema não vazio'; exit 1
+fi
+test ! -e "$root/nonempty-schema"
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'DROP SCHEMA restore_guard_test' >/dev/null
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'CREATE FUNCTION public.restore_guard_test() RETURNS integer LANGUAGE sql AS '\''SELECT 1'\''' >/dev/null
+if bash staging/restore-staging.sh "$root/backup" "$root/nonempty-function" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Restauração aceitou função existente'; exit 1
+fi
+test ! -e "$root/nonempty-function"
+docker compose -f docker-compose.staging.yml exec -T postgres psql -U mv_admin -d meusveiculos_staging -v ON_ERROR_STOP=1 -c 'DROP FUNCTION public.restore_guard_test()' >/dev/null
 if bash staging/restore-staging.sh "$root/backup" "$root/invalid-restore" 0000000000000000000000000000000000000000 >/dev/null 2>&1; then
   echo 'Restauração aceitou assinante incorreto'; exit 1
 fi
@@ -224,6 +242,10 @@ if bash staging/restore-staging.sh "$root/tampered-backup" "$root/tampered-resto
 fi
 test ! -e "$root/tampered-restore"
 bash staging/restore-staging.sh "$root/backup" "$root/restored" "$fingerprint"
+if bash staging/restore-staging.sh "$root/backup" "$root/nonempty-volume" "$fingerprint" >/dev/null 2>&1; then
+  echo 'Restauração aceitou volume de chaves não vazio'; exit 1
+fi
+test ! -e "$root/nonempty-volume"
 cmp "$root/certs/sign.pfx" "$root/restored/certs/sign.pfx"
 cmp "$root/certs/encrypt.pfx" "$root/restored/certs/encrypt.pfx"
 cmp "$root/signing-password" "$root/restored/run/secrets/signing_password"
@@ -243,4 +265,23 @@ export CERT_DIR="$root/restored/certs" SIGNING_PASSWORD_FILE="$root/restored/run
 chown root:1654 "$CERT_DIR" "$CERT_DIR"/*.pfx "$SIGNING_PASSWORD_FILE" "$ENCRYPTION_PASSWORD_FILE"
 chmod 750 "$CERT_DIR"; chmod 440 "$CERT_DIR"/*.pfx "$SIGNING_PASSWORD_FILE" "$ENCRYPTION_PASSWORD_FILE"
 docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 180 meusveiculos-staging-api >/dev/null
-echo 'Encrypted backup restored to isolated PostgreSQL, key volume and certificates; restored API is healthy'
+export MAILPIT_TLS_CERT_FILE="$root/restored/mailpit/tls.crt" MAILPIT_TLS_KEY_FILE="$root/restored/mailpit/tls.key"
+export MAILPIT_SMTP_AUTH_FILE="$root/restored/mailpit/smtp-auth" MAILPIT_UI_AUTH_FILE="$root/restored/mailpit/ui-auth"
+export SMTP_PASSWORD_FILE="$root/restored/mailpit/smtp-password"
+chown root:10001 "$MAILPIT_TLS_CERT_FILE" "$MAILPIT_TLS_KEY_FILE" "$MAILPIT_SMTP_AUTH_FILE" "$MAILPIT_UI_AUTH_FILE"
+chmod 440 "$MAILPIT_TLS_CERT_FILE" "$MAILPIT_TLS_KEY_FILE" "$MAILPIT_SMTP_AUTH_FILE" "$MAILPIT_UI_AUTH_FILE"
+chown root:1654 "$SMTP_PASSWORD_FILE"; chmod 440 "$SMTP_PASSWORD_FILE"
+mkdir "$root/restored-ca"; cp "$root/restored/mailpit/ca.crt" "$root/restored-ca/ca.crt"
+export SMTP_CA_DIR="$root/restored-ca"
+docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 60 mailpit >/dev/null
+docker compose -f docker-compose.staging.yml run --no-deps --rm -v "$root/probe:/probe:ro" --entrypoint dotnet meusveiculos-staging-api /probe/Probe.dll smtp
+docker run --rm -i --network "${restore_project}_smtp" -v "$MAILPIT_UI_AUTH_FILE:/ui:ro" python:3.13-alpine python - <<'PY'
+import base64, json, urllib.request
+credentials = open('/ui', encoding='utf-8').read().strip().encode()
+request = urllib.request.Request('http://mailpit:8025/api/v1/messages', headers={
+    'Authorization': 'Basic ' + base64.b64encode(credentials).decode()})
+with urllib.request.urlopen(request, timeout=10) as response:
+    assert json.load(response)['total'] >= 1
+print('Restored Mailpit captured SMTP message')
+PY
+echo 'Encrypted backup restored to isolated PostgreSQL, key volume, certificates and Mailpit; restored API is healthy'

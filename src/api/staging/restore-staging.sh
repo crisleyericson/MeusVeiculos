@@ -27,8 +27,19 @@ docker run --rm --network none --read-only --mount "type=volume,source=$volume,t
 }
 count=$("${compose[@]}" exec -T postgres sh -ec '
   export PGPASSWORD="$(cat /run/secrets/admin_password)"
-  exec psql -U mv_admin -d meusveiculos_staging -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname = '\''public'\'' AND c.relkind IN ('\''r'\'','\''p'\'','\''v'\'','\''m'\'','\''S'\'','\''f'\'');"
-')
+  exec psql -U mv_admin -d meusveiculos_staging -At -v ON_ERROR_STOP=1
+' <<'SQL'
+SELECT
+  (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')) +
+  (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') +
+  (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public') +
+  (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg\_%' ESCAPE '\') +
+  (SELECT count(*) FROM pg_extension WHERE extname <> 'plpgsql') +
+  (SELECT count(*) FROM pg_largeobject_metadata) +
+  (SELECT count(*) FROM pg_event_trigger);
+SQL
+)
 [[ $count == 0 ]] || { echo 'Banco de destino não está vazio.' >&2; exit 1; }
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
