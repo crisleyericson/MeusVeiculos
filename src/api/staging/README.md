@@ -1,6 +1,6 @@
 # Composicao Staging: uso e limites
 
-A composicao e um preparo para revisao e foi testada localmente com PostgreSQL descartavel e proxy TLS de teste. Production continua bloqueado. Nao executa deploy nem configura Nginx Proxy Manager. Consulte `staging-docs/operacional.md` para os cuidados operacionais e de rollback.
+A composicao e um preparo para revisao e foi testada localmente com PostgreSQL descartavel e proxy TLS de teste. Production possui validações próprias e exige verificação do ambiente antes de publicação. Nao executa deploy nem configura Nginx Proxy Manager. Consulte `staging-docs/operacional.md` para os cuidados operacionais e de rollback.
 
 Na pasta `src/api`, `./staging/validate-local.ps1` cria secrets, certificados, rede e volumes temporarios e os remove ao terminar. O script usa Docker Desktop, PowerShell, `curl.exe` e o OpenSSL do Git para Windows. A rede de teste tem faixa dinamica separada do IP fixo do proxy e nao altera redes ou containers existentes.
 
@@ -10,8 +10,8 @@ Forneca `CERT_DIR` contendo `sign.pfx` e `encrypt.pfx`, distintos e com chave pr
 
 Os arquivos de secret sao montagens locais do Compose: suas permissoes de origem devem permitir leitura apenas pelos processos autorizados. Os certificados sao montados somente para leitura. A API roda como UID 1654 na imagem atual; verifique UID, proprietario e permissoes efetivas no ambiente alvo, inclusive no volume de chaves. Nao coloque secrets no repositorio nem presuma que `chmod 600` em arquivos pertencentes a root permite leitura pela API. Os volumes do banco e das chaves devem ser preservados entre atualizacoes; nunca use `down --volumes` em dados que devam ser mantidos.
 
-Os scripts em `infra/` s?o compartilhados com a prepara??o de Production. O provisionamento usa `mv_admin`, cria os papeis sem privilegios administrativos e recusa membros em outros papeis. O servico `migrations` usa `mv_migrations`; apos sua conclusao, `grants` concede acesso explicito ao runtime. Novas tabelas ou sequencias exigem revisao de `grants.sql`. O runtime nao deve receber privilegio de criacao ou propriedade. Os servicos de provisionamento precisam ser executados novamente apos alteracoes aplicaveis; nao execute migrations com a credencial runtime.
+Os scripts em `infra/` são compartilhados com a preparação de Production. O provisionamento usa `mv_admin`, cria os papeis sem privilegios administrativos e recusa membros em outros papeis. O servico `migrations` usa `mv_migrations`; apos sua conclusao, `grants` concede acesso explicito ao runtime. Novas tabelas ou sequencias exigem revisao de `grants.sql`. O runtime nao deve receber privilegio de criacao ou propriedade. Os servicos de provisionamento precisam ser executados novamente apos alteracoes aplicaveis; nao execute migrations com a credencial runtime.
 
 O servidor `app-links` serve o arquivo `staging-docs/assetlinks.json` isoladamente na rede do proxy. O fingerprint atual e o da assinatura de desenvolvimento local: confirme a assinatura do aplicativo que sera distribuido antes de qualquer publicacao. A validacao publica do dominio permanece pendente.
 
-No WSL com Docker Desktop, `staging/validate-linux.sh` usa arquivos tempor?rios no filesystem Linux, executa Staging e testa o provisionamento e o bloqueio das migrations de Production em recursos descart?veis. Exige execu??o como root para atribuir UIDs e permiss?es dos arquivos. N?o utiliza a rede ou recursos da VPS.
+No WSL com Docker Desktop, `staging/validate-linux.sh` valida Staging com recursos descartáveis; `staging/validate-production-linux.sh` valida Production. Ambos exigem root para atribuir UIDs e permissões e não acessam a VPS.

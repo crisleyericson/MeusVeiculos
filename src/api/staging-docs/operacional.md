@@ -1,6 +1,6 @@
 # Operação da composição Staging
 
-Esta é uma preparação para homologação, não uma autorização de publicação. Production permanece bloqueada. Os comandos operacionais devem ser revistos e validados no ambiente de destino; não foram executados na VPS. Consulte também `../staging/README.md`.
+Esta é uma preparação para homologação, não uma autorização de publicação. Production possui validações próprias; a publicação depende de verificação do ambiente e autorização. Os comandos operacionais devem ser revistos e validados no ambiente de destino; não foram executados na VPS. Consulte também `../staging/README.md`.
 
 ## Antes de iniciar
 
