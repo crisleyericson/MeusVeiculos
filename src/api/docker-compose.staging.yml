@@ -2,7 +2,11 @@ name: ${COMPOSE_PROJECT_NAME:-meusveiculos-staging}
 
 x-api: &api
   image: ${COMPOSE_PROJECT_NAME:-meusveiculos-staging}-api:local
-  build: {context: .}
+  build:
+    context: .
+    dockerfile: staging/Dockerfile
+    additional_contexts:
+      smtp_ca: ${SMTP_CA_DIR:?Informe diretorio contendo somente ca.crt}
   user: app
   read_only: true
   cap_drop: [ALL]
@@ -21,8 +25,8 @@ x-api: &api
     Keys__Signing: /certs/sign.pfx
     Keys__Encryption: /certs/encrypt.pfx
     Keys__Directory: /app/keys
-    Smtp__Host: ${SMTP_HOST:?Informe servidor SMTP}
-    Smtp__Port: ${SMTP_PORT:?Informe porta SMTP}
+    Smtp__Host: mailpit
+    Smtp__Port: 1025
     Smtp__From: ${SMTP_FROM:?Informe remetente SMTP}
     Smtp__User: ${SMTP_USER:?Informe usuario SMTP}
   secrets: [runtime_connection, signing_password, encryption_password, smtp_password]
@@ -33,7 +37,7 @@ x-api: &api
       read_only: true
       bind: {create_host_path: false}
     - keys:/app/keys
-  networks: [database]
+  networks: [database, smtp]
   mem_limit: 1g
   cpus: 1.0
   logging: &logs
@@ -42,7 +46,7 @@ x-api: &api
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: meusveiculos_staging
       POSTGRES_USER: mv_admin
@@ -63,7 +67,7 @@ services:
     logging: *logs
 
   provision:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     depends_on:
       postgres: {condition: service_healthy}
     environment: {PGHOST: postgres, PGDATABASE: meusveiculos_staging, PGUSER: mv_admin}
@@ -88,7 +92,7 @@ services:
       provision: {condition: service_completed_successfully}
 
   grants:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     depends_on:
       migrations: {condition: service_completed_successfully}
     environment: {PGHOST: postgres, PGDATABASE: meusveiculos_staging, PGUSER: mv_admin}
@@ -106,7 +110,7 @@ services:
     <<: *api
     depends_on:
       grants: {condition: service_completed_successfully}
-    networks: [database, edge]
+    networks: [database, edge, smtp]
     healthcheck:
       test: [CMD, dotnet, MeusVeiculos.Api.dll, healthcheck]
       interval: 5s
@@ -114,8 +118,44 @@ services:
       retries: 20
       start_period: 10s
 
+  mailpit:
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    user: '10001:10001'
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MP_SMTP_TLS_CERT: /run/secrets/mailpit_tls_cert
+      MP_SMTP_TLS_KEY: /run/secrets/mailpit_tls_key
+      MP_SMTP_AUTH_FILE: /run/secrets/mailpit_smtp_auth
+      MP_SMTP_REQUIRE_STARTTLS: 'true'
+      MP_UI_AUTH_FILE: /run/secrets/mailpit_ui_auth
+      MP_MAX_AGE: 24h
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_BLOCK_REMOTE_CSS_AND_FONTS: 'true'
+    secrets: [mailpit_tls_cert, mailpit_tls_key, mailpit_smtp_auth, mailpit_ui_auth]
+    networks: [smtp]
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *logs
+
+  mailpit-panel:
+    image: nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes: ['./staging/mailpit-panel.conf:/etc/nginx/conf.d/default.conf:ro']
+    ports: ['127.0.0.1:18025:8080']
+    networks: [smtp, panel]
+    depends_on: [mailpit]
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *logs
+
   app-links:
-    image: nginxinc/nginx-unprivileged:alpine
+    image: nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     volumes: ['./staging-docs/assetlinks.json:/usr/share/nginx/html/.well-known/assetlinks.json:ro']
     networks: [edge]
     cap_drop: [ALL]
@@ -135,6 +175,9 @@ networks:
     external: true
   database:
     internal: true
+  smtp:
+    internal: true
+  panel: {}
 volumes:
   postgres-data:
   keys:
@@ -147,3 +190,7 @@ secrets:
   signing_password: {file: '${SIGNING_PASSWORD_FILE:?Informe arquivo externo}'}
   encryption_password: {file: '${ENCRYPTION_PASSWORD_FILE:?Informe arquivo externo}'}
   smtp_password: {file: '${SMTP_PASSWORD_FILE:?Informe arquivo externo}'}
+  mailpit_tls_cert: {file: '${MAILPIT_TLS_CERT_FILE:?Informe certificado SMTP}'}
+  mailpit_tls_key: {file: '${MAILPIT_TLS_KEY_FILE:?Informe chave SMTP}'}
+  mailpit_smtp_auth: {file: '${MAILPIT_SMTP_AUTH_FILE:?Informe arquivo de autenticacao SMTP}'}
+  mailpit_ui_auth: {file: '${MAILPIT_UI_AUTH_FILE:?Informe arquivo de autenticacao do painel}'}
