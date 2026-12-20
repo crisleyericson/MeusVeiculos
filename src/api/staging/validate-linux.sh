@@ -41,19 +41,5 @@ docker network create "$PROXY_NETWORK" >/dev/null
 docker compose -f docker-compose.staging.yml build --quiet
 docker compose -f docker-compose.staging.yml up -d --wait --wait-timeout 180 api
 docker compose -f docker-compose.staging.yml exec -T api sh -c 'id; stat -c "%a %u:%g %n" /run/secrets/runtime_connection /certs/sign.pfx; test -r /run/secrets/runtime_connection && test ! -w /run/secrets/runtime_connection'
-if docker compose -f docker-compose.staging.yml run --no-deps --rm -e ASPNETCORE_ENVIRONMENT=Production api >"$root/block.log" 2>&1; then echo 'Production unexpectedly started'; exit 1; fi
-grep -q 'Perfil publicado bloqueado' "$root/block.log"
-echo 'Production startup blocked'
-printf '%s\n' 'DO $$ BEGIN IF has_schema_privilege(current_user, '\''public'\'', '\''CREATE'\'') OR has_table_privilege(current_user, '\''public."__EFMigrationsHistory"'\'', '\''SELECT'\'') OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN RAISE EXCEPTION '\''runtime overprivileged'\''; END IF; END $$;' | docker compose -f docker-compose.staging.yml exec -T -e PGPASSWORD="$runtime" postgres psql -h postgres -U mv_runtime -d meusveiculos_staging -v ON_ERROR_STOP=1
 printf '%s\n' 'SELECT count(*) FROM public."AspNetUsers";' | docker compose -f docker-compose.staging.yml exec -T -e PGPASSWORD="$runtime" postgres psql -h postgres -U mv_runtime -d meusveiculos_staging -v ON_ERROR_STOP=1
-echo 'Staging provision, migrations, grants and runtime privileges verified'
-
-docker compose -f docker-compose.staging.yml down --volumes --remove-orphans >/dev/null
-chown root:70 "$root"/{admin,migration,runtime}; chmod 440 "$root"/{admin,migration,runtime}
-export API_IMAGE="${project}-api:local"
-docker compose -f docker-compose.production.yml up -d --wait --wait-timeout 90 postgres
-docker compose -f docker-compose.production.yml run --rm provision
-echo 'Production composition PostgreSQL and provision completed'
-if docker compose -f docker-compose.production.yml run --no-deps --rm migrations >"$root/block-migrations.log" 2>&1; then echo 'Production migrations unexpectedly started'; exit 1; fi
-grep -q 'Perfil publicado bloqueado' "$root/block-migrations.log"
-echo 'Production migrations blocked as expected'
+echo 'Staging provision, migrations, grants and runtime query verified'

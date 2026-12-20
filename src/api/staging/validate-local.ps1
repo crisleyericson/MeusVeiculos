@@ -52,9 +52,6 @@ try {
   Invoke-Checked ($compose + @('logs','--no-color','api','migrations','provision','grants'))
   Invoke-Checked ($compose + @('exec','-T','api','printenv','ASPNETCORE_ENVIRONMENT'))
   Invoke-Checked ($compose + @('exec','-T','api','sh','-c','test -r /run/secrets/runtime_connection && test -r /certs/sign.pfx && stat -c %a:%u:%g:%n /run/secrets/runtime_connection /certs/sign.pfx'))
-  $production = & docker @compose run --no-deps --rm -e ASPNETCORE_ENVIRONMENT=Production api 2>&1
-  if ($LASTEXITCODE -eq 0 -or ($production -join ' ') -notmatch 'Perfil publicado bloqueado') { throw 'Production was not blocked' }
-  Write-Output 'Production blocked at startup'
   $missing = & docker @compose run --no-deps --rm -e SIGNING_PASSWORD_FILE=/missing-secret api 2>&1
   if ($LASTEXITCODE -eq 0 -or ($missing -join ' ') -notmatch 'missing-secret') { throw 'Missing secret was not rejected' }
   Write-Output 'Missing signing secret rejected'

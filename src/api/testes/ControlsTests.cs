@@ -73,21 +73,22 @@ public class ControlsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("Production")]
     [InlineData("Outro")]
-    public void Perfil_publicado_permanece_bloqueado(string environment)
+    public void Ambiente_desconhecido_e_rejeitado(string environment)
     {
         using var baseHost = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>();
         using var host = baseHost.WithWebHostBuilder(b => b.UseEnvironment(environment));
         var error = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
-        Assert.Contains("Perfil publicado bloqueado", error.Message);
+        Assert.Contains("Ambiente nao reconhecido", error.Message);
     }
 
-    [Fact]
-    public void Staging_sem_arquivos_de_secrets_e_rejeitado()
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void Ambiente_publicado_sem_arquivos_de_secrets_e_rejeitado(string environment)
     {
         using var baseHost = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>();
-        using var host = baseHost.WithWebHostBuilder(b => b.UseEnvironment("Staging"));
+        using var host = baseHost.WithWebHostBuilder(b => b.UseEnvironment(environment));
         Assert.Throws<InvalidOperationException>(() => host.CreateClient());
     }
 
