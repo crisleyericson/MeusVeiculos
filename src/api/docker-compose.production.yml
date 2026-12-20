@@ -1,4 +1,4 @@
-# Preparacao local: Production permanece bloqueado pela aplicacao.
+# Preparacao para Production; valide o ambiente antes de publicar.
 name: ${COMPOSE_PROJECT_NAME:-meusveiculos-production}
 
 x-api: &api

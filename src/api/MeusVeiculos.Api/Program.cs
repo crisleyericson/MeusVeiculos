@@ -25,8 +25,10 @@ var config = builder.Configuration;
 var test = builder.Environment.IsEnvironment("Testing");
 var dev = builder.Environment.IsDevelopment();
 var staging = builder.Environment.IsStaging();
-if (!dev && !test && !staging) throw new InvalidOperationException("Perfil publicado bloqueado até validação de HTTPS, rede privada e privilégios.");
-if (staging)
+var production = builder.Environment.IsProduction();
+var published = staging || production;
+if (!dev && !test && !published) throw new InvalidOperationException("Ambiente nao reconhecido.");
+if (published)
 {
     foreach (var (key, variable) in new[] {
         ("ConnectionStrings:DefaultConnection", "CONNECTION_STRING_FILE"),
@@ -46,7 +48,7 @@ if (settings.Host is not ("localhost" or "127.0.0.1" or "postgres") || string.Is
     || (test && (settings.Database?.StartsWith("mv_test_", StringComparison.Ordinal) != true ||
         config.GetSection("Smtp").Exists() || config["Mailpit:Host"] is not (null or "127.0.0.1"))))
     throw new InvalidOperationException("Configuração local inválida.");
-if (staging && (settings.Host != "postgres" || settings.Database != "meusveiculos_staging" ||
+if (published && (settings.Host != "postgres" || settings.Database != (staging ? "meusveiculos_staging" : "meusveiculos") ||
     settings.Username != (args.Contains("migrate") ? "mv_migrations" : "mv_runtime")))
     throw new InvalidOperationException("Credencial de banco incompatível com o serviço.");
 builder.Logging.ClearProviders().AddConsole();
@@ -71,8 +73,8 @@ var protection = builder.Services.AddDataProtection().SetApplicationName("MeusVe
 if (test) protection.UseEphemeralDataProtectionProvider();
 else
 {
-    if (signing!.Thumbprint == encryption!.Thumbprint) throw new InvalidOperationException("Certificados distintos obrigatórios.");
-    if (staging && (!signing.HasPrivateKey || !encryption.HasPrivateKey ||
+    if (signing!.Thumbprint == encryption!.Thumbprint || signing.PublicKey.ExportSubjectPublicKeyInfo().SequenceEqual(encryption.PublicKey.ExportSubjectPublicKeyInfo())) throw new InvalidOperationException("Certificados distintos obrigatórios.");
+    if (published && (!signing.HasPrivateKey || !encryption.HasPrivateKey ||
         signing.NotBefore.ToUniversalTime() > DateTime.UtcNow || signing.NotAfter.ToUniversalTime() <= DateTime.UtcNow ||
         encryption.NotBefore.ToUniversalTime() > DateTime.UtcNow || encryption.NotAfter.ToUniversalTime() <= DateTime.UtcNow))
         throw new InvalidOperationException("Certificados inválidos ou sem chave privada.");
@@ -83,8 +85,9 @@ var issuer = new Uri(test ? "https://localhost/" : Required("Issuer"), UriKind.A
 if (issuer.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(issuer.UserInfo) ||
     !string.IsNullOrEmpty(issuer.Query) || !string.IsNullOrEmpty(issuer.Fragment))
     throw new InvalidOperationException("Issuer HTTPS absoluto inválido.");
-if (staging)
+if (published)
 {
+    if (Required("Keys:Directory") != "/app/keys") throw new InvalidOperationException("Diretorio persistente de chaves invalido.");
     var probe = Path.Combine(Required("Keys:Directory"), $".write-check-{Guid.NewGuid():N}");
     using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
     if (issuer.AbsolutePath != "/" || !IPAddress.TryParse(Required("ForwardedHeaders:TrustedProxy"), out var proxy)
@@ -101,6 +104,10 @@ if (staging)
         options.KnownProxies.Add(proxy);
     });
     foreach (var key in new[] { "Host", "Port", "From", "User", "Password" }) Required($"Smtp:{key}");
+    if (Uri.CheckHostName(Required("Smtp:Host")) == UriHostNameType.Unknown ||
+        !int.TryParse(Required("Smtp:Port"), out var smtpPort) || smtpPort is < 1 or > 65535 ||
+        !System.Net.Mail.MailAddress.TryCreate(Required("Smtp:From"), out _))
+        throw new InvalidOperationException("Configuracao SMTP invalida.");
 }
 builder.Services.AddOpenIddict().AddCore(o => o.UseEntityFrameworkCore().UseDbContext<MeusVeiculosDbContext>()).AddServer(o =>
 {
@@ -174,9 +181,16 @@ builder.Services.AddOpenApi("v1", options =>
     });
 });
 var app = builder.Build();
-if (staging)
+if (published)
 {
     // Force a key to be written and used at startup, failing closed if the key ring is unavailable.
+    foreach (var file in Directory.EnumerateFiles(Required("Keys:Directory"), "key-*.xml"))
+    {
+        var xml = System.Xml.Linq.XDocument.Load(file);
+        if (!xml.Descendants().Any(e => e.Name.LocalName == "encryptedSecret") ||
+            xml.Descendants().Any(e => e.Name.LocalName == "masterKey"))
+            throw new InvalidOperationException("Anel de chaves contem material nao protegido.");
+    }
     var protector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("MeusVeiculos.StartupCheck");
     if (protector.Unprotect(protector.Protect("ok")) != "ok") throw new InvalidOperationException("Data Protection indisponível.");
 }
@@ -189,10 +203,10 @@ if (args.Contains("bootstrap") || args.Contains("migrate") || args.Contains("cli
     if (args.Contains("client")) await Routes.Register(services, Required("Client:Id"), Required("Client:Redirect"));
     return;
 }
-if (staging) app.UseForwardedHeaders();
+if (published) app.UseForwardedHeaders();
 app.Use(async (h, next) =>
 {
-    if (!h.Request.IsHttps && !(staging && h.Request.Path == "/health" && h.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote))) { h.Response.StatusCode = 400; return; }
+    if (!h.Request.IsHttps && !(published && h.Request.Path == "/health" && h.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote))) { h.Response.StatusCode = 400; return; }
     h.Response.Headers.CacheControl = "no-store";
     h.Response.Headers["Referrer-Policy"] = "no-referrer";
     try { await next(); }
