@@ -8,8 +8,3 @@
 - [x] 2.1 Validar Compose, build e inicialização no WSL descartável e isolamento.
 - [x] 2.2 Validar entrega Outbox para recuperação, convite e confirmação e casos negativos SMTP/TLS.
 - [x] 2.3 Executar dotnet build, testes completos, OpenSpec strict, revisão de código e segurança.
-
-
-
-
-
