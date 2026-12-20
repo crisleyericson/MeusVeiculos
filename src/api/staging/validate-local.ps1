@@ -10,7 +10,7 @@ $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
 $networkCreated = $false
 $imageBuilt = $false
 if (Test-Path -LiteralPath $root) { throw 'Temporary directory already exists' }
-New-Item -ItemType Directory -Force $root, "$root/certs", "$root/tls" | Out-Null
+New-Item -ItemType Directory -Force $root, "$root/certs", "$root/tls", "$root/ca" | Out-Null
 function Write-Secret($name, $value) { [IO.File]::WriteAllText("$root/$name", $value) }
 function Invoke-Checked([string[]] $arguments) { & docker @arguments; if ($LASTEXITCODE -ne 0) { throw "docker failed: $($arguments[0..1] -join ' ')" } }
 try {
@@ -34,13 +34,28 @@ try {
   }
   & $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$root/tls/tls.key" -out "$root/tls/tls.crt" -days 1 -subj '/CN=staging.local' 2>$null
   if ($LASTEXITCODE -ne 0) { throw 'TLS certificate generation failed' }
+  # CA e certificado do Mailpit (SAN=mailpit), exigidos pela composição desde a introducao do Mailpit privado.
+  # A chave privada da CA fica fora de $root/ca: esse diretorio vira contexto de build e deve conter somente ca.crt.
+  & $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$root/ca.key" -out "$root/ca/ca.crt" -days 1 -subj '/CN=Staging Test CA' 2>$null
+  if ($LASTEXITCODE -ne 0) { throw 'CA generation failed' }
+  & $openssl req -newkey rsa:2048 -nodes -keyout "$root/mailpit.key" -out "$root/mailpit.csr" -subj '/CN=mailpit' 2>$null
+  if ($LASTEXITCODE -ne 0) { throw 'Mailpit key generation failed' }
+  Set-Content -LiteralPath "$root/server.ext" -Value @('subjectAltName=DNS:mailpit', 'extendedKeyUsage=serverAuth') -NoNewline:$false
+  & $openssl x509 -req -in "$root/mailpit.csr" -CA "$root/ca/ca.crt" -CAkey "$root/ca.key" -CAcreateserial -out "$root/mailpit.crt" -days 1 -extfile "$root/server.ext" 2>$null
+  if ($LASTEXITCODE -ne 0) { throw 'Mailpit certificate signing failed' }
+  $mailpitPassword = [guid]::NewGuid().ToString('N')
+  Write-Secret 'mailpit-smtp-auth' "test:$mailpitPassword"
+  Write-Secret 'mailpit-ui-auth' "test:$([guid]::NewGuid().ToString('N'))"
   $env:COMPOSE_PROJECT_NAME=$project; $env:PROXY_NETWORK=$network; $env:TRUSTED_PROXY_IP=$proxyIp
   $env:ISSUER='https://staging.local/'; $env:ALLOWED_HOST='staging.local'
-  $env:SMTP_HOST='smtp.invalid'; $env:SMTP_PORT='587'; $env:SMTP_FROM='test@staging.local'; $env:SMTP_USER='test'
+  $env:SMTP_FROM='test@staging.local'; $env:SMTP_USER='test'
   $env:CERT_DIR="$root/certs"; $env:TEST_TLS_DIR="$root/tls"
   $env:ADMIN_PASSWORD_FILE="$root/admin"; $env:MIGRATION_PASSWORD_FILE="$root/migration"; $env:RUNTIME_PASSWORD_FILE="$root/runtime"
   $env:MIGRATION_CONNECTION_FILE="$root/migration-connection"; $env:RUNTIME_CONNECTION_FILE="$root/runtime-connection"
   $env:SIGNING_PASSWORD_FILE="$root/signing-password"; $env:ENCRYPTION_PASSWORD_FILE="$root/encryption-password"; $env:SMTP_PASSWORD_FILE="$root/smtp-password"
+  $env:SMTP_CA_DIR="$root/ca"
+  $env:MAILPIT_TLS_CERT_FILE="$root/mailpit.crt"; $env:MAILPIT_TLS_KEY_FILE="$root/mailpit.key"
+  $env:MAILPIT_SMTP_AUTH_FILE="$root/mailpit-smtp-auth"; $env:MAILPIT_UI_AUTH_FILE="$root/mailpit-ui-auth"
   $compose = @('compose','-f','docker-compose.staging.yml','-f','staging/test.override.yml')
   Invoke-Checked ($compose + @('config','--quiet'))
   Invoke-Checked @('network','create','--subnet',$subnet,'--ip-range',$dynamicRange,$network)
