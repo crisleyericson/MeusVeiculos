@@ -67,6 +67,14 @@ android {
             applicationIdSuffix = ".dev"
             matchingFallbacks += listOf("debug")
         }
+        // Uso diário no aparelho: atualiza o app instalado (mesmo applicationId e
+        // assinatura debug), compilado como release, sem depurável e sem INTERNET.
+        create("pessoal") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            applicationIdSuffix = null
+            matchingFallbacks += listOf("release")
+        }
         release {
             // Keep the release variant fail-closed without evaluating credentials during
             // project configuration, so debug and Windows tasks remain usable.
@@ -131,7 +139,7 @@ tasks.withType<com.flutter.gradle.tasks.FlutterTask>().configureEach {
         val compativel = when (variante) {
             "Development" -> aponta(entradaDevelopment) || alvo.contains("integration_test/")
             "Staging" -> aponta(entradaStaging)
-            "Release" -> aponta("lib/main.dart")
+            "Release", "Pessoal" -> aponta("lib/main.dart")
             // Debug/Profile: main.dart e os alvos temporários do `flutter test`.
             else -> !aponta(entradaDevelopment) && !aponta(entradaStaging)
         }

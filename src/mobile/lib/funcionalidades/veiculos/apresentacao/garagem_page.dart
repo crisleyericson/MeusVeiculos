@@ -18,12 +18,14 @@ const chaveGaragemDados = Key('garagem_dados');
 const chaveGaragemErro = Key('garagem_erro');
 const chaveGaragemTentarNovamente = Key('garagem_tentar_novamente');
 
-/// Tela inicial do aplicativo: a Garagem. Nao depende de login nem rede.
+/// A Garagem, local ou de uma conta. Nao depende de rede.
 class GaragemPage extends StatelessWidget {
   const GaragemPage({
     required this.controlador,
     required this.repositorio,
     this.aoAbrirPerfil,
+    this.aoAbrirConta,
+    this.aoAbrirBackup,
     this.avisos = const [],
     super.key = chaveGaragemPage,
   });
@@ -31,6 +33,8 @@ class GaragemPage extends StatelessWidget {
   final ControladorGaragem controlador;
   final VeiculoRepositorio repositorio;
   final VoidCallback? aoAbrirPerfil;
+  final VoidCallback? aoAbrirConta;
+  final VoidCallback? aoAbrirBackup;
   final List<Widget> avisos;
 
   Future<void> _abrirDetalhes(BuildContext context, Veiculo veiculo) async {
@@ -55,6 +59,18 @@ class GaragemPage extends StatelessWidget {
               tooltip: 'Meu perfil',
               icon: const Icon(Icons.account_circle_outlined),
               onPressed: aoAbrirPerfil,
+            ),
+          if (aoAbrirConta != null)
+            IconButton(
+              tooltip: 'Conta',
+              icon: const Icon(Icons.login),
+              onPressed: aoAbrirConta,
+            ),
+          if (aoAbrirBackup != null)
+            IconButton(
+              tooltip: 'Backup',
+              icon: const Icon(Icons.save_alt),
+              onPressed: aoAbrirBackup,
             ),
           IconButton(
             tooltip: 'Ver inativos',

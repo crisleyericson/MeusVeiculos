@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/garagem_page.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/main.dart';
@@ -179,9 +178,12 @@ void main() {
       MeusVeiculosApp(criarBanco: () => banco, criarSessao: () => sessao),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(GaragemPage), findsNothing);
+    expect(find.text('Legado'), findsOneWidget);
+    expect(find.text('Da conta A'), findsNothing);
 
     auth.proximoIdToken = idToken('a');
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     expect(find.text('Vincular dados deste aparelho?'), findsOneWidget);
@@ -197,11 +199,13 @@ void main() {
     await tester.pumpAndSettle();
     await sessao.sair();
     await tester.pumpAndSettle();
-    expect(find.text('Entrar'), findsOneWidget);
     expect(find.text('Meu perfil'), findsNothing);
-    expect(find.byType(GaragemPage), findsNothing);
+    expect(find.text('Legado'), findsOneWidget);
+    expect(find.text('Da conta A'), findsNothing);
 
     auth.proximoIdToken = idToken('b');
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Decidir depois'));
@@ -246,7 +250,7 @@ void main() {
       ..idTokenRenovado = idToken('b');
     await sessao.tentarRenovarToken();
     await tester.pumpAndSettle();
-    expect(find.text('Sessão expirada'), findsOneWidget);
+    expect(find.textContaining('Sessão expirada'), findsOneWidget);
     expect(find.text('Da conta A'), findsNothing);
     expect(
       await VeiculoRepositorioLocal(
@@ -322,6 +326,8 @@ void main() {
     await tester.pumpAndSettle();
 
     auth.proximoIdToken = idToken('a');
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Decidir depois'));
@@ -329,6 +335,8 @@ void main() {
     await sessao.sair();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     expect(find.text('Vincular dados deste aparelho?'), findsNothing);

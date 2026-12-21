@@ -28,7 +28,10 @@ Registro de 21/12/2026, na mudança de prioridade para funcionalidades de uso di
 
 | ID | Pendência |
 |---|---|
-| PO-01 | **Bloqueia o uso local:** `main.dart` só abre a garagem com sessão, e o ponto de entrada sem sufixo é Production, ainda sem configuração. Um build atual do pacote principal não dá acesso aos veículos. |
+| PO-01 | Resolvida em 21/12/2026 pela mudança `uso-local-e-backup`: o build `pessoal` abre a garagem sem sessão. |
 | PO-02 | `restore-staging.sh` falha com operador não-root |
 | PO-03 | `redesign-login-api` tem todas as tarefas concluídas, mas não foi arquivada |
 | PO-04 | `README.md` e `docs/README.md` ainda descrevem o projeto como sem código |
+
+| PO-05 | `integration_test` "HTTPS Development: somente a CA local é aceita" falha com `flutter test integration_test`: o build é `debug`, sem o canal `meusveiculos/dev_certificate` (só existe em `development`), e o teste exige a API local com `adb reverse tcp:7443`. Rodar pelo caminho `assembleDevelopment -Ptarget=…` do README do mobile. |
+| PO-06 | Resolvida em 21/12/2026: os veículos dos pacotes `.dev` e `.local` são de teste e não serão migrados. |

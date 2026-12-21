@@ -25,10 +25,12 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   }
 
   final BancoLocal _banco;
+  BancoLocal get banco => _banco;
   final String? issuer;
   final String? subject;
 
-  Expression<bool> _escopo($VeiculosTable t) => issuer == null
+  /// Restringe consultas e alterações à identidade deste repositório.
+  Expression<bool> escopo($VeiculosTable t) => issuer == null
       ? Expression.and([t.issuer.isNull(), t.subject.isNull()])
       : Expression.and([t.issuer.equals(issuer!), t.subject.equals(subject!)]);
 
@@ -108,7 +110,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       final alteradas =
           await (_banco.update(
             _banco.veiculos,
-          )..where((t) => Expression.and([t.id.equals(id), _escopo(t)]))).write(
+          )..where((t) => Expression.and([t.id.equals(id), escopo(t)]))).write(
             VeiculosCompanion(
               apelido: Value(cadastro.apelido),
               marca: Value(cadastro.marca),
@@ -135,7 +137,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   Future<void> definirPrincipal(String id) async {
     await _banco.transaction(() async {
       await (_banco.update(_banco.veiculos)
-            ..where((t) => Expression.and([t.ativo.equals(true), _escopo(t)])))
+            ..where((t) => Expression.and([t.ativo.equals(true), escopo(t)])))
           .write(const VeiculosCompanion(principal: Value(false)));
       antesDeMarcarPrincipal?.call();
       final alteradas =
@@ -143,7 +145,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
                 (t) => Expression.and([
                   t.id.equals(id),
                   t.ativo.equals(true),
-                  _escopo(t),
+                  escopo(t),
                 ]),
               ))
               .write(const VeiculosCompanion(principal: Value(true)));
@@ -159,7 +161,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
 
   Future<List<Veiculo>> _listar(bool ativo) async {
     final consulta = _banco.select(_banco.veiculos)
-      ..where((t) => Expression.and([t.ativo.equals(ativo), _escopo(t)]))
+      ..where((t) => Expression.and([t.ativo.equals(ativo), escopo(t)]))
       ..orderBy([
         (t) => OrderingTerm.asc(t.apelido),
         (t) => OrderingTerm.asc(t.id),
@@ -189,7 +191,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
                 (t) => Expression.and([
                   t.id.equals(id),
                   t.ativo.equals(true),
-                  _escopo(t),
+                  escopo(t),
                 ]),
               ))
               .write(
@@ -209,7 +211,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
               (t) => Expression.and([
                 t.id.equals(id),
                 t.ativo.equals(false),
-                _escopo(t),
+                escopo(t),
               ]),
             ))
             .write(

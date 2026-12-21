@@ -20,9 +20,9 @@ Só a **Garagem** existe como funcionalidade de produto. Ela está pronta no có
 
 | ID | Funcionalidade | Origem | Situação | Dependências | Cx | Uso | Off | Pri |
 |---|---|---|---|---|---|---|---|---|
-| FUN-01 | Abrir e usar sem conta (modo local) | E (FUND-01) | 🟡 regrediu com o login | decisão sobre dados com e sem dono | M | Alta | Sim | P0 |
-| FUN-02 | Atualizar o app no Samsung sem perder dados | N | ⬜ | assinatura, `applicationId` | P | Alta | Sim | P0 |
-| FUN-03 | Migrações de banco testadas a cada versão | E (FUND-04) | 🟡 schema 3 | FUN-02 | P | Alta | Sim | P0 |
+| FUN-01 | Abrir e usar sem conta (modo local) | E (FUND-01) | ✅ 1.1.0 | decisão sobre dados com e sem dono | M | Alta | Sim | P0 |
+| FUN-02 | Atualizar o app no Samsung sem perder dados | N | ✅ 1.1.0 | assinatura, `applicationId` | P | Alta | Sim | P0 |
+| FUN-03 | Migrações de banco testadas a cada versão | E (FUND-04) | ✅ 2 → 3 | FUN-02 | P | Alta | Sim | P0 |
 
 ## Garagem e veículos
 
@@ -140,7 +140,7 @@ Só a **Garagem** existe como funcionalidade de produto. Ela está pronta no có
 
 | ID | Funcionalidade | Origem | Situação | Dependências | Cx | Uso | Off | Pri |
 |---|---|---|---|---|---|---|---|---|
-| BKP-01 | Exportar e restaurar arquivo de backup local | C (backup manual) | ⬜ | formato versionado | M | Alta | Sim | P0 |
+| BKP-01 | Exportar e restaurar arquivo de backup local | C (backup manual) | ✅ 1.1.0 | formato versionado | M | Alta | Sim | P0 |
 | BKP-02 | Backup automático periódico em pasta escolhida | N | ⬜ | BKP-01 | M | Alta | Sim | P2 |
 | BKP-03 | Importar CSV de outro app | C | ⬜ | módulos de destino | M | Média² | Sim | P3 |
 | BKP-04 | Backup criptografado do servidor | A (BACK-01–03) | 🟡 ensaiado em Staging | Production | G | Média | Não | P3 |
@@ -210,14 +210,12 @@ A entrega 4 independe da 2; a 5 precisa do odômetro (GAR-05) entregue na 2. A 3
 5. O formato de backup é versionado, e versões novas restauram arquivos antigos.
 6. Nunca usar `adb uninstall` nem "limpar dados" no pacote principal.
 
-## Decisões que precisam ser tomadas antes
+## Decisões de produto aprovadas (2026-12-21)
 
-| Decisão | Afeta | Sugestão |
-|---|---|---|
-| No modo local, o que aparece? | Entrega 0 | Registros sem dono; login vira opção, e nada é vinculado sem confirmação |
-| Como assinar o build de uso diário? | Entrega 0 | Manter a chave debug agora; migrar para release depois, com BKP-01 pronto |
-| Quais combustíveis e veículos? | Entrega 2 | Informar o que você usa (flex, diesel, GNV, elétrico) |
-| Notificação local ou push? | Entrega 6 | Local (funciona offline) |
-| Receitas entram? | Depois | Só se houver uso comercial |
+1. Ordem: FUN-01 a FUN-03; BKP-01; GAR-05 e GAR-06; ABA-01 a ABA-04; consumo e autonomia; manutenções; despesas e impostos; lembretes; dashboard; relatórios; calculadoras; sincronização e autenticação. Esta ordem prevalece sobre a numeração da tabela acima.
+2. Sem login: acesso direto à garagem, login opcional e secundário, tudo offline; veículos sem proprietário preservados, dados de contas isolados, vinculação futura possível.
+3. Tipos de veículo iniciais: carro e motocicleta.
+4. Combustíveis: gasolina comum, aditivada e premium, etanol, diesel comum, diesel S10 e GNV. O veículo pode ter vários compatíveis; cada abastecimento registra um só, por enquanto.
+5. Cada módulo resulta em uma versão utilizável, preserva os dados, mantém a identidade visual do login e não depende de infraestrutura externa.
 
 Pelas regras do repositório (`AGENTS.md`), cada entrega começa com uma mudança OpenSpec aprovada antes da implementação.

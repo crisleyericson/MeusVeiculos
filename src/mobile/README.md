@@ -65,9 +65,12 @@ APK em `build/app/outputs/apk/staging/app-staging.apk`.
 | `flutter run`, `flutter run --profile` | `.debug`, `.profile` | nenhum (não autentica) |
 | `gradlew assembleDevelopment` | `.local` | Development |
 | `gradlew assembleStaging` | `.dev` | Staging |
+| `gradlew assemblePessoal` | sem sufixo | uso local, sem rede |
 | `flutter build apk --release` | sem sufixo | Production |
 
-Somente o release usa o `applicationId` do aplicativo com dados reais. Um ponto de entrada de
+`pessoal` e release usam o `applicationId` do aplicativo com dados reais. O `pessoal` é assinado
+com a chave debug deste computador: guarde uma cópia de `~/.android/debug.keystore` e compile uma
+variante por vez. Um ponto de entrada de
 outro ambiente (`-t` ou `-Ptarget`) faz a compilação falhar; `gradlew assemble` também falha,
 porque um único ponto de entrada não serve a todas as variantes.
 
