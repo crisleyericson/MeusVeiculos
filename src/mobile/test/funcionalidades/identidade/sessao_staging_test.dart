@@ -182,6 +182,8 @@ void main() {
     expect(find.text('Da conta A'), findsNothing);
 
     auth.proximoIdToken = idToken('a');
+    await tester.tap(find.text('Garagem'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Conta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
@@ -195,6 +197,8 @@ void main() {
     expect(await VeiculoRepositorioLocal(banco).contarLegados(), 1);
 
     // Logout com uma tela aberta: nada da conta permanece na pilha.
+    await tester.tap(find.text('Garagem'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Meu perfil'));
     await tester.pumpAndSettle();
     await sessao.sair();
@@ -204,13 +208,15 @@ void main() {
     expect(find.text('Da conta A'), findsNothing);
 
     auth.proximoIdToken = idToken('b');
+    await tester.tap(find.text('Garagem'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Conta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Decidir depois'));
     await tester.pumpAndSettle();
-    expect(find.text('Sua garagem está vazia'), findsOneWidget);
+    expect(find.text('Cadastre seu primeiro veículo'), findsOneWidget);
     expect(find.text('Da conta A'), findsNothing);
 
     await tester.tap(find.text('Revisar'));
@@ -326,6 +332,8 @@ void main() {
     await tester.pumpAndSettle();
 
     auth.proximoIdToken = idToken('a');
+    await tester.tap(find.text('Garagem'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Conta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));
@@ -335,6 +343,8 @@ void main() {
     await sessao.sair();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Garagem'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Conta'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrar'));

@@ -54,6 +54,9 @@ Future<void> abrirApp(WidgetTester tester, ServicoSessao sessao) async {
     MeusVeiculosApp(criarBanco: () => banco, criarSessao: () => sessao),
   );
   await tester.pumpAndSettle();
+  // A tela inicial é o histórico; a garagem é a segunda aba.
+  await tester.tap(find.text('Garagem'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
