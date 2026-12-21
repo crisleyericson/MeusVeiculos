@@ -11,7 +11,7 @@ class DevelopmentActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "certificate") {
                     try {
-                        result.success(assets.open("localhost.pem").use { it.readBytes() })
+                        result.success(resources.openRawResource(R.raw.dev_ca).use { it.readBytes() })
                     } catch (_: Exception) {
                         result.error("missing_certificate", "Certificado Development indisponível", null)
                     }

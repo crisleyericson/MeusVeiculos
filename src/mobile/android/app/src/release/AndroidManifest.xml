@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <!-- Mesma tarefa do navegador no retorno do login (ver Development). -->
+        <activity android:name=".MainActivity" tools:remove="android:taskAffinity" />
+        <!-- App Link verificado de Production: somente o caminho exato. O domínio
+             vem do build; sem ele, "production.invalid" não recebe callback. -->
+        <activity android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            tools:node="replace">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                    android:host="${appLinkHost}"
+                    android:path="${appLinkPath}" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

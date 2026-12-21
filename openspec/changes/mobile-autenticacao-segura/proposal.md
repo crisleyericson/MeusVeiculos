@@ -33,7 +33,7 @@ O redesign aprovado acrescenta Manrope local, identidade escura consistente, for
 
 ## Impact
 
-Afeta a composição e o fluxo de inicialização em `src/mobile/lib`, o manifesto e configurações Android, dependências Flutter e testes unitários/integração. Depende dos metadados OIDC e clientes autorizados na API, de URLs/certificados de ambiente e de decisões de produto para recuperação de senha e convites. Não altera a API, não registra cliente, não cria usuários, não acessa VPS e não implementa sincronização nesta mudança.
+Afeta a composição e o fluxo de inicialização em `src/mobile/lib`, o manifesto e configurações Android, dependências Flutter e testes unitários/integração. Depende dos metadados OIDC e clientes autorizados na API, de URLs/certificados de ambiente e de decisões de produto para recuperação de senha e convites. Não altera a API, não registra cliente, não cria usuários, não acessa VPS e não implementa sincronização nesta mudança. Atualização de 21/12/2026: durante a execução foram aprovados ajustes pontuais na API (contrato OpenAPI do perfil e redirect de esquema privado somente em Development) e o registro de clientes e contas sintéticas nos ambientes de teste.
 
 ## Reconciliação normativa aprovada: API e mobile
 

@@ -41,8 +41,29 @@ android {
     }
 
     buildTypes {
+        // O applicationId sem sufixo é o do aplicativo com dados reais: só o release
+        // o usa. Assim `flutter run` (debug/profile) nunca o sobrescreve.
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+        }
+        // Criado pelo plugin do Flutter antes deste bloco; não herda o sufixo acima.
+        getByName("profile") {
+            applicationIdSuffix = ".profile"
+        }
         create("development") {
             initWith(getByName("debug"))
+            // -PpacoteTeste isola o integration_test em outro pacote, sem tocar nos
+            // dados do app instalado.
+            applicationIdSuffix = if (project.hasProperty("pacoteTeste")) ".itest" else ".local"
+            // Esquema do redirect OIDC local; "_" não é válido em esquema de URI.
+            manifestPlaceholders["redirectScheme"] =
+                if (project.hasProperty("pacoteTeste")) "com.meusveiculos.itest" else "com.meusveiculos.local"
+            matchingFallbacks += listOf("debug")
+        }
+        create("staging") {
+            initWith(getByName("debug"))
+            // ".dev" é o pacote já publicado no assetlinks.json do Staging e o que
+            // guarda os dados desse ambiente no aparelho: não renomear.
             applicationIdSuffix = ".dev"
             matchingFallbacks += listOf("debug")
         }
@@ -50,6 +71,11 @@ android {
             // Keep the release variant fail-closed without evaluating credentials during
             // project configuration, so debug and Windows tasks remain usable.
             signingConfig = signingConfigs.getByName("release")
+            // App Link de Production. O padrão reservado nunca casa com um domínio real.
+            manifestPlaceholders["appLinkHost"] = providers
+                .environmentVariable("MEUSVEICULOS_APP_LINK_HOST").getOrElse("production.invalid")
+            manifestPlaceholders["appLinkPath"] = providers
+                .environmentVariable("MEUSVEICULOS_APP_LINK_PATH").getOrElse("/mobile/callback")
         }
     }
 
@@ -59,7 +85,9 @@ android {
 // initWith(debug) estar refletido em todas as configurações. Mantenha o
 // motor nativo coerente com os assets Dart de debug somente nesta variante.
 configurations.configureEach {
-    if (name.startsWith("development", ignoreCase = true)) {
+    if (name.startsWith("development", ignoreCase = true) ||
+        name.startsWith("staging", ignoreCase = true)
+    ) {
         resolutionStrategy.eachDependency {
             if (requested.group == "io.flutter" &&
                 requested.name in setOf("arm64_v8a_release", "armeabi_v7a_release", "x86_64_release")) {
@@ -79,13 +107,36 @@ flutter {
     source = "../.."
 }
 
-// O buildType "development" tem um ponto de entrada Dart próprio
-// (lib/main_development.dart, com o SecurityContext HTTPS restrito a localhost:7443 só
-// para uso local) em vez do padrão lib/main.dart. O plugin do Flutter não expõe um
-// "target" por buildType/variante na DSL (`flutter { target = ... }` é um valor global
-// único) — por isso selecionamos aqui, condicionado às tasks realmente pedidas nesta
-// execução do Gradle, para não afetar debug/profile/release (que continuam resolvendo
-// para lib/main.dart por padrão).
-if (gradle.startParameter.taskNames.any { it.contains("Development", ignoreCase = true) }) {
-    extra["target"] = "lib/main_development.dart"
+// Cada ambiente tem um ponto de entrada Dart próprio. O plugin do Flutter não expõe
+// "target" por buildType na DSL (`flutter { target = ... }` é global): a task de um
+// ambiente nomeado o escolhe aqui, e a validação abaixo vale para qualquer execução.
+val entradaDevelopment = "lib/main_development.dart"
+val entradaStaging = "lib/main_staging.dart"
+
+if (!project.hasProperty("target")) {
+    val tarefas = gradle.startParameter.taskNames
+    if (tarefas.any { it.contains("Development", ignoreCase = true) }) {
+        extra["target"] = entradaDevelopment
+    } else if (tarefas.any { it.contains("Staging", ignoreCase = true) }) {
+        extra["target"] = entradaStaging
+    }
+}
+
+// Falha fechado antes de compilar o Dart: cobre `assemble`, `build`, IDE e `flutter run -t`.
+tasks.withType<com.flutter.gradle.tasks.FlutterTask>().configureEach {
+    doFirst {
+        val variante = name.removePrefix("compileFlutterBuild")
+        val alvo = (targetPath ?: "lib/main.dart").replace('\\', '/')
+        fun aponta(entrada: String) = alvo == entrada || alvo.endsWith("/$entrada")
+        val compativel = when (variante) {
+            "Development" -> aponta(entradaDevelopment) || alvo.contains("integration_test/")
+            "Staging" -> aponta(entradaStaging)
+            "Release" -> aponta("lib/main.dart")
+            // Debug/Profile: main.dart e os alvos temporários do `flutter test`.
+            else -> !aponta(entradaDevelopment) && !aponta(entradaStaging)
+        }
+        if (!compativel) {
+            throw GradleException("Ponto de entrada $alvo incompatível com o build $variante.")
+        }
+    }
 }

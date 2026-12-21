@@ -13,7 +13,11 @@ As credenciais locais são fornecidas por variáveis de ambiente; certificados d
 
 ## Autenticação do cliente nativo
 
-O cliente público deve ser registrado pelo comando operacional `client`, com `Client:Id` e `Client:Redirect` fornecidos pela configuração. O redirect registrado é HTTPS e não pode conter fragmento. O aplicativo inicia `/connect/authorize` no navegador externo com `response_type=code`, `client_id`, `redirect_uri`, `state`, `nonce` e um desafio PKCE S256. O servidor autentica a pessoa pela página de login do Identity e devolve o código ao redirect registrado. O cliente valida o `state` e troca o código em `/connect/token` com o mesmo `redirect_uri` e o `code_verifier` original. O OpenIddict emite e valida os tokens; não há password grant. O cliente deve manter o verifier e os tokens protegidos e nunca registrá-los em logs.
+O cliente público deve ser registrado pelo comando operacional `client`, com `Client:Id` e `Client:Redirect` fornecidos pela configuração. O redirect registrado é HTTPS e não pode conter fragmento; a única exceção é `com.meusveiculos.local:/oauth2redirect`, aceito somente em `Development`. O aplicativo inicia `/connect/authorize` no navegador externo com `response_type=code`, `client_id`, `redirect_uri`, `state`, `nonce` e um desafio PKCE S256. O servidor autentica a pessoa pela página de login do Identity e devolve o código ao redirect registrado. O cliente valida o `state` e troca o código em `/connect/token` com o mesmo `redirect_uri` e o `code_verifier` original. O OpenIddict emite e valida os tokens; não há password grant. O cliente deve manter o verifier e os tokens protegidos e nunca registrá-los em logs.
+
+## Páginas de conta
+
+O navegador externo usa `/Account/Login`; a recuperação de senha usa `/Account/Recuperar` (pede o código) e `/Account/Redefinir` (aplica a nova senha), sobre os mesmos serviços dos endpoints `/v1/conta`. Os recursos visuais ficam em `MeusVeiculos.Api/wwwroot`, são públicos e servidos antes do limitador de requisições.
 
 ## Geração temporária de cliente Dart
 
@@ -57,5 +61,9 @@ A composição `docker-compose.production.yml` foi validada localmente com recur
 - Configure SMTP autenticado com STARTTLS. A aplicação valida a configuração e o adaptador exige TLS na conexão; teste o certificado e a entrega com o provedor real antes da publicação. O teste local usa servidor e CA descartáveis, confiada somente no ambiente isolado de teste.
 - Os scripts `infra/provision.sql` e `infra/grants.sql` separam migrations e runtime. Revise os grants ao adicionar tabelas ou sequências. O banco participa apenas da rede interna; administradores do host ou Docker ainda têm acesso aos recursos.
 - A validação local não comprova domínio, NPM existente, rede, firewall, permissões, SMTP, certificados, backups, restauração ou monitoramento da VPS. Esses itens requerem verificação no destino e autorização própria antes de publicação.
+
+As variáveis exigidas estão listadas em `production.env.example`.
+
+Para o aplicativo mobile, após a autorização de deploy: registre um cliente público próprio de Production (comando `client`, com `Client:Id` diferente do usado em Development/Staging e `Client:Redirect` no formato `https://<dominio-de-callback>/mobile/callback`) e publique em `https://<dominio-de-callback>/.well-known/assetlinks.json` o pacote `com.meusveiculos.meus_veiculos` com a impressão SHA-256 do certificado de release. O build do aplicativo está descrito em `../mobile/README.md`.
 
 Em WSL com Docker Desktop, `staging/validate-production-linux.sh` cria e remove recursos de teste próprios. Exige root para atribuir UIDs e permissões. Não o use contra dados reais nem com redes ou volumes de produção.

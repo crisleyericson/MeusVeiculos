@@ -18,12 +18,14 @@ public sealed class RecoveryQueue(Outbox outbox)
 
 public static class Routes
 {
-    public static async Task Register(IServiceProvider services, string id, string redirect)
+    private const string LocalRedirect = "com.meusveiculos.local:/oauth2redirect";
+
+    public static async Task Register(IServiceProvider services, string id, string redirect, bool development = false)
     {
         var apps = services.GetRequiredService<IOpenIddictApplicationManager>();
         if (await apps.FindByClientIdAsync(id) != null) return;
         var uri = new Uri(redirect);
-        if (uri.Scheme != "https" || uri.Fragment != "") throw new InvalidOperationException("Redirect inválido.");
+        if ((uri.Scheme != "https" || uri.Fragment != "") && !(development && redirect == LocalRedirect)) throw new InvalidOperationException("Redirect inválido.");
         await apps.CreateAsync(new OpenIddictApplicationDescriptor
         {
             ClientId = id, ClientType = ClientTypes.Public, RedirectUris = { uri },
@@ -50,7 +52,7 @@ public static class Routes
                 .Select(user => new PerfilDto(user.Id, user.Email!, user.EmailConfirmed))
                 .SingleOrDefaultAsync();
             return perfil is null ? Results.Unauthorized() : Results.Ok(perfil);
-        });
+        }).Produces<PerfilDto>().Produces(StatusCodes.Status401Unauthorized);
         v.MapGet("/conta/pendencias/{conta:guid}/acesso", (Guid conta, Current c) =>
             conta == c.Owner ? Results.NoContent() : Results.NotFound()).RequireAuthorization("recente");
         v.MapGet("/sessoes", async (Current c, SessionStore store) => await store.DoUsuario(c.Owner)

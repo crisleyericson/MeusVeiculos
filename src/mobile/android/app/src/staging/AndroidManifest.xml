@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="MeusVeiculos Staging" tools:replace="android:label">
+        <!-- Mesma tarefa do navegador no retorno do login (ver Development). -->
+        <activity android:name=".MainActivity" tools:remove="android:taskAffinity" />
+        <!-- App Link verificado: somente o caminho exato do callback OIDC. -->
+        <activity android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            tools:node="replace">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https"
+                    android:host="meusveiculos-auth.srv1921690.hstgr.cloud"
+                    android:path="/mobile/callback" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

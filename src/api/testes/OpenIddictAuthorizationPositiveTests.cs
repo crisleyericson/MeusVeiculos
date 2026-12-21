@@ -22,15 +22,30 @@ public sealed class OpenIddictAuthorizationPositiveTests : IClassFixture<ApiFact
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
     }
 
+    private const string LocalRedirect = "com.meusveiculos.local:/oauth2redirect";
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Login_e_pkce_validam_verifier_de_codigo_valido(bool verifierIncorreto)
+    [InlineData(false, LocalRedirect)]
+    [InlineData(true, "com.meusveiculos.local:/outro")]
+    [InlineData(true, "outro.app:/oauth2redirect")]
+    [InlineData(true, "http://localhost/callback")]
+    public async Task Registro_de_cliente_so_aceita_esquema_privado_exato_em_development(bool development, string redirect)
+    {
+        using var scope = _factory.Services.CreateScope();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Routes.Register(
+            scope.ServiceProvider, "recusa-" + Guid.NewGuid().ToString("N"), redirect, development));
+    }
+
+    [Theory]
+    [InlineData(false, "https://localhost.test/callback")]
+    [InlineData(true, "https://localhost.test/callback")]
+    [InlineData(false, LocalRedirect)]
+    [InlineData(true, LocalRedirect)]
+    public async Task Login_e_pkce_validam_verifier_de_codigo_valido(bool verifierIncorreto, string redirect)
     {
         var email = $"pkce-{Guid.NewGuid():N}@test.local";
         const string password = "Senha de teste longa 123!";
         var clientId = "pkce-" + Guid.NewGuid().ToString("N");
-        const string redirect = "https://localhost.test/callback";
         using (var scope = _factory.Services.CreateScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
@@ -69,6 +84,7 @@ public sealed class OpenIddictAuthorizationPositiveTests : IClassFixture<ApiFact
         Assert.True(response.StatusCode == HttpStatusCode.Redirect, $"authorize autenticado: {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         var callback = response.Headers.Location!;
         var query = QueryHelpers.ParseQuery(callback.Query);
+        Assert.StartsWith(redirect + "?", callback.OriginalString);
         Assert.Equal(state, query["state"].ToString());
         Assert.False(string.IsNullOrEmpty(query["code"]));
         response = await _client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string> {

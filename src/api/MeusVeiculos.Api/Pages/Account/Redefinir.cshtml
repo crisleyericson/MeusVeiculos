@@ -1,0 +1,50 @@
+@page
+@model MeusVeiculos.Api.Pages.Account.RedefinirModel
+@{
+    ViewData["Title"] = "Redefinir senha";
+    ViewData["Chamada"] = "Nova senha.";
+    ViewData["Classe"] = "longa";
+    var retorno = Retorno.Validar(Url, Model.ReturnUrl);
+    var invalido = !ViewData.ModelState.IsValid;
+}
+@if (Model.Concluido)
+{
+    <div class="aviso sucesso" role="status">
+        <svg class="icone"><use href="#i-ok" /></svg>
+        <p><strong>Senha redefinida.</strong> Você já pode entrar com a nova senha.</p>
+    </div>
+}
+else
+{
+    <p class="texto">Informe seu e-mail, o código recebido e a nova senha.</p>
+    @if (invalido)
+    {
+        <div class="aviso erro" role="alert">
+            <svg class="icone"><use href="#i-alerta" /></svg>
+            <p><strong>Não foi possível redefinir.</strong> Confira o e-mail, o código (vale por 30 minutos) e use uma senha com 15 caracteres ou mais que não seja comum.</p>
+        </div>
+    }
+    <form method="post" asp-route-returnUrl="@retorno" class="@(invalido ? "com-erro" : null)">
+        <label for="Email">E-mail</label>
+        <div class="campo">
+            <svg class="icone"><use href="#i-email" /></svg>
+            <input asp-for="Email" type="email" autocomplete="username" placeholder="voce@exemplo.com" maxlength="256" required />
+        </div>
+        <label for="Codigo">Código recebido</label>
+        <div class="campo">
+            <svg class="icone"><use href="#i-codigo" /></svg>
+            <input asp-for="Codigo" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Cole o código" required />
+        </div>
+        <label for="Senha">Nova senha</label>
+        <div class="campo">
+            <svg class="icone"><use href="#i-senha" /></svg>
+            <input asp-for="Senha" type="password" autocomplete="new-password" placeholder="Nova senha" minlength="15" maxlength="256" aria-describedby="regra" required />
+            <button type="button" class="ver" data-ver="Senha" aria-label="Mostrar senha" aria-pressed="false" hidden>
+                <svg class="icone aberto"><use href="#i-ver" /></svg><svg class="icone fechado"><use href="#i-ocultar" /></svg>
+            </button>
+        </div>
+        <p class="regra" id="regra">Mínimo de 15 caracteres. Uma frase longa funciona bem.</p>
+        <button type="submit" class="principal" data-enviando="Salvando…"><span>Redefinir senha</span></button>
+    </form>
+}
+<partial name="_Voltar" model="retorno" />

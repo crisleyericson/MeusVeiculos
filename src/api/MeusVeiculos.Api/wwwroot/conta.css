@@ -1,0 +1,108 @@
+/* Paleta de src/mobile/lib/nucleo/visual/tema.dart */
+@font-face { font-family: Manrope; src: url(manrope.ttf); font-weight: 200 800; font-display: swap; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { background: #080D15; }
+body { color: #F8FAFC; font: 16px/1.45 Manrope, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+
+.tela { max-width: 480px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
+.capa {
+    position: relative; flex: none; padding: 22px 24px;
+    height: clamp(140px, calc(100vh - 420px), 323px);
+    height: clamp(140px, calc(100dvh - 420px), 323px);
+    /* A imagem nunca fica mais estreita que a capa; 649px equivale à capa cheia (323px). */
+    background: linear-gradient(#080D1500 55%, #080D15), url(estrada.webp) 72% 70% no-repeat;
+    background-size: 100% 100%, max(100%, 649px) auto;
+    transition: height .2s ease;
+}
+.marca { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; }
+.mv { color: #075BFF; font-style: italic; font-size: 28px; }
+h1 { margin-top: clamp(12px, 5dvh, 40px); max-width: 8em; font-size: 34px; line-height: 1.1; letter-spacing: -1px; text-shadow: 0 2px 12px #080D15; }
+.longa .capa { height: clamp(130px, calc(100dvh - 640px), 220px); }
+.longa h1 { margin-top: 14px; max-width: none; font-size: 30px; }
+
+.painel {
+    flex: 1; padding: 26px 24px calc(20px + env(safe-area-inset-bottom));
+    background: #0f1520; border-top: 1px solid #344155; border-radius: 30px 30px 0 0;
+    animation: subir .35s ease-out;
+}
+.texto { color: #B0BAC9; font-size: 15px; }
+.painel > .texto { margin-bottom: 18px; }
+label { display: block; margin-bottom: 8px; color: #B0BAC9; font-size: 13px; font-weight: 700; }
+.campo {
+    display: flex; align-items: center; gap: 12px; min-height: 60px; margin-bottom: 18px; padding: 0 16px;
+    background: #161C27; border: 1px solid #344155; border-radius: 16px;
+    transition: border-color .15s, box-shadow .15s;
+}
+.campo:focus-within { border-color: #075BFF; box-shadow: 0 0 0 3px #075BFF40; }
+.com-erro .campo { border-color: #EF4444; }
+.campo > .icone { color: #60A5FA; }
+input { flex: 1; min-width: 0; align-self: stretch; background: none; border: 0; outline: 0; color: inherit; font: inherit; }
+input::placeholder { color: #7b8799; }
+input:-webkit-autofill { -webkit-text-fill-color: #F8FAFC; -webkit-box-shadow: 0 0 0 40px #161C27 inset; }
+.icone { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ver { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -11px; background: none; border: 0; border-radius: 12px; color: #60A5FA; cursor: pointer; }
+.ver .fechado, .ver[aria-pressed="true"] .aberto { display: none; }
+.ver[aria-pressed="true"] .fechado { display: block; }
+
+a { color: #60A5FA; font-size: 14px; font-weight: 700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.extra { margin: -6px 0 14px; text-align: right; }
+.extra a { display: inline-block; padding: 8px 0; }
+.extra.centro { margin: 12px 0 0; text-align: center; }
+.regra { margin: -10px 0 18px; color: #7b8799; font-size: 13px; }
+
+.principal {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 58px;
+    background: #075BFF; border: 0; border-radius: 16px; color: #fff; font: 800 17px Manrope, system-ui, sans-serif;
+    box-shadow: 0 8px 24px #075BFF33; cursor: pointer; text-decoration: none;
+    transition: transform .1s, filter .15s, box-shadow .15s;
+}
+.principal:hover { filter: brightness(1.1); text-decoration: none; }
+.principal:active { transform: scale(.98); box-shadow: 0 4px 12px #075BFF33; }
+.principal:disabled { opacity: .75; cursor: progress; }
+.principal.enviando::before { content: ""; width: 20px; height: 20px; border: 2.5px solid #ffffff55; border-top-color: #fff; border-radius: 50%; animation: girar .8s linear infinite; }
+a:focus-visible, button:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+
+.aviso { display: flex; gap: 12px; margin-bottom: 18px; padding: 13px 14px; border: 1px solid; border-radius: 14px; font-size: 14px; animation: subir .25s ease-out; }
+.aviso strong { display: block; }
+.erro { background: #EF44441a; border-color: #EF444466; color: #fecaca; }
+.erro .icone { color: #EF4444; }
+.sucesso { background: #22C55E1a; border-color: #22C55E66; color: #bbf7d0; }
+.sucesso .icone { color: #22C55E; }
+
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes subir { from { opacity: 0; transform: translateY(8px); } }
+
+/* Celulares baixos: título em uma linha para não invadir o painel. */
+@media (max-height: 640px) {
+    .tela h1 { margin-top: 18px; max-width: none; font-size: 26px; }
+}
+
+/* Capas baixas: escurece a ilustração para a marca continuar legível. */
+.longa .capa, .teclado .capa { background-image: linear-gradient(#080D15b3, #080D15), url(estrada.webp); }
+@media (max-height: 560px) {
+    .tela .capa { background-image: linear-gradient(#080D15b3, #080D15), url(estrada.webp); }
+}
+
+/* Teclado aberto ou tela baixa: a ilustração recolhe e o formulário sobe. */
+@media (max-height: 560px) {
+    .tela .capa { height: 76px; }
+    .tela h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .painel { padding-top: 18px; }
+    .campo { min-height: 54px; margin-bottom: 12px; }
+}
+.teclado .capa { height: 76px !important; }
+.teclado h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (min-width: 900px) and (min-height: 561px) {
+    .tela { max-width: none; flex-direction: row; }
+    .tela .capa { flex: 1; height: auto; padding: 48px 56px; background-position: 0 0, 70% 100%; background-size: 100% 100%, cover; }
+    .tela h1 { margin-top: 56px; font-size: 52px; }
+    .painel { flex: 0 0 480px; display: flex; flex-direction: column; justify-content: center; padding: 48px 56px; border-radius: 0; border-top: 0; border-left: 1px solid #344155; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before { animation-duration: 0s !important; transition: none !important; }
+    .principal.enviando::before { animation: girar 1.6s linear infinite !important; }
+}

@@ -21,7 +21,7 @@ class _TelaAcessoState extends State<TelaAcesso> {
     });
     try {
       final entrou = await widget.sessao.entrar();
-      if (!mounted) return;
+      if (!mounted || (entrou && widget.sessao.identidade != null)) return;
       setState(
         () => _mensagem = entrou
             ? 'Não foi possível validar a identidade da sessão neste dispositivo.'
