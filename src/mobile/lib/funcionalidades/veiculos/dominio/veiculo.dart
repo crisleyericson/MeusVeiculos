@@ -1,3 +1,5 @@
+import 'registros.dart';
+
 /// Veículo da garagem, independente de persistência.
 class Veiculo {
   const Veiculo({
@@ -10,6 +12,11 @@ class Veiculo {
     this.ano,
     this.odometroInicialKm,
     this.placaNormalizada,
+    this.tipo,
+    this.combustiveis = const {},
+    this.capacidadeTanqueMl,
+    this.capacidadeGnvMilesimosM3,
+    this.odometroAtualKm,
   });
 
   final String id;
@@ -21,4 +28,11 @@ class Veiculo {
   final int? ano;
   final int? odometroInicialKm;
   final String? placaNormalizada;
+  final TipoVeiculo? tipo;
+  final Set<Combustivel> combustiveis;
+  final int? capacidadeTanqueMl;
+  final int? capacidadeGnvMilesimosM3;
+
+  /// Leitura válida mais recente por data.
+  final int? odometroAtualKm;
 }

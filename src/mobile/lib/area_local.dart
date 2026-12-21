@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'funcionalidades/backup/apresentacao/backup_page.dart';
 import 'funcionalidades/backup/dados/backup_local.dart';
 import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
-import 'funcionalidades/veiculos/apresentacao/garagem_page.dart';
+import 'funcionalidades/inicio/apresentacao/inicio_shell.dart';
+import 'funcionalidades/veiculos/dados/registros_locais.dart';
 import 'funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'nucleo/armazenamento/banco_local.dart';
 
@@ -32,6 +33,7 @@ class _AreaLocalState extends State<AreaLocal> {
     widget.banco,
   );
   late final ControladorGaragem _controlador = ControladorGaragem(_repositorio);
+  late final RegistrosLocais _registros = RegistrosLocais(_repositorio);
 
   @override
   void dispose() {
@@ -50,9 +52,10 @@ class _AreaLocalState extends State<AreaLocal> {
   }
 
   @override
-  Widget build(BuildContext context) => GaragemPage(
+  Widget build(BuildContext context) => InicioShell(
     controlador: _controlador,
     repositorio: _repositorio,
+    registros: _registros,
     aoAbrirBackup: _abrirBackup,
     aoAbrirConta: widget.aoAbrirConta,
     avisos: [

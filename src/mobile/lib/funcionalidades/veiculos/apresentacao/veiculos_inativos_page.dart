@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
+import 'componentes_veiculo.dart';
 import 'estado_garagem.dart';
 import 'formatadores_veiculo.dart';
 
@@ -67,9 +68,10 @@ class _VeiculosInativosPageState extends State<VeiculosInativosPage> {
   );
 
   Widget _item(BuildContext context, Veiculo veiculo) => ListTile(
+    leading: LogoMarca(veiculo.marca, tipo: veiculo.tipo, tamanho: 40),
     title: Text(veiculo.apelido ?? 'Veículo com cadastro incompleto'),
     subtitle: Text(
-      '${veiculo.marca ?? 'Não informado'} / ${veiculo.modelo ?? 'Não informado'} · ${formatarOdometro(veiculo.odometroInicialKm)}',
+      '${veiculo.marca ?? 'Não informado'} / ${veiculo.modelo ?? 'Não informado'} · ${formatarOdometro(veiculo.odometroAtualKm)}',
     ),
     trailing: FilledButton(
       onPressed: () async {

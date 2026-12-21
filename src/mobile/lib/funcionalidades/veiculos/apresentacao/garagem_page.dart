@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'estado_garagem.dart';
+import '../dados/registros_locais.dart';
 import 'cadastro_veiculo_page.dart';
+import 'componentes_veiculo.dart';
 import 'detalhes_veiculo_page.dart';
 import 'veiculos_inativos_page.dart';
 import 'formatadores_veiculo.dart';
@@ -23,6 +25,7 @@ class GaragemPage extends StatelessWidget {
   const GaragemPage({
     required this.controlador,
     required this.repositorio,
+    this.registros,
     this.aoAbrirPerfil,
     this.aoAbrirConta,
     this.aoAbrirBackup,
@@ -32,6 +35,7 @@ class GaragemPage extends StatelessWidget {
 
   final ControladorGaragem controlador;
   final VeiculoRepositorio repositorio;
+  final RegistrosLocais? registros;
   final VoidCallback? aoAbrirPerfil;
   final VoidCallback? aoAbrirConta;
   final VoidCallback? aoAbrirBackup;
@@ -41,8 +45,11 @@ class GaragemPage extends StatelessWidget {
     final atualizado = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            DetalhesVeiculoPage(veiculo: veiculo, repositorio: repositorio),
+        builder: (_) => DetalhesVeiculoPage(
+          veiculo: veiculo,
+          repositorio: repositorio,
+          registros: registros,
+        ),
       ),
     );
     if (atualizado != null) await controlador.carregar();
@@ -158,14 +165,7 @@ class GaragemPage extends StatelessWidget {
                               padding: const EdgeInsets.all(16),
                               child: Row(
                                 children: [
-                                  const SizedBox(
-                                    width: 72,
-                                    child: Icon(
-                                      Icons.directions_car_outlined,
-                                      size: 48,
-                                      color: Visual.azulClaro,
-                                    ),
-                                  ),
+                                  LogoMarca(veiculo.marca, tipo: veiculo.tipo),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
@@ -181,10 +181,10 @@ class GaragemPage extends StatelessWidget {
                                           ),
                                         ),
                                         Text(
-                                          '${veiculo.marca ?? 'Não informado'} / ${veiculo.modelo ?? 'Não informado'}${veiculo.ano == null ? '' : ' · ${veiculo.ano}'}',
+                                          '${veiculo.marca ?? 'Não informado'} ${veiculo.modelo ?? ''}${veiculo.ano == null ? '' : ' · ${veiculo.ano}'}',
                                         ),
                                         Text(
-                                          '${formatarOdometro(veiculo.odometroInicialKm)}${veiculo.placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculo.placaNormalizada!)}'}',
+                                          '${formatarOdometro(veiculo.odometroAtualKm)}${veiculo.placaNormalizada == null ? '' : ' · ${VeiculoRegras.formatarPlaca(veiculo.placaNormalizada!)}'}',
                                         ),
                                         if (veiculo.principal)
                                           const Text(

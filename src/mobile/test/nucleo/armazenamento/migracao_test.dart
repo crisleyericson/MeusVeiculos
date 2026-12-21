@@ -16,8 +16,9 @@ void main() {
     late Directory diretorioTemporario;
 
     setUp(() {
-      diretorioTemporario =
-          Directory.systemTemp.createTempSync('meus_veiculos_teste_');
+      diretorioTemporario = Directory.systemTemp.createTempSync(
+        'meus_veiculos_teste_',
+      );
     });
 
     tearDown(() {
@@ -25,24 +26,25 @@ void main() {
     });
 
     test(
-        'DevePreservarRegistroEIdOpacoAoFecharEReabrirOMesmoArquivo',
-        () async {
-      final arquivo = File('${diretorioTemporario.path}/banco_teste.sqlite');
+      'DevePreservarRegistroEIdOpacoAoFecharEReabrirOMesmoArquivo',
+      () async {
+        final arquivo = File('${diretorioTemporario.path}/banco_teste.sqlite');
 
-      final primeiro = BancoLocal.comExecutor(NativeDatabase(arquivo));
-      expect(primeiro.schemaVersion, 3);
-      final id = await primeiro.inserirVeiculo();
-      await primeiro.close();
+        final primeiro = BancoLocal.comExecutor(NativeDatabase(arquivo));
+        expect(primeiro.schemaVersion, 5);
+        final id = await primeiro.inserirVeiculo();
+        await primeiro.close();
 
-      final segundo = BancoLocal.comExecutor(NativeDatabase(arquivo));
-      final veiculo = await segundo.buscarVeiculoPorId(id);
-      await segundo.close();
+        final segundo = BancoLocal.comExecutor(NativeDatabase(arquivo));
+        final veiculo = await segundo.buscarVeiculoPorId(id);
+        await segundo.close();
 
-      expect(veiculo, isNotNull);
-      expect(veiculo!.id, id);
-      expect(veiculo.ativo, isTrue);
-      expect(veiculo.principal, isFalse);
-    });
+        expect(veiculo, isNotNull);
+        expect(veiculo!.id, id);
+        expect(veiculo.ativo, isTrue);
+        expect(veiculo.principal, isFalse);
+      },
+    );
   });
 
   // ATENCAO (D-06): a fixture abaixo e SINTETICA e ISOLADA do schema real de
@@ -61,7 +63,9 @@ void main() {
     Future<InitializedSchema> prepararBaseNaVersaoAnterior() async {
       final esquema = await verifier.schemaAt(1);
       final bancoAntigo = v1.DatabaseAtV1(esquema.newConnection());
-      await bancoAntigo.into(bancoAntigo.itensFixtureMigracao).insert(
+      await bancoAntigo
+          .into(bancoAntigo.itensFixtureMigracao)
+          .insert(
             v1.ItensFixtureMigracaoCompanion.insert(
               id: 'id-opaco-fixo',
               descricao: 'registro anterior a migracao',
@@ -71,34 +75,38 @@ void main() {
       return esquema;
     }
 
-    test('DeveMigrarDaVersaoAnteriorParaASeguintePreservandoIdEDados',
-        () async {
-      final esquema = await prepararBaseNaVersaoAnterior();
+    test(
+      'DeveMigrarDaVersaoAnteriorParaASeguintePreservandoIdEDados',
+      () async {
+        final esquema = await prepararBaseNaVersaoAnterior();
 
-      final banco = BaseFixtureMigracao(esquema.newConnection());
-      await verifier.migrateAndValidate(banco, 2);
-      await banco.close();
+        final banco = BaseFixtureMigracao(esquema.newConnection());
+        await verifier.migrateAndValidate(banco, 2);
+        await banco.close();
 
-      final verificacao = v2.DatabaseAtV2(esquema.newConnection());
-      final itens =
-          await verificacao.select(verificacao.itensFixtureMigracao).get();
-      await verificacao.close();
+        final verificacao = v2.DatabaseAtV2(esquema.newConnection());
+        final itens = await verificacao
+            .select(verificacao.itensFixtureMigracao)
+            .get();
+        await verificacao.close();
 
-      expect(itens, hasLength(1));
-      expect(itens.single.id, 'id-opaco-fixo');
-      expect(itens.single.descricao, 'registro anterior a migracao');
-      expect(itens.single.observacao, isNull);
-    });
+        expect(itens, hasLength(1));
+        expect(itens.single.id, 'id-opaco-fixo');
+        expect(itens.single.descricao, 'registro anterior a migracao');
+        expect(itens.single.observacao, isNull);
+      },
+    );
 
-    test('NaoDeveReexecutarMigracaoDestrutivaAoReabrirBaseJaMigrada',
-        () async {
+    test('NaoDeveReexecutarMigracaoDestrutivaAoReabrirBaseJaMigrada', () async {
       final esquema = await prepararBaseNaVersaoAnterior();
 
       final migrado = BaseFixtureMigracao(esquema.newConnection());
       await verifier.migrateAndValidate(migrado, 2);
       // Grava um valor na coluna nova: se a reabertura refizesse a migracao
       // de forma destrutiva, este valor (ou o registro) se perderia.
-      await migrado.update(migrado.itensFixtureMigracao).write(
+      await migrado
+          .update(migrado.itensFixtureMigracao)
+          .write(
             const ItensFixtureMigracaoCompanion(
               observacao: Value('anotacao pos-migracao'),
             ),

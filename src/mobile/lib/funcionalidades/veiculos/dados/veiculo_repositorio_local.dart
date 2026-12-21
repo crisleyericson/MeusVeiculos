@@ -1,9 +1,18 @@
-import 'package:drift/drift.dart' show Expression, OrderingTerm, Value;
+import 'package:drift/drift.dart'
+    show
+        Expression,
+        GeneratedColumn,
+        OrderingTerm,
+        TableInfo,
+        Table,
+        Value,
+        Variable;
 import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import '../dominio/registros.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 
@@ -34,6 +43,17 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       ? Expression.and([t.issuer.isNull(), t.subject.isNull()])
       : Expression.and([t.issuer.equals(issuer!), t.subject.equals(subject!)]);
 
+  /// Mesmo escopo de [escopo] para as tabelas ligadas à garagem.
+  Expression<bool> escopoDe(
+    GeneratedColumn<String> colunaIssuer,
+    GeneratedColumn<String> colunaSubject,
+  ) => issuer == null
+      ? Expression.and([colunaIssuer.isNull(), colunaSubject.isNull()])
+      : Expression.and([
+          colunaIssuer.equals(issuer!),
+          colunaSubject.equals(subject!),
+        ]);
+
   Future<int> contarLegados() async {
     final linhas =
         await (_banco.select(_banco.veiculos)..where(
@@ -48,9 +68,9 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
     if (!confirmado || issuer == null || subject == null) {
       throw StateError('Confirmação e identidade são necessárias');
     }
-    return _banco.transaction(
-      () async =>
-          (_banco.update(_banco.veiculos)..where(
+    return _banco.transaction(() async {
+      final total =
+          await (_banco.update(_banco.veiculos)..where(
                 (t) => Expression.and([t.issuer.isNull(), t.subject.isNull()]),
               ))
               .write(
@@ -58,8 +78,45 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
                   issuer: Value(issuer),
                   subject: Value(subject),
                 ),
-              ),
-    );
+              );
+      await _unificarPostosLegados();
+      for (final tabela in <TableInfo<Table, Object?>>[
+        _banco.veiculoCombustiveis,
+        _banco.leiturasOdometro,
+        _banco.abastecimentos,
+        _banco.postos,
+      ]) {
+        await _banco.customUpdate(
+          'UPDATE ${tabela.actualTableName} SET issuer = ?, subject = ? '
+          'WHERE issuer IS NULL AND subject IS NULL',
+          variables: [Variable(issuer), Variable(subject)],
+          updates: {tabela},
+        );
+      }
+      return total;
+    });
+  }
+
+  /// Posto sem conta com o mesmo nome de um posto da conta passa a apontar para
+  /// o da conta, mantendo o nome único no escopo.
+  Future<void> _unificarPostosLegados() async {
+    final postos = await _banco.select(_banco.postos).get();
+    final daConta = {
+      for (final p in postos)
+        if (p.issuer == issuer && p.subject == subject && p.excluidoEm == null)
+          p.nome.toLowerCase(): p.id,
+    };
+    for (final posto in postos) {
+      final destino = daConta[posto.nome.toLowerCase()];
+      if (posto.issuer != null || posto.excluidoEm != null || destino == null) {
+        continue;
+      }
+      await (_banco.update(_banco.abastecimentos)
+            ..where((t) => t.postoId.equals(posto.id)))
+          .write(AbastecimentosCompanion(postoId: Value(destino)));
+      await (_banco.update(_banco.postos)..where((t) => t.id.equals(posto.id)))
+          .write(PostosCompanion(excluidoEm: Value(DateTime.now())));
+    }
   }
 
   /// Hook para injetar uma falha no meio da transacao de
@@ -72,21 +129,30 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
   Future<String> cadastrar(CadastroVeiculo cadastro) async {
     final id = gerarIdOpaco();
     try {
-      await _banco
-          .into(_banco.veiculos)
-          .insert(
-            VeiculosCompanion.insert(
-              id: id,
-              issuer: Value(issuer),
-              subject: Value(subject),
-              apelido: Value(cadastro.apelido),
-              marca: Value(cadastro.marca),
-              modelo: Value(cadastro.modelo),
-              ano: Value(cadastro.ano),
-              odometroInicialKm: Value(cadastro.odometroInicialKm),
-              placaNormalizada: Value(cadastro.placaNormalizada),
-            ),
-          );
+      await _banco.transaction(() async {
+        await _banco
+            .into(_banco.veiculos)
+            .insert(
+              VeiculosCompanion.insert(
+                id: id,
+                issuer: Value(issuer),
+                subject: Value(subject),
+                apelido: Value(cadastro.apelido),
+                marca: Value(cadastro.marca),
+                modelo: Value(cadastro.modelo),
+                ano: Value(cadastro.ano),
+                odometroInicialKm: Value(cadastro.odometroInicialKm),
+                placaNormalizada: Value(cadastro.placaNormalizada),
+                tipo: Value(cadastro.tipo?.name),
+                capacidadeTanqueMl: Value(cadastro.capacidadeTanqueMl),
+                capacidadeGnvMilesimosM3: Value(
+                  cadastro.capacidadeGnvMilesimosM3,
+                ),
+              ),
+            );
+        await _banco.criarLeiturasIniciais();
+        await _gravarCombustiveis(id, cadastro.combustiveis);
+      });
     } catch (e) {
       // Em producao o banco roda num isolate de fundo (drift_flutter); nesse
       // caso o Drift propaga as excecoes do isolate como DriftRemoteException
@@ -106,22 +172,46 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
 
   @override
   Future<void> atualizar(String id, CadastroVeiculo cadastro) async {
+    final informouTipo = cadastro.tipo != null;
     try {
-      final alteradas =
-          await (_banco.update(
-            _banco.veiculos,
-          )..where((t) => Expression.and([t.id.equals(id), escopo(t)]))).write(
-            VeiculosCompanion(
-              apelido: Value(cadastro.apelido),
-              marca: Value(cadastro.marca),
-              modelo: Value(cadastro.modelo),
-              ano: Value(cadastro.ano),
-              odometroInicialKm: Value(cadastro.odometroInicialKm),
-              placaNormalizada: Value(cadastro.placaNormalizada),
-              atualizadoEm: Value(DateTime.now()),
-            ),
-          );
-      if (alteradas == 0) throw StateError('Veículo não encontrado.');
+      await _banco.transaction(() async {
+        final atual =
+            await (_banco.select(_banco.veiculos)
+                  ..where((t) => Expression.and([t.id.equals(id), escopo(t)])))
+                .getSingleOrNull();
+        if (atual == null) throw StateError('Veículo não encontrado.');
+        await (_banco.update(
+          _banco.veiculos,
+        )..where((t) => Expression.and([t.id.equals(id), escopo(t)]))).write(
+          VeiculosCompanion(
+            apelido: Value(cadastro.apelido),
+            marca: Value(cadastro.marca),
+            modelo: Value(cadastro.modelo),
+            ano: Value(cadastro.ano),
+            // Depois do cadastro o odômetro só muda por correção; aqui apenas
+            // completa registros que nunca o tiveram.
+            odometroInicialKm: atual.odometroInicialKm == null
+                ? Value(cadastro.odometroInicialKm)
+                : const Value.absent(),
+            placaNormalizada: Value(cadastro.placaNormalizada),
+            tipo: informouTipo
+                ? Value(cadastro.tipo!.name)
+                : const Value.absent(),
+            // Sem tipo informado, só grava o que foi digitado: nunca apaga.
+            capacidadeTanqueMl:
+                informouTipo || cadastro.capacidadeTanqueMl != null
+                ? Value(cadastro.capacidadeTanqueMl)
+                : const Value.absent(),
+            capacidadeGnvMilesimosM3:
+                informouTipo || cadastro.capacidadeGnvMilesimosM3 != null
+                ? Value(cadastro.capacidadeGnvMilesimosM3)
+                : const Value.absent(),
+            atualizadoEm: Value(DateTime.now()),
+          ),
+        );
+        await _banco.criarLeiturasIniciais();
+        await _gravarCombustiveis(id, cadastro.combustiveis);
+      });
     } catch (e) {
       final causa = e is DriftRemoteException ? e.remoteCause : e;
       if (causa is SqliteException &&
@@ -130,6 +220,44 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
         throw PlacaDuplicada();
       }
       rethrow;
+    }
+  }
+
+  /// Retirar um combustível é reversível e não altera abastecimentos antigos.
+  Future<void> _gravarCombustiveis(
+    String veiculoId,
+    Set<Combustivel> escolhidos,
+  ) async {
+    if (escolhidos.isEmpty) return;
+    final tabela = _banco.veiculoCombustiveis;
+    final atuais = await (_banco.select(
+      tabela,
+    )..where((t) => t.veiculoId.equals(veiculoId))).get();
+    final agora = DateTime.now();
+    for (final linha in atuais) {
+      final manter = escolhidos.any((c) => c.name == linha.combustivel);
+      if (manter == (linha.excluidoEm == null)) continue;
+      await (_banco.update(tabela)..where((t) => t.id.equals(linha.id))).write(
+        VeiculoCombustiveisCompanion(
+          excluidoEm: Value(manter ? null : agora),
+          atualizadoEm: Value(agora),
+        ),
+      );
+    }
+    final existentes = {for (final linha in atuais) linha.combustivel};
+    for (final combustivel in escolhidos) {
+      if (existentes.contains(combustivel.name)) continue;
+      await _banco
+          .into(tabela)
+          .insert(
+            VeiculoCombustiveisCompanion.insert(
+              id: gerarIdOpaco(),
+              issuer: Value(issuer),
+              subject: Value(subject),
+              veiculoId: veiculoId,
+              combustivel: combustivel.name,
+            ),
+          );
     }
   }
 
@@ -167,6 +295,18 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
         (t) => OrderingTerm.asc(t.id),
       ]);
     final linhas = await consulta.get();
+    final combustiveis = await (_banco.select(
+      _banco.veiculoCombustiveis,
+    )..where((t) => t.excluidoEm.isNull())).get();
+    final leituras =
+        await (_banco.select(_banco.leiturasOdometro)
+              ..where((t) => t.excluidoEm.isNull())
+              ..orderBy(ordemLeituras()))
+            .get();
+    final atual = <String, int>{};
+    for (final leitura in leituras) {
+      atual.putIfAbsent(leitura.veiculoId, () => leitura.km);
+    }
     return [
       for (final linha in linhas)
         Veiculo(
@@ -179,9 +319,29 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
           ano: linha.ano,
           odometroInicialKm: linha.odometroInicialKm,
           placaNormalizada: linha.placaNormalizada,
+          tipo: TipoVeiculo.porNome(linha.tipo),
+          combustiveis: {
+            for (final c in Combustivel.values)
+              if (combustiveis.any(
+                (l) => l.veiculoId == linha.id && l.combustivel == c.name,
+              ))
+                c,
+          },
+          capacidadeTanqueMl: linha.capacidadeTanqueMl,
+          capacidadeGnvMilesimosM3: linha.capacidadeGnvMilesimosM3,
+          odometroAtualKm: atual[linha.id] ?? linha.odometroInicialKm,
         ),
     ];
   }
+
+  /// Da mais recente para a mais antiga. No mesmo instante, a gravada depois e
+  /// a correção prevalecem.
+  List<OrderingTerm Function($LeiturasOdometroTable)> ordemLeituras() => [
+    (t) => OrderingTerm.desc(t.dataHora),
+    (t) => OrderingTerm.desc(t.criadoEm),
+    (t) => OrderingTerm.desc(t.motivoCorrecao.isNotNull()),
+    (t) => OrderingTerm.desc(t.km),
+  ];
 
   @override
   Future<void> inativar(String id) async {

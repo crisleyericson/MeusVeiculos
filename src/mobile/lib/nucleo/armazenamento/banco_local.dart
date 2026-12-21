@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../funcionalidades/veiculos/dados/tabelas/registros.dart';
 import '../../funcionalidades/veiculos/dados/tabelas/veiculos.dart';
 
 part 'banco_local.g.dart';
@@ -37,14 +38,22 @@ QueryExecutor _abrirConexaoLocal() {
 ///
 /// O schema v2 preserva os registros v1 e acrescenta os campos de cadastro
 /// opcionais para permitir a leitura de legados sem inventar dados.
-@DriftDatabase(tables: [Veiculos])
+@DriftDatabase(
+  tables: [
+    Veiculos,
+    VeiculoCombustiveis,
+    LeiturasOdometro,
+    Abastecimentos,
+    Postos,
+  ],
+)
 class BancoLocal extends _$BancoLocal {
   BancoLocal() : super(_abrirConexaoLocal());
 
   BancoLocal.comExecutor(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   Future<void> _indicesPorConta() async {
     await customStatement(
@@ -85,8 +94,35 @@ class BancoLocal extends _$BancoLocal {
           );
           await _indicesPorConta();
         }
+        if (from < 4) {
+          // Somente acrescenta: nenhum valor existente é reescrito e tipo e
+          // combustíveis não são presumidos.
+          await m.addColumn(veiculos, veiculos.tipo);
+          await m.addColumn(veiculos, veiculos.capacidadeTanqueMl);
+          await m.addColumn(veiculos, veiculos.capacidadeGnvMilesimosM3);
+          await m.createTable(veiculoCombustiveis);
+          await m.createTable(leiturasOdometro);
+          await m.createTable(abastecimentos);
+          await m.createTable(postos);
+          await criarLeiturasIniciais();
+        }
+        if (from >= 4 && from < 5) {
+          // Somente acrescenta, com padrão falso: nenhum abastecimento existente
+          // passa a ser tratado como esquecido. Quem vem de versão anterior à 4
+          // já recebe a coluna ao criar a tabela acima.
+          await m.addColumn(abastecimentos, abastecimentos.esqueceuAnterior);
+        }
       });
     },
+  );
+
+  /// Cria a leitura inicial de cada veículo que tem odômetro inicial e ainda
+  /// não a possui. O id derivado do veículo torna a operação repetível.
+  Future<void> criarLeiturasIniciais() => customStatement(
+    'INSERT OR IGNORE INTO leituras_odometro '
+    '(id, issuer, subject, criado_em, atualizado_em, veiculo_id, data_hora, km, origem) '
+    "SELECT 'inicial-' || id, issuer, subject, criado_em, atualizado_em, id, criado_em, "
+    "odometro_inicial_km, 'inicial' FROM veiculos WHERE odometro_inicial_km IS NOT NULL",
   );
 
   /// Insere um veiculo minimo (usado pelos testes de durabilidade) e

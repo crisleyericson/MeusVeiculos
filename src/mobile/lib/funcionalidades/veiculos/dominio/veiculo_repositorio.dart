@@ -1,3 +1,4 @@
+import 'registros.dart';
 import 'veiculo.dart';
 import 'veiculo_regras.dart';
 
@@ -10,6 +11,10 @@ class CadastroVeiculo {
     required this.ano,
     required this.odometroInicialKm,
     String? placaNormalizada,
+    this.tipo,
+    this.combustiveis = const {},
+    this.capacidadeTanqueMl,
+    this.capacidadeGnvMilesimosM3,
   }) : placaNormalizada = VeiculoRegras.normalizarPlaca(placaNormalizada ?? ''),
        apelido = apelido.trim(),
        marca = marca.trim(),
@@ -33,6 +38,14 @@ class CadastroVeiculo {
   final int ano;
   final int odometroInicialKm;
   final String? placaNormalizada;
+
+  /// Nulo mantém o tipo e as capacidades já gravados.
+  final TipoVeiculo? tipo;
+
+  /// Vazio mantém os combustíveis já gravados.
+  final Set<Combustivel> combustiveis;
+  final int? capacidadeTanqueMl;
+  final int? capacidadeGnvMilesimosM3;
 }
 
 class CadastroVeiculoInvalido implements Exception {

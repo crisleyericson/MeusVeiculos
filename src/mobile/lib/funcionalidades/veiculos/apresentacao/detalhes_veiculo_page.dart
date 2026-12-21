@@ -1,20 +1,32 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/visual/tema.dart';
+import '../dados/registros_locais.dart';
+import '../dominio/calculo_abastecimento.dart';
+import '../dominio/registros.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_regras.dart';
-import 'formatadores_veiculo.dart';
-import 'cadastro_veiculo_page.dart';
 import '../dominio/veiculo_repositorio.dart';
+import 'abastecimento_page.dart';
+import 'cadastro_veiculo_page.dart';
+import 'componentes_veiculo.dart';
+import 'formatadores_veiculo.dart';
+import 'historico_page.dart';
+import 'odometro_page.dart';
 
 class DetalhesVeiculoPage extends StatefulWidget {
   const DetalhesVeiculoPage({
     required this.veiculo,
     this.repositorio,
+    this.registros,
     super.key,
   });
 
   final Veiculo veiculo;
   final VeiculoRepositorio? repositorio;
+
+  /// Nulo oculta odômetro e abastecimentos.
+  final RegistrosLocais? registros;
 
   @override
   State<DetalhesVeiculoPage> createState() => _DetalhesVeiculoPageState();
@@ -29,8 +41,54 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
   // fica desabilitada, para a recarga da garagem não se perder.
   bool _processando = false;
 
+  List<Leitura> _leituras = const [];
+  List<Abastecimento> _abastecimentos = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarRegistros();
+  }
+
+  Future<void> _carregarRegistros() async {
+    final registros = widget.registros;
+    if (registros == null) return;
+    try {
+      final leituras = await registros.listarLeituras(_veiculo.id);
+      final abastecimentos = await registros.listarAbastecimentos(_veiculo.id);
+      if (!mounted) return;
+      setState(() {
+        _leituras = leituras;
+        _abastecimentos = abastecimentos;
+      });
+    } catch (_) {
+      // O cadastro continua visível; as telas de registro informam a falha.
+    }
+  }
+
+  /// Relê o veículo e os registros depois de uma tela que pode alterá-los.
+  Future<void> _atualizar() async {
+    final atual = (await widget.repositorio!.listarAtivos())
+        .where((v) => v.id == _veiculo.id)
+        .firstOrNull;
+    if (!mounted) return;
+    setState(() {
+      _alterado = true;
+      if (atual != null) _veiculo = atual;
+    });
+    await _carregarRegistros();
+  }
+
+  Future<void> _abrir(Widget tela) async {
+    await Navigator.push<Object?>(
+      context,
+      MaterialPageRoute(builder: (_) => tela),
+    );
+    if (mounted) await _atualizar();
+  }
+
   Future<void> _editar() async {
-    final atualizado = await Navigator.push<Object?>(
+    final salvo = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
         builder: (_) => CadastroVeiculoPage(
@@ -39,21 +97,45 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
         ),
       ),
     );
-    if (atualizado is! CadastroVeiculo || !mounted) return;
+    if (salvo is! CadastroVeiculo || !mounted) return;
+    final informouTipo = salvo.tipo != null;
     setState(() {
       _alterado = true;
       _veiculo = Veiculo(
         id: _veiculo.id,
         ativo: _veiculo.ativo,
         principal: _veiculo.principal,
-        apelido: atualizado.apelido,
-        marca: atualizado.marca,
-        modelo: atualizado.modelo,
-        ano: atualizado.ano,
-        odometroInicialKm: atualizado.odometroInicialKm,
-        placaNormalizada: atualizado.placaNormalizada,
+        apelido: salvo.apelido,
+        marca: salvo.marca,
+        modelo: salvo.modelo,
+        ano: salvo.ano,
+        odometroInicialKm:
+            _veiculo.odometroInicialKm ?? salvo.odometroInicialKm,
+        placaNormalizada: salvo.placaNormalizada,
+        tipo: salvo.tipo ?? _veiculo.tipo,
+        combustiveis: salvo.combustiveis.isEmpty
+            ? _veiculo.combustiveis
+            : salvo.combustiveis,
+        capacidadeTanqueMl: informouTipo
+            ? salvo.capacidadeTanqueMl
+            : _veiculo.capacidadeTanqueMl,
+        capacidadeGnvMilesimosM3: informouTipo
+            ? salvo.capacidadeGnvMilesimosM3
+            : _veiculo.capacidadeGnvMilesimosM3,
+        odometroAtualKm: _veiculo.odometroAtualKm ?? salvo.odometroInicialKm,
       );
     });
+    if (widget.registros != null) await _atualizar();
+  }
+
+  Future<void> _abastecer() async {
+    await abrirAbastecimento(
+      context,
+      repositorio: widget.repositorio!,
+      registros: widget.registros!,
+      veiculo: _veiculo,
+    );
+    if (mounted) await _atualizar();
   }
 
   @override
@@ -192,31 +274,136 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
               ),
           ],
         ),
+        bottomNavigationBar:
+            widget.registros == null || repositorio == null || !veiculo.ativo
+            ? null
+            : SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                  child: FilledButton.icon(
+                    onPressed: _abastecer,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Abastecer'),
+                  ),
+                ),
+              ),
         body: ListView(
           padding: const EdgeInsets.all(24),
-          children: [
-            _campo('Apelido', veiculo.apelido),
-            _campo('Marca', veiculo.marca),
-            _campo('Modelo', veiculo.modelo),
-            _campo('Ano', veiculo.ano?.toString()),
-            _campo(
-              'Odômetro inicial',
-              formatarOdometro(veiculo.odometroInicialKm),
-            ),
-            _campo(
-              'Placa',
-              veiculo.placaNormalizada == null
-                  ? null
-                  : VeiculoRegras.formatarPlaca(veiculo.placaNormalizada!),
-            ),
-          ],
+          children: _conteudo(veiculo),
         ),
       ),
     );
   }
 
-  Widget _campo(String rotulo, String? valor) => ListTile(
-    title: Text(rotulo),
-    subtitle: Text(valor?.isNotEmpty == true ? valor! : 'Não informado'),
-  );
+  List<Widget> _conteudo(Veiculo veiculo) {
+    final registros = widget.registros;
+    final atual = _leituras.firstOrNull;
+    final ultimo = _abastecimentos.firstOrNull;
+    const secundario = TextStyle(color: Visual.secundario);
+    final placa = veiculo.placaNormalizada;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(
+          children: [
+            LogoMarca(veiculo.marca, tipo: veiculo.tipo, tamanho: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                [
+                  '${veiculo.marca ?? 'Não informado'} ${veiculo.modelo ?? ''}${veiculo.ano == null ? '' : ' · ${veiculo.ano}'}',
+                  [
+                    if (placa != null) VeiculoRegras.formatarPlaca(placa),
+                    ?veiculo.tipo?.rotulo,
+                  ].join(' · '),
+                ].where((linha) => linha.isNotEmpty).join('\n'),
+                style: secundario,
+              ),
+            ),
+          ],
+        ),
+      ),
+      Cartao(
+        filhos: [
+          const Text('Odômetro atual', style: secundario),
+          Text(
+            formatarOdometro(veiculo.odometroAtualKm),
+            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800),
+          ),
+          if (atual != null)
+            Text(
+              '${atual.origem.rotulo} em ${formatarData(atual.dataHora)}',
+              style: secundario,
+            ),
+          if (registros != null && veiculo.ativo) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () =>
+                  _abrir(OdometroPage(registros: registros, veiculo: veiculo)),
+              child: const Text('Atualizar odômetro'),
+            ),
+          ],
+        ],
+      ),
+      if (registros != null && widget.repositorio != null)
+        Cartao(
+          aoTocar: () => _abrir(
+            HistoricoPage(
+              repositorio: widget.repositorio!,
+              registros: registros,
+              veiculo: veiculo,
+            ),
+          ),
+          filhos: [
+            const Text('Último abastecimento', style: secundario),
+            if (ultimo == null)
+              const Text('Nenhum ainda.')
+            else ...[
+              Text(
+                formatarReais(ultimo.totalCentavos),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '${ultimo.combustivel.rotulo} · ${formatarDecimal(ultimo.quantidadeMilesimos, 3)} ${ultimo.combustivel.unidade} · ${formatarReais3(ultimo.precoMilesimos)}/${ultimo.combustivel.unidade}',
+                style: secundario,
+              ),
+            ],
+            const SizedBox(height: 8),
+            const Text(
+              'Ver histórico ›',
+              style: TextStyle(
+                color: Visual.azulClaro,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      Cartao(
+        filhos: [
+          const Text('Combustíveis', style: secundario),
+          Text(
+            veiculo.combustiveis.isEmpty
+                ? 'Não informado'
+                : veiculo.combustiveis.map((c) => c.rotulo).join(', '),
+          ),
+          if (veiculo.capacidadeTanqueMl != null)
+            Text(
+              'Tanque: ${_capacidade(veiculo.capacidadeTanqueMl!)} L',
+              style: secundario,
+            ),
+          if (veiculo.capacidadeGnvMilesimosM3 != null)
+            Text(
+              'Cilindro GNV: ${_capacidade(veiculo.capacidadeGnvMilesimosM3!)} m³',
+              style: secundario,
+            ),
+        ],
+      ),
+    ];
+  }
+
+  static String _capacidade(int milesimos) =>
+      formatarDecimal(milesimos, 3).replaceFirst(RegExp(r',?0+$'), '');
 }

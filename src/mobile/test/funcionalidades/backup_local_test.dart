@@ -74,6 +74,9 @@ void main() {
       'ano': 2013,
       'odometroInicialKm': 100000,
       'placaNormalizada': 'ABC1D23',
+      'tipo': null,
+      'capacidadeTanqueMl': null,
+      'capacidadeGnvMilesimosM3': null,
     });
     expect(dados.last['ativo'], isFalse);
   });
@@ -180,7 +183,7 @@ void main() {
       utf8.encode('{"formato":'),
       arquivo([]),
       arquivo({...valido, 'formato': 'outro'}),
-      arquivo({...valido, 'versao': 2}),
+      arquivo({...valido, 'versao': 3}),
       arquivo({...valido, 'veiculos': null}),
       for (final troca in <Map<String, Object?>>[
         {'id': ''},
@@ -211,6 +214,6 @@ void main() {
         .into(origem.veiculos)
         .insert(VeiculosCompanion.insert(id: 'antigo', ano: const Value(null)));
     final exportado = await backup.exportar();
-    expect(backup.ler(exportado.bytes), hasLength(3));
+    expect(backup.ler(exportado.bytes).veiculos, hasLength(3));
   });
 }

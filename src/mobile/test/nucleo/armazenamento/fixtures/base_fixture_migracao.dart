@@ -33,14 +33,14 @@ class BaseFixtureMigracao extends _$BaseFixtureMigracao {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) => m.createAll(),
-        onUpgrade: (Migrator m, int from, int to) async {
-          if (from < 2) {
-            await m.addColumn(
-              itensFixtureMigracao,
-              itensFixtureMigracao.observacao,
-            );
-          }
-        },
-      );
+    onCreate: (Migrator m) => m.createAll(),
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.addColumn(
+          itensFixtureMigracao,
+          itensFixtureMigracao.observacao,
+        );
+      }
+    },
+  );
 }

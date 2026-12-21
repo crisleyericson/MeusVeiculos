@@ -55,10 +55,7 @@ void main() {
       final env = ConfiguracaoAmbiente.desenvolvimento;
       expect(env.issuer, equals('https://localhost:7443/'));
       expect(env.clientId, equals('meusveiculos-mobile-local'));
-      expect(
-        env.redirectUrl,
-        'com.meusveiculos.local:/oauth2redirect',
-      );
+      expect(env.redirectUrl, 'com.meusveiculos.local:/oauth2redirect');
       expect(env.scopes, ['openid', 'offline_access']);
       expect(env.permiteAutenticacao, isTrue);
       expect(

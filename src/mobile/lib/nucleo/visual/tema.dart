@@ -38,6 +38,12 @@ abstract final class Visual {
         contentTextStyle: TextStyle(color: texto, fontFamily: 'Manrope'),
         behavior: SnackBarBehavior.floating,
       ),
+      chipTheme: ChipThemeData(
+        selectedColor: azul,
+        checkmarkColor: texto,
+        side: const BorderSide(color: borda),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
       textTheme: base.textTheme.apply(bodyColor: texto, displayColor: texto),
       appBarTheme: const AppBarTheme(
         backgroundColor: fundo,

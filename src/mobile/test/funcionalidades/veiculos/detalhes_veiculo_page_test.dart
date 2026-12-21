@@ -46,7 +46,7 @@ void main() {
       ),
     );
 
-    expect(find.text('ABC-1234'), findsOneWidget);
+    expect(find.textContaining('ABC-1234'), findsOneWidget);
   });
 
   testWidgets('abre edição e retorna o cadastro atualizado', (tester) async {
