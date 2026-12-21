@@ -4,15 +4,95 @@ import '../../../nucleo/visual/tema.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/registros.dart';
 import '../dominio/veiculo.dart';
+import '../dominio/calculo_abastecimento.dart';
+import 'campo_numero.dart';
 import 'componentes_veiculo.dart';
 import 'formatadores_veiculo.dart';
 
-/// Mensagem de uma leitura recusada, com os limites aceitos.
+String _quando(DateTime d) => '${formatarData(d)} ${formatarHora(d)}';
+
+String _descreverLeitura(Leitura l) =>
+    '${formatarOdometro(l.km)} em ${_quando(l.dataHora)} (${l.origem.rotulo})';
+
+/// Mensagem de uma leitura recusada, com as leituras que conflitam.
 String mensagemOdometro(OdometroRecusado e) => [
-  if (e.minimo != null) 'A leitura anterior é ${formatarOdometro(e.minimo)}.',
-  if (e.maximo != null) 'A leitura seguinte é ${formatarOdometro(e.maximo)}.',
+  if (e.km != null && e.dataHora != null)
+    'Você informou ${formatarOdometro(e.km)} em ${_quando(e.dataHora!)}.',
+  if (e.anterior != null)
+    'Leitura anterior: ${_descreverLeitura(e.anterior!)}.',
+  if (e.maximo != null) 'Leitura seguinte: ${_descreverLeitura(e.posterior!)}.',
   'Para registrar outro valor, marque a correção e informe o motivo.',
 ].join(' ');
+
+enum AcaoConflito { ajustarDataInicial, corrigir, revisar }
+
+/// Diálogo de conflito de odômetro. Não altera nada: devolve a escolha, e o
+/// formulário de quem chamou continua como estava.
+Future<AcaoConflito?> mostrarConflitoOdometro(
+  BuildContext context,
+  OdometroRecusado e,
+) {
+  final sugestao = e.sugestaoDataInicial;
+  final inicial = e.posterior?.origem == OrigemLeitura.inicial
+      ? e.posterior
+      : null;
+  return showDialog<AcaoConflito>(
+    context: context,
+    builder: (contexto) => AlertDialog(
+      title: const Text('Odômetro em conflito'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (e.km != null && e.dataHora != null)
+              Text(
+                'Informado: ${formatarOdometro(e.km)} em ${_quando(e.dataHora!)}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            const SizedBox(height: 12),
+            if (e.anterior != null)
+              Text('Leitura anterior\n${_descreverLeitura(e.anterior!)}'),
+            if (e.posterior != null) ...[
+              const SizedBox(height: 8),
+              Text('Leitura seguinte\n${_descreverLeitura(e.posterior!)}'),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              sugestao != null && inicial != null
+                  ? 'O valor é coerente com a leitura inicial; só a data dela '
+                        '(${formatarData(inicial.dataHora)}) vem depois do '
+                        'lançamento. Você pode ajustar essa data sem alterar '
+                        'os quilômetros.'
+                  : 'Para registrar este valor, marque a correção e informe o '
+                        'motivo, ou revise o odômetro e a data.',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (sugestao != null)
+          FilledButton(
+            key: const Key('ajustar_data_inicial'),
+            onPressed: () =>
+                Navigator.pop(contexto, AcaoConflito.ajustarDataInicial),
+            child: Text(
+              'Ajustar a data da leitura inicial para ${formatarData(sugestao)}',
+            ),
+          ),
+        TextButton(
+          key: const Key('registrar_correcao'),
+          onPressed: () => Navigator.pop(contexto, AcaoConflito.corrigir),
+          child: const Text('Registrar como correção'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(contexto, AcaoConflito.revisar),
+          child: const Text('Revisar'),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Nova leitura e histórico do odômetro (GAR-05).
 class OdometroPage extends StatefulWidget {
@@ -65,7 +145,7 @@ class _OdometroPageState extends State<OdometroPage> {
   }
 
   Future<void> _salvar() async {
-    final km = int.tryParse(_km.text.trim());
+    final km = lerInteiro(_km.text);
     final falta = km == null || km < 0
         ? 'Informe um odômetro válido.'
         : _correcao && _motivo.text.trim().isEmpty
@@ -79,6 +159,7 @@ class _OdometroPageState extends State<OdometroPage> {
       _salvando = true;
       _erro = null;
     });
+    OdometroRecusado? conflito;
     try {
       await widget.registros.registrarLeitura(
         widget.veiculo.id,
@@ -95,12 +176,54 @@ class _OdometroPageState extends State<OdometroPage> {
       await _carregar();
     } on OdometroRecusado catch (e) {
       _erro = mensagemOdometro(e);
+      conflito = e;
     } on RegistroInvalido catch (e) {
       _erro = e.mensagem;
     } catch (_) {
       _erro = 'Não foi possível salvar a leitura.';
     }
     if (mounted) setState(() => _salvando = false);
+    if (conflito == null || !mounted) return;
+    final acao = await mostrarConflitoOdometro(context, conflito);
+    if (!mounted) return;
+    if (acao == AcaoConflito.corrigir) {
+      setState(() => _correcao = true);
+    } else if (acao == AcaoConflito.ajustarDataInicial) {
+      await _ajustarDataInicial(conflito.sugestaoDataInicial!);
+      if (mounted) await _salvar();
+    }
+  }
+
+  /// Altera só a data da leitura inicial; o formulário continua preenchido.
+  Future<void> _ajustarDataInicial(DateTime data) async {
+    try {
+      await widget.registros.ajustarDataLeituraInicial(widget.veiculo.id, data);
+      if (mounted) setState(() => _erro = null);
+      await _carregar();
+    } on OdometroRecusado catch (e) {
+      if (mounted) setState(() => _erro = mensagemOdometro(e));
+    } on RegistroInvalido catch (e) {
+      if (mounted) setState(() => _erro = e.mensagem);
+    }
+  }
+
+  Future<void> _editarDataInicial(Leitura leitura) async {
+    final nova = await showDatePicker(
+      context: context,
+      initialDate: leitura.dataHora,
+      firstDate: DateTime(1990),
+      lastDate: DateTime.now(),
+    );
+    if (nova == null) return;
+    await _ajustarDataInicial(
+      DateTime(
+        nova.year,
+        nova.month,
+        nova.day,
+        leitura.dataHora.hour,
+        leitura.dataHora.minute,
+      ),
+    );
   }
 
   @override
@@ -109,11 +232,11 @@ class _OdometroPageState extends State<OdometroPage> {
     body: ListView(
       padding: const EdgeInsets.all(Visual.margem),
       children: [
-        TextField(
+        CampoNumero(
           key: const Key('campo_leitura'),
           controller: _km,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Nova leitura (km) *'),
+          rotulo: 'Nova leitura *',
+          sufixo: 'km',
         ),
         const SizedBox(height: 12),
         CampoDataHora(valor: _data, aoMudar: (v) => setState(() => _data = v)),
@@ -168,7 +291,16 @@ class _OdometroPageState extends State<OdometroPage> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  Text(formatarData(leitura.dataHora)),
+                  Text(
+                    '${formatarData(leitura.dataHora)} ${formatarHora(leitura.dataHora)}',
+                  ),
+                  if (leitura.origem == OrigemLeitura.inicial)
+                    IconButton(
+                      key: const Key('editar_data_inicial'),
+                      tooltip: 'Editar a data da leitura inicial',
+                      icon: const Icon(Icons.edit_calendar, size: 20),
+                      onPressed: () => _editarDataInicial(leitura),
+                    ),
                 ],
               ),
               Text(

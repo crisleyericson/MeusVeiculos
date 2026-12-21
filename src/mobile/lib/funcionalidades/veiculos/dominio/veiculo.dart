@@ -11,6 +11,7 @@ class Veiculo {
     this.modelo,
     this.ano,
     this.odometroInicialKm,
+    this.dataLeituraInicial,
     this.placaNormalizada,
     this.tipo,
     this.combustiveis = const {},
@@ -27,6 +28,9 @@ class Veiculo {
   final String? modelo;
   final int? ano;
   final int? odometroInicialKm;
+
+  /// Data da leitura inicial, independente da data de cadastro.
+  final DateTime? dataLeituraInicial;
   final String? placaNormalizada;
   final TipoVeiculo? tipo;
   final Set<Combustivel> combustiveis;

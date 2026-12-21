@@ -1,3 +1,5 @@
+import 'calculo_abastecimento.dart';
+
 import 'veiculo.dart';
 
 /// Valida os campos de cadastro, retornando erro específico ou null.
@@ -16,8 +18,8 @@ class VeiculoRegras {
   }
 
   static String? odometro(String valor) {
-    final numero = int.tryParse(valor.trim());
-    if (numero == null || numero < 0) return 'Informe um odômetro válido.';
+    final numero = lerInteiro(valor);
+    if (numero == null) return 'Informe um odômetro válido.';
     return null;
   }
 

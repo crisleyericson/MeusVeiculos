@@ -133,10 +133,118 @@ class Posto {
 }
 
 /// Leitura menor que a anterior ou maior que a posterior (RF-10, RN-02).
+///
+/// Traz as leituras que entram em conflito, para a mensagem e o diálogo, e a
+/// data sugerida para a leitura inicial quando só ela causa o conflito.
 class OdometroRecusado implements Exception {
-  const OdometroRecusado({this.minimo, this.maximo});
-  final int? minimo;
-  final int? maximo;
+  const OdometroRecusado({
+    this.anterior,
+    this.posterior,
+    this.km,
+    this.dataHora,
+    this.sugestaoDataInicial,
+  });
+
+  /// Leitura vigente na data informada (a mais recente até ela).
+  final Leitura? anterior;
+
+  /// Primeira leitura depois da data informada.
+  final Leitura? posterior;
+
+  /// Valor e data recusados.
+  final int? km;
+  final DateTime? dataHora;
+
+  /// Nova data da leitura inicial que tornaria o lançamento coerente.
+  final DateTime? sugestaoDataInicial;
+
+  int? get minimo => anterior?.km;
+
+  /// Uma correção posterior já rompe a sequência: não limita valores antigos.
+  int? get maximo => posterior?.motivoCorrecao == null ? posterior?.km : null;
+}
+
+/// Início do dia de [data].
+DateTime inicioDoDia(DateTime data) =>
+    DateTime(data.year, data.month, data.day);
+
+/// Sem correção, a leitura fica entre a anterior e a posterior (D1, D2).
+/// [leituras] vem da mais recente para a mais antiga. Devolve nulo se aceita.
+OdometroRecusado? avaliarLeitura(
+  List<Leitura> leituras,
+  int km,
+  DateTime dataHora, {
+  String? ignorarId,
+  bool sugerir = true,
+}) {
+  final outras = [
+    for (final l in leituras)
+      if (l.id != ignorarId) l,
+  ];
+  final anterior = outras
+      .where((l) => !l.dataHora.isAfter(dataHora))
+      .firstOrNull;
+  final posterior = outras
+      .where((l) => l.dataHora.isAfter(dataHora))
+      .lastOrNull;
+  final maximo = posterior?.motivoCorrecao == null ? posterior?.km : null;
+  if (!((anterior != null && km < anterior.km) ||
+      (maximo != null && km > maximo))) {
+    return null;
+  }
+  DateTime? sugestao;
+  final inicial = outras
+      .where((l) => l.origem == OrigemLeitura.inicial)
+      .firstOrNull;
+  if (sugerir &&
+      inicial != null &&
+      inicial.dataHora.isAfter(dataHora) &&
+      km >= inicial.km) {
+    // Só a data da inicial atrapalha se, movida para antes, a leitura passa.
+    // A inicial passa a anteceder tudo: o novo lançamento e as demais leituras.
+    final primeira = outras
+        .where((l) => l.id != inicial.id)
+        .map((l) => l.dataHora)
+        .fold(dataHora, (a, b) => b.isBefore(a) ? b : a);
+    final candidata = inicioDoDia(primeira);
+    final movida = [
+      for (final l in leituras)
+        if (l.id == inicial.id)
+          Leitura(
+            id: l.id,
+            dataHora: candidata,
+            km: l.km,
+            origem: l.origem,
+            motivoCorrecao: l.motivoCorrecao,
+            observacao: l.observacao,
+          )
+        else
+          l,
+    ]..sort((a, b) => b.dataHora.compareTo(a.dataHora));
+    if (avaliarLeitura(movida, km, dataHora, sugerir: false) == null &&
+        avaliarLeitura(
+              movida.where((l) => l.id != inicial.id).toList(),
+              inicial.km,
+              candidata,
+              sugerir: false,
+            ) ==
+            null) {
+      sugestao = candidata;
+    }
+  }
+  return OdometroRecusado(
+    anterior: anterior,
+    posterior: posterior,
+    km: km,
+    dataHora: dataHora,
+    sugestaoDataInicial: sugestao,
+  );
+}
+
+/// Já existe um abastecimento igual (veículo, dia, km, combustível e total).
+class PossivelDuplicidade implements Exception {
+  const PossivelDuplicidade(this.existente);
+  final Abastecimento existente;
 }
 
 /// Regra não atendida; a mensagem pode ser exibida.

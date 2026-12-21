@@ -15,6 +15,7 @@ import '../../../nucleo/armazenamento/banco_local.dart' hide Veiculo;
 import '../dominio/registros.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
+import 'registros_locais.dart';
 
 /// Adaptador local do [VeiculoRepositorio] sobre Drift/SQLite.
 ///
@@ -151,6 +152,13 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
               ),
             );
         await _banco.criarLeiturasIniciais();
+        final data = cadastro.dataLeituraInicial;
+        if (data != null) {
+          // Veículo novo: a inicial é a única leitura, sem o que revalidar.
+          await (_banco.update(_banco.leiturasOdometro)
+                ..where((t) => t.id.equals('inicial-$id')))
+              .write(LeiturasOdometroCompanion(dataHora: Value(data)));
+        }
         await _gravarCombustiveis(id, cadastro.combustiveis);
       });
     } catch (e) {
@@ -210,6 +218,10 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
           ),
         );
         await _banco.criarLeiturasIniciais();
+        final data = cadastro.dataLeituraInicial;
+        if (data != null) {
+          await RegistrosLocais(this).ajustarDataLeituraInicial(id, data);
+        }
         await _gravarCombustiveis(id, cadastro.combustiveis);
       });
     } catch (e) {
@@ -304,8 +316,12 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
               ..orderBy(ordemLeituras()))
             .get();
     final atual = <String, int>{};
+    final dataInicial = <String, DateTime>{};
     for (final leitura in leituras) {
       atual.putIfAbsent(leitura.veiculoId, () => leitura.km);
+      if (leitura.origem == OrigemLeitura.inicial.name) {
+        dataInicial[leitura.veiculoId] = leitura.dataHora;
+      }
     }
     return [
       for (final linha in linhas)
@@ -318,6 +334,7 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
           modelo: linha.modelo,
           ano: linha.ano,
           odometroInicialKm: linha.odometroInicialKm,
+          dataLeituraInicial: dataInicial[linha.id],
           placaNormalizada: linha.placaNormalizada,
           tipo: TipoVeiculo.porNome(linha.tipo),
           combustiveis: {

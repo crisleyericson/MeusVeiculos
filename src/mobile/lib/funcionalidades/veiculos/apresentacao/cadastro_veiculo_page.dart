@@ -7,6 +7,7 @@ import '../dominio/registros.dart';
 import '../dominio/veiculo.dart';
 import '../dominio/veiculo_repositorio.dart';
 import '../dominio/veiculo_regras.dart';
+import 'campo_numero.dart';
 import 'componentes_veiculo.dart';
 import 'mascara_placa.dart';
 import 'seletor_marcas.dart';
@@ -41,7 +42,9 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     text: widget.veiculo?.ano?.toString() ?? '',
   );
   late final _odometro = TextEditingController(
-    text: widget.veiculo?.odometroInicialKm?.toString() ?? '',
+    text: widget.veiculo?.odometroInicialKm == null
+        ? ''
+        : formatarDecimal(widget.veiculo!.odometroInicialKm!, 0),
   );
   late final _placa = TextEditingController(
     text: MascaraPlaca.exibir(widget.veiculo?.placaNormalizada ?? ''),
@@ -64,6 +67,9 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   ];
   late TipoVeiculo? _tipo = widget.veiculo?.tipo;
   late final _combustiveis = {...?widget.veiculo?.combustiveis};
+  late DateTime _dataInicial =
+      widget.veiculo?.dataLeituraInicial ?? DateTime.now();
+  bool _dataMudou = false;
   String? _erroTipo;
   String? _erroCombustiveis;
 
@@ -81,6 +87,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
   bool _salvando = false;
   String? _erro;
   bool get _alterado =>
+      _dataMudou ||
       _tipo != widget.veiculo?.tipo ||
       !setEquals(_combustiveis, widget.veiculo?.combustiveis ?? const {}) ||
       _controles.asMap().entries.any(
@@ -179,7 +186,8 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
         marca: _marca.text,
         modelo: _modelo.text,
         ano: int.parse(_ano.text.trim()),
-        odometroInicialKm: int.parse(_odometro.text.trim()),
+        odometroInicialKm: lerInteiro(_odometro.text)!,
+        dataLeituraInicial: _dataMudou ? _dataInicial : null,
         placaNormalizada: _placa.text,
         tipo: _tipo,
         combustiveis: {..._combustiveis},
@@ -311,18 +319,25 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
       validator: (v) => VeiculoRegras.placa(v ?? ''),
     ),
     const SizedBox(height: 16),
-    TextFormField(
+    CampoNumero(
       key: const Key('campo_odometro'),
       controller: _odometro,
       readOnly: _odometroFixo,
-      keyboardType: TextInputType.number,
-      decoration: InputDecoration(
-        labelText: 'Odômetro inicial (km) *',
-        helperText: _odometroFixo
-            ? 'Somente leitura. Corrija em Odômetro.'
-            : null,
-      ),
+      rotulo: 'Odômetro inicial *',
+      sufixo: 'km',
+      ajuda: _odometroFixo ? 'Somente leitura. Corrija em Odômetro.' : null,
       validator: (v) => VeiculoRegras.odometro(v ?? ''),
+    ),
+    const SizedBox(height: 16),
+    const Text('Data da leitura inicial'),
+    const SizedBox(height: 8),
+    CampoDataHora(
+      key: const Key('campo_data_leitura_inicial'),
+      valor: _dataInicial,
+      aoMudar: (v) => setState(() {
+        _dataInicial = v;
+        _dataMudou = true;
+      }),
     ),
     const SizedBox(height: 16),
     Text(_exigeTipo ? 'Combustíveis compatíveis *' : 'Combustíveis'),
@@ -345,22 +360,22 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     ),
     if (_erroCombustiveis != null) _erroDe(_erroCombustiveis!),
     const SizedBox(height: 16),
-    TextFormField(
+    CampoNumero(
       key: const Key('campo_tanque'),
       controller: _tanque,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: const InputDecoration(labelText: 'Capacidade do tanque (L)'),
+      casas: 3,
+      rotulo: 'Capacidade do tanque',
+      sufixo: 'L',
       validator: _capacidade,
     ),
     if (_combustiveis.contains(Combustivel.gnv)) ...[
       const SizedBox(height: 16),
-      TextFormField(
+      CampoNumero(
         key: const Key('campo_cilindro'),
         controller: _cilindro,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(
-          labelText: 'Capacidade do cilindro GNV (m³)',
-        ),
+        casas: 3,
+        rotulo: 'Capacidade do cilindro GNV',
+        sufixo: 'm³',
         validator: _capacidade,
       ),
     ],
