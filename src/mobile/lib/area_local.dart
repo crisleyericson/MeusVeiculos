@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+
+import 'funcionalidades/backup/apresentacao/backup_page.dart';
+import 'funcionalidades/backup/dados/backup_local.dart';
+import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
+import 'funcionalidades/veiculos/apresentacao/garagem_page.dart';
+import 'funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
+import 'nucleo/armazenamento/banco_local.dart';
+
+/// Garagem deste aparelho: somente veículos sem proprietário. Funciona sem
+/// conta e sem rede.
+class AreaLocal extends StatefulWidget {
+  const AreaLocal({
+    super.key,
+    required this.banco,
+    this.aoAbrirConta,
+    this.sessaoExpirada = false,
+  });
+
+  final BancoLocal banco;
+
+  /// Nulo quando o ambiente não permite autenticação.
+  final VoidCallback? aoAbrirConta;
+  final bool sessaoExpirada;
+
+  @override
+  State<AreaLocal> createState() => _AreaLocalState();
+}
+
+class _AreaLocalState extends State<AreaLocal> {
+  late final VeiculoRepositorioLocal _repositorio = VeiculoRepositorioLocal(
+    widget.banco,
+  );
+  late final ControladorGaragem _controlador = ControladorGaragem(_repositorio);
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
+  }
+
+  Future<void> _abrirBackup() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BackupPage(backup: BackupLocal(_repositorio)),
+      ),
+    );
+    if (mounted) await _controlador.carregar();
+  }
+
+  @override
+  Widget build(BuildContext context) => GaragemPage(
+    controlador: _controlador,
+    repositorio: _repositorio,
+    aoAbrirBackup: _abrirBackup,
+    aoAbrirConta: widget.aoAbrirConta,
+    avisos: [
+      if (widget.sessaoExpirada)
+        ListTile(
+          leading: const Icon(Icons.lock_clock),
+          title: const Text(
+            'Sessão expirada. Entre novamente para ver os dados da conta.',
+          ),
+          trailing: TextButton(
+            onPressed: () => Navigator.pushNamed(context, '/acesso'),
+            child: const Text('Entrar'),
+          ),
+        ),
+    ],
+  );
+}

@@ -26,9 +26,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(GaragemPage), findsNothing);
-      expect(find.text('Entrar'), findsOneWidget);
-      expect(find.textContaining('temporariamente indispon?vel'), findsNothing);
+      expect(find.byType(GaragemPage), findsOneWidget);
+      expect(find.text('Sua garagem está vazia'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }

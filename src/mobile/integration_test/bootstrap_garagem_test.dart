@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
-import 'package:meus_veiculos/funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/garagem_page.dart';
 import 'package:meus_veiculos/main.dart' as app;
 import 'package:meus_veiculos/main.dart'
@@ -26,7 +25,7 @@ class _BancoTemporario extends BancoLocal {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('sem sessão mantém a garagem fechada e não usa a rede', (tester) async {
+  testWidgets('sem sessão abre a garagem local e não usa a rede', (tester) async {
     final diretorio = await Directory.systemTemp.createTemp('garagem_integracao_');
     final arquivo = File('${diretorio.path}${Platform.pathSeparator}teste.sqlite');
     final banco = _BancoTemporario(arquivo);
@@ -56,14 +55,14 @@ void main() {
     });
     for (var i = 0; i < 150; i++) {
       await tester.pump(const Duration(milliseconds: 100));
-      if (find.byType(TelaBoasVindas).evaluate().isNotEmpty) break;
+      if (find.byKey(chaveGaragemVazia).evaluate().isNotEmpty) break;
     }
     if (find.byType(MeusVeiculosApp).evaluate().isNotEmpty) {
       estadoApp = tester.state(find.byType(MeusVeiculosApp))
           as FechamentoBancoObservavel;
     }
-    expect(find.byType(TelaBoasVindas), findsOneWidget);
-    expect(find.byType(GaragemPage), findsNothing);
+    expect(find.byType(GaragemPage), findsOneWidget);
+    expect(find.byKey(chaveGaragemVazia), findsOneWidget);
     expect(NetworkPolicy.attempts, isEmpty);
   });
 

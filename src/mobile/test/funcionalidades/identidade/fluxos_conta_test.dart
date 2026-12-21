@@ -150,7 +150,7 @@ void main() {
     });
   }
 
-  testWidgets('navegação pública e acesso indisponível sem abrir garagem', (
+  testWidgets('navegação pública e acesso indisponível a partir da garagem', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -159,6 +159,8 @@ void main() {
         criarSessao: SessaoTeste.new,
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Conta'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Entrar'));
     await tester.tap(find.text('Entrar'));

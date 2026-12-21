@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'funcionalidades/backup/apresentacao/backup_page.dart';
+import 'funcionalidades/backup/dados/backup_local.dart';
 import 'funcionalidades/identidade/apresentacao/tela_alterar_senha.dart';
 import 'funcionalidades/identidade/apresentacao/tela_perfil.dart';
 import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
@@ -139,11 +141,22 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
     );
   }
 
+  Future<void> _abrirBackup() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BackupPage(backup: BackupLocal(_repositorio)),
+      ),
+    );
+    if (mounted) await _controlador.carregar();
+  }
+
   @override
   Widget build(BuildContext context) => GaragemPage(
     controlador: _controlador,
     repositorio: _repositorio,
     aoAbrirPerfil: _abrirPerfil,
+    aoAbrirBackup: _abrirBackup,
     avisos: [
       if (widget.sessao.estado == EstadoSessao.offline)
         const ListTile(

@@ -55,7 +55,7 @@ O aplicativo SHALL permitir saída explícita, revogar a sessão quando o proved
 
 #### Scenario: Saída explícita
 - **WHEN** a pessoa solicita sair da conta
-- **THEN** o aplicativo tenta revogar a sessão, remove os tokens locais e retorna ao fluxo de autenticação
+- **THEN** o aplicativo tenta revogar a sessão, remove os tokens locais e retorna à garagem local (mudança `uso-local-e-backup`)
 
 #### Scenario: Aplicativo aberto offline
 - **WHEN** o aplicativo é aberto sem internet com uma sessão local previamente válida

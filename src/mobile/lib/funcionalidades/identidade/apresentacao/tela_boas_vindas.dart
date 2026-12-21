@@ -89,11 +89,13 @@ class _TelaBoasVindasState extends State<TelaBoasVindas> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                       child: Row(
                         children: [
-                          Text(
+                          // O acesso à conta é opcional: sempre há volta.
+                          if (Navigator.canPop(context)) const BackButton(),
+                          const Text(
                             'MV',
                             style: TextStyle(
                               color: Visual.azul,
@@ -102,8 +104,8 @@ class _TelaBoasVindasState extends State<TelaBoasVindas> {
                               fontStyle: FontStyle.italic,
                             ),
                           ),
-                          SizedBox(width: 12),
-                          Expanded(
+                          const SizedBox(width: 12),
+                          const Expanded(
                             child: Text(
                               'Meus Veículos',
                               style: TextStyle(

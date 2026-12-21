@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 
 import 'area_autenticada.dart';
+import 'area_local.dart';
 import 'funcionalidades/identidade/apresentacao/tela_acesso.dart';
 import 'funcionalidades/identidade/apresentacao/tela_aceitar_convite.dart';
 import 'funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
@@ -51,7 +52,8 @@ abstract class FechamentoBancoObservavel {
 
 /// Raiz de composicao do aplicativo.
 ///
-/// Mantém a garagem fechada até existir uma identidade OIDC validada.
+/// Abre a garagem local sem exigir conta; dados de uma conta só aparecem com
+/// identidade OIDC validada.
 class MeusVeiculosApp extends StatefulWidget {
   const MeusVeiculosApp({
     super.key,
@@ -163,11 +165,9 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
     if (_inicializando) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_sessao.estado == EstadoSessao.expirado) {
-      return const TelaSessaoExpirada();
-    }
+    final expirada = _sessao.estado == EstadoSessao.expirado;
     final identidade = _sessao.identidade;
-    if (identidade != null) {
+    if (identidade != null && !expirada) {
       return AreaAutenticada(
         key: ValueKey(identidade),
         identidade: identidade,
@@ -178,7 +178,15 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
         aoAlterarSenhaConcluida: _aposAlterarSenha,
       );
     }
-    return TelaBoasVindas(falhaRestauracao: _falha, sessao: _sessao);
+    return Builder(
+      builder: (context) => AreaLocal(
+        banco: _bancoLocal,
+        sessaoExpirada: expirada,
+        aoAbrirConta: _sessao.ambiente.permiteAutenticacao
+            ? () => Navigator.pushNamed(context, '/conta')
+            : null,
+      ),
+    );
   }
 
   Future<void> _fecharBanco() async {
@@ -209,6 +217,8 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
       debugShowCheckedModeBanner: false,
       theme: Visual.tema,
       routes: {
+        '/conta': (_) =>
+            TelaBoasVindas(falhaRestauracao: _falha, sessao: _sessao),
         '/acesso': (_) => TelaAcesso(sessao: _sessao),
         '/recuperar': (_) => TelaRecuperarSenha(servico: _conta),
         '/redefinir': (_) => TelaRedefinirSenha(servico: _conta),
