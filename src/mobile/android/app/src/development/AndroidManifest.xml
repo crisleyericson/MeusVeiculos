@@ -1,9 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="MeusVeiculos Dev" tools:replace="android:label">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="MeusVeiculos Local" tools:replace="android:label"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".MainActivity" tools:node="remove" />
         <activity android:name=".DevelopmentActivity" android:exported="true"
-            android:launchMode="singleTop" android:taskAffinity=""
+            android:launchMode="singleTop"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize">
@@ -11,6 +13,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Esquema privado (RFC 8252): o código local nunca sai do aparelho. Outro app
+             pode declarar o mesmo esquema; o PKCE S256 impede o uso do código. -->
+        <activity android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AppCompat.Translucent.NoTitleBar"
+            tools:node="replace">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${redirectScheme}" />
             </intent-filter>
         </activity>
     </application>
