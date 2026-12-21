@@ -11,7 +11,7 @@ Restrições: API .NET 10/OIDC existente com Authorization Code + PKCE S256; pro
 **Goals:**
 
 - Separar composição, estado de autenticação, cliente OIDC/HTTP e armazenamento seguro, mantendo uma fronteira simples para a futura sincronização.
-- Dependências atualmente resolvidas: `flutter_appauth` 13.3.0 para OIDC em navegador externo, `flutter_secure_storage` 9.2.4 para armazenamento nativo e `http` 1.7.0 para transporte. O APK debug compilou após limpeza com as verificações AAR ativas; isso não comprova os fluxos OIDC, a segurança do callback ou a compatibilidade em todas as plataformas. A seleção e suas justificativas permanecem pendentes de revisão.
+- Dependências de identidade selecionadas e revisadas em 21/12/2026: ver "Dependências mobile".
 - Definir fluxo de navegador externo, callback Android, renovação/rotação e revogação com falhas seguras.
 - Permitir boot offline local sem exigir login online a cada abertura.
 - Definir isolamento e migração conservadora dos dados existentes antes de qualquer sincronização.
@@ -28,6 +28,87 @@ Restrições: API .NET 10/OIDC existente com Authorization Code + PKCE S256; pro
 ### Redesign aprovado
 
 Preservar a composição de boas-vindas, melhorar luminosidade e espaçamento, usar Manrope local e aplicar superfícies escuras e azul aos fluxos. Ajuda terá título e ícones; feedback diferenciará cancelamento, serviço e conectividade quando identificáveis. Formulários usarão a estrada fornecida, acesso ao código e requisitos da política real de senha. A garagem seguirá o mockup com conteúdo dinâmico e ações existentes, sem inserir o mockup como imagem nem contornar autenticação ou isolamento. Criar testes golden, responsividade e acessibilidade e revisar imagens reais no Samsung. Certificado e recuperação via Mailpit serão investigados sem instalar certificados ou alterar TLS, Production, domínio ou callback.
+
+### HTTPS Development e configuração de Production (21/12/2026)
+
+Substitui as partes correspondentes da subseção de 19/12/2026.
+
+- Certificado: `src/api/infra/dev-https.sh` emite o certificado do servidor por uma CA restrita ao nome `localhost` e destrói a chave da CA. Não há restrição por IP porque o BoringSSL do Dart a recusa. A CA pública vale para o cliente Dart, para o AppAuth (`network_security_config`, só `localhost`) e, se instalada pela pessoa, para o navegador externo.
+- Callback: substituído por "Separação de Development e Staging".
+- Scopes: `openid offline_access`, os únicos aceitos pelo servidor.
+- Production: issuer, cliente e redirect vêm de `--dart-define`; o host do App Link vem de `MEUSVEICULOS_APP_LINK_HOST`. Valores ausentes, `localhost` ou repetidos de Staging impedem a autenticação. Domínio, cliente e keystore seguem pendentes de definição.
+- Testes em aparelho usam o pacote `.itest`, pois `flutter test integration_test` substituiria e desinstalaria o app com dados reais.
+
+### Separação de Development e Staging (21/12/2026)
+
+| Ambiente | buildType | applicationId | client_id | redirect | CA local |
+|---|---|---|---|---|---|
+| Development | `development` | `….meus_veiculos.local` | `meusveiculos-mobile-local` | `com.meusveiculos.local:/oauth2redirect` | sim |
+| Staging | `staging` | `….meus_veiculos.dev` | `meusveiculos-mobile-dev` | App Link `…/mobile/callback` | não |
+| Production | `release` | `….meus_veiculos` | por `--dart-define` | App Link do build | não |
+
+- Staging mantém `.dev`: preserva dados e sessão do aparelho e o `assetlinks.json` publicado, sem deploy.
+- Development usa esquema privado (RFC 8252), alternativa aprovada pela pessoa usuária em 21/12/2026 somente para Development. O Android não verifica App Link em `localhost`, e o redirect anterior podia entregar o código local ao servidor de Staging. O esquema não usa `_`, inválido em URI.
+- A API aceita redirect não HTTPS apenas quando `ASPNETCORE_ENVIRONMENT=Development` e somente esse valor exato.
+- Risco residual: ver "Exceção aceita".
+- Rejeitados: `https://localhost` (sem retorno ao app) e reaproveitar o App Link do Staging.
+- O Gradle escolhe o ponto de entrada pelo ambiente da task e recusa `-Ptarget` do outro ambiente ou os dois ambientes na mesma execução.
+
+### Exceção aceita: esquema privado somente em Development (21/12/2026)
+
+A pessoa usuária aceitou o risco residual exclusivamente para Development; o requisito Callback seguro no Android registra a exceção.
+
+- Interceptação do código de um login iniciado pelo app: o outro aplicativo não tem o `code_verifier` (PKCE S256), e o código não vira sessão.
+- Imitação do cliente: um aplicativo que declare o mesmo esquema pode iniciar o próprio pedido com o `client_id` de Development e o próprio verificador. O PKCE não impede. Se a pessoa digitar a senha na página aberta por ele, ele recebe tokens.
+- O que limita: a API local só existe em `localhost` (com `adb reverse`), usa dados sintéticos, exige digitar a senha a cada autorização e recusa o esquema fora de Development.
+- Condições de uso: somente contas sintéticas; remover a CA e o `adb reverse` ao terminar; não reutilizar senhas reais.
+- Rever a exceção se Development passar a ter dados reais ou ficar acessível por rede.
+
+### Builds Android isolados (21/12/2026)
+
+| buildType | applicationId (sufixo) | Ponto de entrada aceito |
+|---|---|---|
+| `debug` | `.debug` | `main.dart` e alvos de teste |
+| `profile` | `.profile` | `main.dart` e alvos de teste |
+| `development` | `.local` (`.itest` com `-PpacoteTeste`) | `main_development.dart`, `integration_test/` |
+| `staging` | `.dev` | `main_staging.dart` |
+| `release` | nenhum | `main.dart` |
+
+- A validação roda na task de compilação Dart e vale para qualquer comando, inclusive `assemble`, IDE e `flutter run -t`. Substitui a recusa anterior baseada no nome das tasks.
+- `main.dart` é sempre Production: sem `--dart-define`, não autentica. Antes, Debug usava a configuração de Development num pacote sem CA nem receptor de callback.
+- Release mantém o `applicationId` do aplicativo instalado, assinado com a chave de debug. Um release com outra assinatura não o atualiza: exigiria desinstalar, com perda dos dados locais. Definir a migração antes de publicar Production.
+
+### Revisão final de código e segurança da autenticação (21/12/2026)
+
+Revisados: sessão, armazenamento, cliente autenticado, identidade, perfil, contas, área autenticada, repositório local, telas de conta, `Security.cs`, `AuthorizationHandler.cs`, login e configuração OpenIddict.
+
+Sem achado que exija mudança de código além do isolamento dos builds. Verificado: PKCE S256 obrigatório e `plain` removido, `state` e `nonce` exigidos, refresh rotativo sem tolerância a reuso, cookie de login preso à tentativa e encerrado na autorização, `returnUrl` restrito, bloqueio por tentativas, sem bypass de TLS, sem registro de tokens, escopo por `issuer`/`sub` e placa única por conta.
+
+Riscos residuais que permanecem:
+
+| Risco | Gravidade | Situação |
+|---|---|---|
+| Imitação do cliente em Development | média | aceito (acima) |
+| Logout sem rede limpa o aparelho sem revogar no servidor (sessão vale até 30 dias) | baixa | aberto |
+| Falha ao gravar após a rotação leva a reuso detectado e novo login | baixa | falha fechada |
+| `ClienteHttpAutenticado` envia o Bearer a qualquer URL HTTPS; hoje só recebe a origem da API | baixa | endurecer antes da sincronização |
+| Atomicidade da gravação nativa não comprovada | baixa | aberto |
+| ID token sem verificação de assinatura no app (recebido direto do endpoint de token por TLS) | baixa | aceitável no fluxo atual |
+| `inserirVeiculo`/`buscarVeiculoPorId` sem escopo (usados só em testes) | baixa | aberto |
+| Falha na saída local após trocar a senha mostra "serviço indisponível" | baixa | aberto |
+
+### Dependências mobile (tarefa 2.3)
+
+| Pacote | Versão | Justificativa |
+|---|---|---|
+| `flutter_appauth` (AppAuth Android 0.11.1) | 13.3.0 | OIDC com PKCE S256 em navegador externo, sobre biblioteca de referência; BSD-3. |
+| `flutter_secure_storage` | 9.2.4 | Tokens cifrados com chave do Android Keystore, atrás de `ArmazenamentoTokens`; BSD-3. |
+| `http` | 1.7.0 | Transporte mantido pelo time Dart, permite cliente injetável e `SecurityContext` restrito; BSD-3. |
+
+- Ferramentas do build limpo: Flutter 3.47.5, Dart 3.13.4, AGP 9.1.0, Kotlin 2.4.0.
+- `flutter_secure_storage` 11.2.0 existe, mas é mudança de versão principal sobre tokens já gravados: fica fora desta mudança.
+- `js` e `flutter_secure_storage_macos` (transitivas de web/macOS) constam como descontinuadas; não entram no APK Android.
+- `flutter pub get` não sinalizou avisos de segurança; não houve auditoria além disso.
 
 ### Decisões aprovadas para esta execução
 
