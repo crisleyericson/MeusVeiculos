@@ -7,6 +7,15 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositor
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
     hide Veiculo;
 
+Future<void> _tocar(WidgetTester tester, Finder alvo) async {
+  await tester.ensureVisible(alvo);
+  await tester.pumpAndSettle();
+  await tester.tap(alvo);
+  await tester.pumpAndSettle();
+}
+
+Finder _campo(String nome) => find.byKey(Key('campo_$nome'));
+
 Future<void> _preencherFormulario(
   WidgetTester tester, {
   required String apelido,
@@ -16,13 +25,25 @@ Future<void> _preencherFormulario(
   required String placa,
   required String odometro,
 }) async {
-  final campos = find.byType(TextFormField);
-  await tester.enterText(campos.at(0), apelido);
-  await tester.enterText(campos.at(1), marca);
-  await tester.enterText(campos.at(2), modelo);
-  await tester.enterText(campos.at(3), ano);
-  await tester.enterText(campos.at(4), placa);
-  await tester.enterText(campos.at(5), odometro);
+  await _tocar(tester, find.widgetWithText(ChoiceChip, 'Carro'));
+  await tester.enterText(_campo('apelido'), apelido);
+  await _tocar(tester, _campo('marca'));
+  await tester.scrollUntilVisible(
+    find.text('Outra marca'),
+    300,
+    scrollable: find.byType(Scrollable).last,
+  );
+  await _tocar(tester, find.text('Outra marca'));
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Nome da marca'),
+    marca,
+  );
+  await _tocar(tester, find.text('Usar'));
+  await tester.enterText(_campo('modelo'), modelo);
+  await tester.enterText(_campo('ano'), ano);
+  await tester.enterText(_campo('placa'), placa);
+  await tester.enterText(_campo('odometro'), odometro);
+  await _tocar(tester, find.widgetWithText(FilterChip, 'Etanol'));
 }
 
 void main() {
@@ -59,7 +80,7 @@ void main() {
     final botao = find.widgetWithText(FilledButton, 'Salvar veículo');
     expect(tester.widget<FilledButton>(botao).onPressed, isNull);
 
-    final apelido = find.byType(TextFormField).at(0);
+    final apelido = _campo('apelido');
     await tester.enterText(apelido, 'Alterado');
     await tester.pump();
     expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
@@ -68,7 +89,7 @@ void main() {
     await tester.pump();
     expect(tester.widget<FilledButton>(botao).onPressed, isNull);
 
-    await tester.enterText(find.byType(TextFormField).at(4), 'abc-1234');
+    await tester.enterText(_campo('placa'), 'abc-1234');
     await tester.pump();
     expect(tester.widget<FilledButton>(botao).onPressed, isNull);
   });
@@ -100,8 +121,7 @@ void main() {
         placa: 'abc1234',
         odometro: '200',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Salvar veículo'));
-      await tester.pumpAndSettle();
+      await _tocar(tester, find.widgetWithText(FilledButton, 'Salvar veículo'));
 
       expect(
         find.text('Já existe um veículo cadastrado com esta placa.'),
@@ -115,7 +135,7 @@ void main() {
       expect(find.text('MarcaDup'), findsOneWidget);
       expect(find.text('ModeloDup'), findsOneWidget);
       expect(find.text('2013'), findsOneWidget);
-      expect(find.text('abc1234'), findsOneWidget);
+      expect(find.text('ABC-1234'), findsOneWidget);
       expect(find.text('200'), findsOneWidget);
 
       expect(await repositorio.listarAtivos(), hasLength(1));
@@ -153,9 +173,12 @@ void main() {
       // Provoca uma falha real (não relacionada a duplicidade) fechando o
       // banco antes do salvamento, forçando o repositório real a lançar algo
       // diferente de PlacaDuplicada.
+      final salvar = find.widgetWithText(FilledButton, 'Salvar veículo');
+      await tester.ensureVisible(salvar);
+      await tester.pumpAndSettle();
       await banco.close();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Salvar veículo'));
+      await tester.tap(salvar);
       await tester.pumpAndSettle();
 
       expect(

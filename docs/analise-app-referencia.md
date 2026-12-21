@@ -8,6 +8,8 @@ A análise foi feita sobre dois artefatos distintos. **Não presumir que são a 
 
 ### Artefato 1 — analisado sem JADX (histórico, mantido para rastreabilidade)
 
+> **Correção (21/12/2026):** este arquivo (`drivvo.apk`, SHA-256 `c4a3ae2e…`) é, na verdade, o **Aptoide** (`cm.aptoide.pt` 10.0.4), confirmado com JADX. Não é o Drivvo; as conclusões do Artefato 2 não dependem dele.
+
 - Arquivo: `<artefato-local>/drivvo.apk`
 - SHA-256: `c4a3ae2e8433dac48a6a2ca8cac8fce7f6c37d158e07c75c430b0330576472a1`
 - Tamanho: 23.247.402 bytes

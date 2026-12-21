@@ -38,18 +38,9 @@ class VeiculoRegras {
 
   static String formatarPlaca(String placa) {
     final normalizada = normalizarPlaca(placa)!;
-    return RegExp(r'^[A-Z]{3}[0-9]{4}$').hasMatch(normalizada)
+    return RegExp(r'^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$').hasMatch(normalizada)
         ? '${normalizada.substring(0, 3)}-${normalizada.substring(3)}'
         : normalizada;
-  }
-
-  static String? odometroEdicao(String valor, int? atual) {
-    final erro = odometro(valor);
-    if (erro != null) return erro;
-    final informado = int.parse(valor.trim());
-    return atual != null && informado < atual
-        ? 'O odômetro não pode ser menor que o valor atual.'
-        : null;
   }
 
   static int comparar(Veiculo a, Veiculo b) {

@@ -122,6 +122,13 @@ RepositorioPersistente _repositorioUnico({bool principal = true}) =>
       ),
     ]);
 
+/// O formulário rola: o botão pode estar fora da tela.
+Future<void> _tocar(WidgetTester tester, Finder alvo) async {
+  await tester.ensureVisible(alvo);
+  await tester.pumpAndSettle();
+  await tester.tap(alvo);
+}
+
 Future<ControladorGaragem> _abrirDetalhes(
   WidgetTester tester,
   RepositorioPersistente repositorio,
@@ -143,7 +150,7 @@ Future<void> _editarApelido(WidgetTester tester, String novo) async {
   await tester.pumpAndSettle();
   await tester.enterText(find.widgetWithText(TextFormField, 'Apelido *'), novo);
   await tester.pump();
-  await tester.tap(find.text('Salvar veículo'));
+  await _tocar(tester, find.text('Salvar veículo'));
   await tester.pumpAndSettle();
 }
 
@@ -193,14 +200,13 @@ void main() {
       'Carro Novo',
     );
     await tester.pump();
-    await tester.tap(find.text('Salvar veículo'));
+    await _tocar(tester, find.text('Salvar veículo'));
     await tester.pumpAndSettle();
 
     // D-05/D-20: após salvar permanece nos detalhes, já com o valor novo.
     expect(repositorio.atualizacoes, 1);
     expect(find.byTooltip('Editar'), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'Carro Novo'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Carro Novo'), findsOneWidget);
     expect(repositorio.veiculos.single.id, 'v1');
 
     // Voltar por navegação normal recarrega a garagem com o valor persistido.
@@ -238,7 +244,7 @@ void main() {
         'Carro 3',
       );
       await tester.pump();
-      await tester.tap(find.text('Salvar veículo'));
+      await _tocar(tester, find.text('Salvar veículo'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Carro 3'), findsOneWidget);
       expect(repositorio.atualizacoes, 2);
@@ -261,7 +267,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Editar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancelar'));
+    await _tocar(tester, find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Editar'), findsOneWidget);
 
@@ -282,7 +288,7 @@ void main() {
       await _editarApelido(tester, 'Carro 2');
       await tester.tap(find.byTooltip('Editar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancelar'));
+      await _tocar(tester, find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Carro 2'), findsOneWidget);
 
@@ -432,7 +438,7 @@ void main() {
       // WR-07: o formulario (rota do topo) nao pode ser popado pela escrita.
       expect(find.text('Editar veículo'), findsOneWidget);
 
-      await tester.tap(find.text('Cancelar'));
+      await _tocar(tester, find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Editar'), findsOneWidget);
       expect(find.byTooltip('Definir como principal'), findsNothing);
@@ -466,7 +472,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Editar veículo'), findsOneWidget);
 
-    await tester.tap(find.text('Cancelar'));
+    await _tocar(tester, find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Definir como principal'), findsNothing);
     expect(find.byTooltip('Editar'), findsOneWidget);

@@ -75,32 +75,35 @@ void main() {
     expect(controlador.estado, isNot(isA<GaragemVazia>()));
   });
 
-  test('mensagem de erro e PT-BR e nao vaza caminho, SQL nem dado pessoal', () async {
-    final controlador = ControladorGaragem(
-      _RepositorioFake([
-        Exception(
-          r'SqliteException(14): Users\Example\AppData\meus_veiculos.sqlite, '
-          'SELECT * FROM veiculos WHERE placa = ABC1D23',
-        ),
-      ]),
-    );
-    await Future<void>.delayed(Duration.zero);
+  test(
+    'mensagem de erro e PT-BR e nao vaza caminho, SQL nem dado pessoal',
+    () async {
+      final controlador = ControladorGaragem(
+        _RepositorioFake([
+          Exception(
+            r'SqliteException(14): Users\Example\AppData\meus_veiculos.sqlite, '
+            'SELECT * FROM veiculos WHERE placa = ABC1D23',
+          ),
+        ]),
+      );
+      await Future<void>.delayed(Duration.zero);
 
-    final mensagem = (controlador.estado as GaragemComErro).mensagem;
-    expect(mensagem, mensagemErroLeituraGaragem);
-    expect(mensagem, contains('Não foi possível'));
-    for (final proibido in [
-      r'C:\',
-      'Users',
-      '.sqlite',
-      'SELECT',
-      'Sqlite',
-      'ABC1D23',
-      'Maria',
-    ]) {
-      expect(mensagem, isNot(contains(proibido)));
-    }
-  });
+      final mensagem = (controlador.estado as GaragemComErro).mensagem;
+      expect(mensagem, mensagemErroLeituraGaragem);
+      expect(mensagem, contains('Não foi possível'));
+      for (final proibido in [
+        r'C:\',
+        'Users',
+        '.sqlite',
+        'SELECT',
+        'Sqlite',
+        'ABC1D23',
+        'Maria',
+      ]) {
+        expect(mensagem, isNot(contains(proibido)));
+      }
+    },
+  );
 
   test('tentar novamente rele o repositorio e se recupera do erro', () async {
     final repositorio = _RepositorioFake([

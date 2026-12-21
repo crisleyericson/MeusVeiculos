@@ -57,8 +57,8 @@ class _BackupPageState extends State<BackupPage> {
   Future<String?> _restaurar() async {
     final bytes = await widget.seletor.abrir();
     if (bytes == null) return null;
-    final registros = widget.backup.ler(bytes);
-    final previa = await widget.backup.prever(registros);
+    final conteudo = widget.backup.ler(bytes);
+    final previa = await widget.backup.prever(conteudo);
     if (!mounted) return null;
     // Nada está em andamento enquanto a pessoa decide: sem indicador animado.
     setState(() => _confirmando = true);
@@ -70,7 +70,7 @@ class _BackupPageState extends State<BackupPage> {
     setState(() => _confirmando = false);
     if (substituir == null) return null;
     final feito = await widget.backup.restaurar(
-      registros,
+      conteudo,
       substituir: substituir,
     );
     return [
@@ -79,6 +79,10 @@ class _BackupPageState extends State<BackupPage> {
       if (feito.substituidos > 0) 'Substituídos: ${feito.substituidos}.',
       if (feito.mantidos > 0) 'Mantidos: ${feito.mantidos}.',
       if (feito.ignorados > 0) 'Ignorados por conflito: ${feito.ignorados}.',
+      if (feito.descartados > 0)
+        'Lançamentos não restaurados por contrariar a ordem do odômetro: ${feito.descartados}.',
+      if (feito.registrosNovos > 0)
+        'Lançamentos acrescentados: ${feito.registrosNovos}.',
     ].join(' ');
   }
 
@@ -155,6 +159,12 @@ class _ConfirmacaoRestauracaoState extends State<_ConfirmacaoRestauracao> {
           children: [
             Text('Novos neste aparelho: ${previa.adicionados}'),
             Text('Já existentes: ${previa.mantidos}'),
+            if (previa.descartados > 0)
+              Text(
+                'Fora de ordem do odômetro (não serão restaurados): ${previa.descartados}',
+              ),
+            if (previa.registrosNovos > 0)
+              Text('Lançamentos novos: ${previa.registrosNovos}'),
             if (previa.ignorados > 0)
               Text('Com conflito (serão ignorados): ${previa.ignorados}'),
             const SizedBox(height: 12),

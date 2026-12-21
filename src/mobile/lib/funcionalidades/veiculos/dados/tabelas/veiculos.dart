@@ -38,6 +38,12 @@ class Veiculos extends Table {
 
   TextColumn get placaNormalizada => text().nullable()();
 
+  TextColumn get tipo => text().nullable()();
+
+  IntColumn get capacidadeTanqueMl => integer().nullable()();
+
+  IntColumn get capacidadeGnvMilesimosM3 => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

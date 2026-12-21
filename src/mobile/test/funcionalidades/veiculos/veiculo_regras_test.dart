@@ -47,7 +47,7 @@ void main() {
     expect(VeiculoRegras.placa('ABC-12É4'), isNotNull);
     expect(VeiculoRegras.placa(''), isNull);
     expect(VeiculoRegras.formatarPlaca('abc1234'), 'ABC-1234');
-    expect(VeiculoRegras.formatarPlaca('abc1d23'), 'ABC1D23');
+    expect(VeiculoRegras.formatarPlaca('abc1d23'), 'ABC-1D23');
   });
 
   test('ordena sem distinção de caixa e desempata por id', () {

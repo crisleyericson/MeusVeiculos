@@ -15,8 +15,7 @@ void main() {
         apiUrl: ambiente.apiUrl,
         clienteHttp: ClienteHttpsDevelopment(),
       ),
-      criarContaServico: () =>
-          ContaServico(cliente: ClienteHttpsDevelopment()),
+      criarContaServico: () => ContaServico(cliente: ClienteHttpsDevelopment()),
       criarClientePerfil: ClienteHttpsDevelopment.new,
     ),
   );
