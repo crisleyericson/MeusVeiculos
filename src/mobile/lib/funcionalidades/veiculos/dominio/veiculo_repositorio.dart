@@ -10,6 +10,7 @@ class CadastroVeiculo {
     required String modelo,
     required this.ano,
     required this.odometroInicialKm,
+    this.dataLeituraInicial,
     String? placaNormalizada,
     this.tipo,
     this.combustiveis = const {},
@@ -26,6 +27,13 @@ class CadastroVeiculo {
       'ano': VeiculoRegras.ano(ano.toString()),
       'odometroInicialKm': VeiculoRegras.odometro(odometroInicialKm.toString()),
       'placaNormalizada': VeiculoRegras.placa(this.placaNormalizada ?? ''),
+      'dataLeituraInicial':
+          dataLeituraInicial != null &&
+              dataLeituraInicial!.isAfter(
+                DateTime.now().add(const Duration(minutes: 1)),
+              )
+          ? 'A data da leitura inicial não pode ser futura.'
+          : null,
     }..removeWhere((_, valor) => valor == null);
     if (erros.isNotEmpty) {
       throw CadastroVeiculoInvalido(erros.cast<String, String>());
@@ -37,6 +45,10 @@ class CadastroVeiculo {
   final String modelo;
   final int ano;
   final int odometroInicialKm;
+
+  /// Data efetiva da leitura inicial, independente do cadastro. Nulo usa agora
+  /// no cadastro novo e mantém a data gravada na edição.
+  final DateTime? dataLeituraInicial;
   final String? placaNormalizada;
 
   /// Nulo mantém o tipo e as capacidades já gravados.

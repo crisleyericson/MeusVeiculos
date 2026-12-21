@@ -74,23 +74,43 @@ class RegistrosLocais {
   }) async {
     if (km < 0) throw const RegistroInvalido('Informe um odômetro válido.');
     if (motivoCorrecao != null) return;
-    final leituras = [
-      for (final l in await _leituras(veiculoId))
-        if (l.id != ignorarId) l,
-    ];
-    final anterior = leituras
-        .where((l) => !l.dataHora.isAfter(dataHora))
-        .firstOrNull;
-    final posterior = leituras
-        .where((l) => l.dataHora.isAfter(dataHora))
-        .lastOrNull;
-    // Uma correção posterior já rompe a sequência: não limita valores antigos.
-    final maximo = posterior?.motivoCorrecao == null ? posterior?.km : null;
-    if ((anterior != null && km < anterior.km) ||
-        (maximo != null && km > maximo)) {
-      throw OdometroRecusado(minimo: anterior?.km, maximo: maximo);
-    }
+    final recusa = avaliarLeitura(
+      await listarLeituras(veiculoId),
+      km,
+      dataHora,
+      ignorarId: ignorarId,
+    );
+    if (recusa != null) throw recusa;
   }
+
+  /// Altera só a data da leitura inicial, que é independente do cadastro do
+  /// veículo. A sequência é revalidada e nenhuma outra leitura é tocada.
+  Future<void> ajustarDataLeituraInicial(String veiculoId, DateTime dataHora) =>
+      _banco.transaction(() async {
+        await _exigirVeiculo(veiculoId);
+        final data = _dataHora(dataHora);
+        final inicial = (await listarLeituras(veiculoId))
+            .where((l) => l.origem == OrigemLeitura.inicial)
+            .firstOrNull;
+        if (inicial == null) {
+          throw const RegistroInvalido('O veículo não tem leitura inicial.');
+        }
+        await _validarLeitura(
+          veiculoId,
+          inicial.km,
+          data,
+          motivoCorrecao: inicial.motivoCorrecao,
+          ignorarId: inicial.id,
+        );
+        await (_banco.update(
+          _banco.leiturasOdometro,
+        )..where((t) => t.id.equals(inicial.id))).write(
+          LeiturasOdometroCompanion(
+            dataHora: Value(data),
+            atualizadoEm: Value(_agora()),
+          ),
+        );
+      });
 
   Future<void> registrarLeitura(
     String veiculoId, {
@@ -170,6 +190,7 @@ class RegistrosLocais {
     String veiculoId,
     DadosAbastecimento dados, {
     String? id,
+    bool confirmouDuplicidade = false,
   }) => _banco.transaction(() async {
     await _exigirVeiculo(veiculoId);
     final data = _dataHora(dados.dataHora);
@@ -212,6 +233,27 @@ class RegistrosLocais {
             _banco.leiturasOdometro,
           )..where((t) => t.abastecimentoId.equals(id))).getSingleOrNull();
     final motivo = _opcional(dados.motivoCorrecao);
+
+    // Editar outro campo não reavalia a duplicidade de um registro já aceito.
+    final chaveMudou =
+        anterior == null ||
+        leitura?.km != dados.km ||
+        anterior.combustivel != dados.combustivel.name ||
+        anterior.totalCentavos != dados.totalCentavos ||
+        inicioDoDia(anterior.dataHora) != inicioDoDia(data);
+    if (!confirmouDuplicidade && chaveMudou) {
+      final igual = (await listarAbastecimentos(veiculoId))
+          .where(
+            (a) =>
+                a.id != id &&
+                a.km == dados.km &&
+                a.combustivel == dados.combustivel &&
+                a.totalCentavos == dados.totalCentavos &&
+                inicioDoDia(a.dataHora) == inicioDoDia(data),
+          )
+          .firstOrNull;
+      if (igual != null) throw PossivelDuplicidade(igual);
+    }
     // Editar outro campo não reavalia uma leitura já aceita.
     if (leitura == null || leitura.km != dados.km || leitura.dataHora != data) {
       await _validarLeitura(

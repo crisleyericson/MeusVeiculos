@@ -26,6 +26,15 @@ int? lerDecimal(String texto, int casas) {
   return int.parse('$inteiro${fracao.padRight(casas, '0')}');
 }
 
+/// Lê um inteiro digitado em PT-BR (`27.664` ou `27664`); nulo se inválido.
+int? lerInteiro(String texto) {
+  final valor = texto.trim();
+  // O ponto só separa milhares: `1.5` não é um inteiro.
+  return RegExp(r'^(\d{1,9}|\d{1,3}(\.\d{3}){1,2})$').hasMatch(valor)
+      ? int.parse(valor.replaceAll('.', ''))
+      : null;
+}
+
 /// Formata um inteiro com [casas] decimais no padrão brasileiro.
 String formatarDecimal(int valor, int casas) {
   final texto = valor.toString().padLeft(casas + 1, '0');

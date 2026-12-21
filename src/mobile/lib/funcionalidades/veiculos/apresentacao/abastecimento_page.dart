@@ -9,7 +9,9 @@ import '../dominio/veiculo_repositorio.dart';
 import 'cadastro_veiculo_page.dart';
 import 'componentes_veiculo.dart';
 import 'formatadores_veiculo.dart';
-import 'odometro_page.dart' show mensagemOdometro;
+import 'campo_numero.dart';
+import 'odometro_page.dart'
+    show AcaoConflito, mensagemOdometro, mostrarConflitoOdometro;
 import 'postos_page.dart';
 
 /// Um veículo sem tipo ou combustíveis pede os dois antes (D5). Devolve o
@@ -95,7 +97,9 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
   late String? _postoId = _anterior?.postoId;
   late String? _posto = _anterior?.posto;
   late bool _correcao = _anterior?.motivoCorrecao != null;
-  late final _km = TextEditingController(text: _anterior?.km.toString());
+  late final _km = TextEditingController(
+    text: _anterior == null ? '' : formatarDecimal(_anterior.km, 0),
+  );
   late final _motivo = TextEditingController(text: _anterior?.motivoCorrecao);
   late final _observacao = TextEditingController(text: _anterior?.observacao);
   late final _calculo = CalculoAbastecimento(
@@ -251,8 +255,8 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
     });
   }
 
-  Future<void> _salvar() async {
-    final km = int.tryParse(_km.text.trim());
+  Future<void> _salvar({bool confirmouDuplicidade = false}) async {
+    final km = lerInteiro(_km.text);
     final quantidade = _calculo[CampoValor.quantidade];
     final preco = _calculo[CampoValor.preco];
     final total = _calculo[CampoValor.total];
@@ -273,6 +277,8 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
       _salvando = true;
       _erro = null;
     });
+    OdometroRecusado? conflito;
+    PossivelDuplicidade? duplicidade;
     try {
       await widget.registros.salvarAbastecimento(
         _veiculo.id,
@@ -290,33 +296,96 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
           motivoCorrecao: _correcao ? _motivo.text : null,
         ),
         id: _anterior?.id,
+        confirmouDuplicidade: confirmouDuplicidade,
       );
       if (mounted) Navigator.pop(context, true);
       return;
     } on OdometroRecusado catch (e) {
       _erro = mensagemOdometro(e);
-      _correcao = true;
+      conflito = e;
+    } on PossivelDuplicidade catch (e) {
+      duplicidade = e;
     } on RegistroInvalido catch (e) {
       _erro = e.mensagem;
     } catch (_) {
       _erro = 'Não foi possível salvar o abastecimento.';
     }
     if (mounted) setState(() => _salvando = false);
+    if (!mounted) return;
+    if (conflito != null) await _resolverConflito(conflito);
+    if (duplicidade != null && mounted) {
+      await _confirmarDuplicidade(duplicidade.existente);
+    }
   }
 
-  Widget _campoValor(CampoValor campo, String rotulo, {String? prefixo}) =>
-      TextField(
-        key: Key('campo_${campo.name}'),
-        controller: _valores[campo],
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        onChanged: (v) => _digitar(campo, v),
-        decoration: InputDecoration(
-          labelText: rotulo,
-          prefixText: prefixo,
-          helperText: _calculo.calculado == campo ? 'calculado' : null,
-          helperStyle: const TextStyle(color: Visual.azulClaro),
+  /// O formulário continua preenchido; nada é alterado sem a escolha.
+  Future<void> _resolverConflito(OdometroRecusado conflito) async {
+    final acao = await mostrarConflitoOdometro(context, conflito);
+    if (!mounted) return;
+    if (acao == AcaoConflito.corrigir) {
+      setState(() => _correcao = true);
+    } else if (acao == AcaoConflito.ajustarDataInicial) {
+      try {
+        await widget.registros.ajustarDataLeituraInicial(
+          _veiculo.id,
+          conflito.sugestaoDataInicial!,
+        );
+      } on OdometroRecusado catch (e) {
+        if (mounted) setState(() => _erro = mensagemOdometro(e));
+        return;
+      } on RegistroInvalido catch (e) {
+        if (mounted) setState(() => _erro = e.mensagem);
+        return;
+      }
+      if (mounted) await _salvar();
+    }
+  }
+
+  Future<void> _confirmarDuplicidade(Abastecimento existente) async {
+    final salvar = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Possível duplicidade'),
+        content: Text(
+          'Já existe um abastecimento com o mesmo veículo, dia, odômetro, '
+          'combustível e valor: ${formatarOdometro(existente.km)} em '
+          '${formatarData(existente.dataHora)} '
+          '${formatarHora(existente.dataHora)}, '
+          '${formatarReais(existente.totalCentavos)}. '
+          'Deseja registrar mesmo assim?',
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto, false),
+            child: const Text('Revisar'),
+          ),
+          FilledButton(
+            key: const Key('salvar_mesmo_assim'),
+            onPressed: () => Navigator.pop(contexto, true),
+            child: const Text('Salvar mesmo assim'),
+          ),
+        ],
+      ),
+    );
+    if (salvar == true && mounted) await _salvar(confirmouDuplicidade: true);
+  }
+
+  Widget _campoValor(
+    CampoValor campo,
+    String rotulo, {
+    String? prefixo,
+    String? sufixo,
+  }) => CampoNumero(
+    key: Key('campo_${campo.name}'),
+    controller: _valores[campo]!,
+    rotulo: rotulo,
+    casas: campo.casas,
+    prefixo: prefixo,
+    sufixo: sufixo,
+    aoMudar: (v) => _digitar(campo, v),
+    ajuda: _calculo.calculado == campo ? 'calculado' : null,
+    estiloAjuda: const TextStyle(color: Visual.azulClaro),
+  );
 
   Widget _aviso(String texto) => Padding(
     padding: const EdgeInsets.only(top: 8),
@@ -378,17 +447,15 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
                 aoMudar: (v) => _mudar(() => _data = v),
               ),
               const SizedBox(height: 12),
-              TextField(
+              CampoNumero(
                 key: const Key('campo_km'),
                 controller: _km,
-                keyboardType: TextInputType.number,
-                onChanged: (_) => _mudar(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Odômetro (km) *',
-                  helperText: _ultimoKm == null
-                      ? null
-                      : 'Última leitura: ${formatarOdometro(_ultimoKm)}',
-                ),
+                rotulo: 'Odômetro *',
+                sufixo: 'km',
+                aoMudar: (_) => _mudar(() {}),
+                ajuda: _ultimoKm == null
+                    ? null
+                    : 'Última leitura: ${formatarOdometro(_ultimoKm)}',
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -410,6 +477,7 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
                     child: _campoValor(
                       CampoValor.quantidade,
                       unidade == 'L' ? 'Litros *' : 'm³ *',
+                      sufixo: unidade,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -418,6 +486,7 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
                       CampoValor.preco,
                       'Preço por $unidade *',
                       prefixo: 'R\$ ',
+                      sufixo: '/$unidade',
                     ),
                   ),
                 ],

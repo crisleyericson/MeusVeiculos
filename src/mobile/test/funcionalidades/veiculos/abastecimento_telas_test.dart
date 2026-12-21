@@ -83,7 +83,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Descartar alterações?'), findsOneWidget);
     await tocar(tester, find.text('Continuar editando'));
-    expect(find.text('10400'), findsOneWidget);
+    expect(find.text('10.400'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tocar(tester, find.text('Descartar'));
@@ -97,16 +97,17 @@ void main() {
     await tocar(tester, find.text('Atualizar odômetro'));
     await tester.enterText(find.byKey(const Key('campo_leitura')), '9000');
     await tocar(tester, find.text('Salvar leitura'));
-    expect(
-      find.textContaining('A leitura anterior é 10.000 km'),
-      findsOneWidget,
-    );
+    expect(find.text('Odômetro em conflito'), findsOneWidget);
+    expect(find.textContaining('10.000 km em'), findsWidgets);
+    expect(find.textContaining('Odômetro inicial'), findsWidgets);
+    await tocar(tester, find.text('Registrar como correção'));
+    expect(find.textContaining('Leitura anterior: 10.000 km'), findsOneWidget);
     expect(
       await registros.listarLeituras((await veiculos.listarAtivos()).single.id),
       hasLength(1),
     );
 
-    await tocar(tester, find.textContaining('É uma correção'));
+    expect(find.byKey(const Key('campo_motivo')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('campo_motivo')), 'engano');
     await tocar(tester, find.text('Salvar leitura'));
     expect(find.text('Correção · motivo: engano'), findsOneWidget);
