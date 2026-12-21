@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'cliente_http_autenticado.dart';
 
 class PerfilDto {
@@ -26,10 +27,14 @@ class PerfilServico {
   PerfilServico({
     required this._clienteHttp,
     String? baseUrl,
+    this.subjectEsperado,
   }) : _baseUrl = baseUrl ?? 'https://localhost:7443';
 
   final ClienteHttpAutenticado _clienteHttp;
   final String _baseUrl;
+
+  /// Subject da sessão atual; um perfil de outra identidade é recusado.
+  final String? Function()? subjectEsperado;
 
   Future<PerfilDto?> buscarPerfil() async {
     try {
@@ -38,7 +43,13 @@ class PerfilServico {
       );
       if (resposta.statusCode == 200) {
         final jsonMap = jsonDecode(resposta.body) as Map<String, dynamic>;
-        return PerfilDto.fromJson(jsonMap);
+        final perfil = PerfilDto.fromJson(jsonMap);
+        final esperado = subjectEsperado;
+        if (esperado != null &&
+            perfil.id.toLowerCase() != esperado()?.toLowerCase()) {
+          return null;
+        }
+        return perfil;
       }
       return null;
     } catch (_) {

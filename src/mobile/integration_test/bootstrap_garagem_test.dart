@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
+import 'package:meus_veiculos/funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/garagem_page.dart';
 import 'package:meus_veiculos/main.dart' as app;
 import 'package:meus_veiculos/main.dart'
     show FechamentoBancoObservavel, MeusVeiculosApp;
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
+import 'package:meus_veiculos/nucleo/identidade/cliente_https_development.dart';
 
 import 'support/network_policy.dart';
 
@@ -23,7 +26,7 @@ class _BancoTemporario extends BancoLocal {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('abre a GaragemPage diretamente, sem login e sem tentativa de rede', (tester) async {
+  testWidgets('sem sessão mantém a garagem fechada e não usa a rede', (tester) async {
     final diretorio = await Directory.systemTemp.createTemp('garagem_integracao_');
     final arquivo = File('${diretorio.path}${Platform.pathSeparator}teste.sqlite');
     final banco = _BancoTemporario(arquivo);
@@ -53,22 +56,30 @@ void main() {
     });
     for (var i = 0; i < 150; i++) {
       await tester.pump(const Duration(milliseconds: 100));
-      if (find.byKey(chaveGaragemCarregando).evaluate().isEmpty &&
-          find.byType(GaragemPage).evaluate().isNotEmpty) {
-        break;
-      }
+      if (find.byType(TelaBoasVindas).evaluate().isNotEmpty) break;
     }
     if (find.byType(MeusVeiculosApp).evaluate().isNotEmpty) {
       estadoApp = tester.state(find.byType(MeusVeiculosApp))
           as FechamentoBancoObservavel;
     }
-    expect(find.byType(GaragemPage), findsOneWidget);
-    expect(find.byKey(chaveGaragemCarregando), findsNothing);
-    expect(find.byKey(chaveGaragemErro), findsNothing);
-    expect(find.textContaining('Entrar'), findsNothing);
-    expect(find.textContaining('Login'), findsNothing);
-    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(TelaBoasVindas), findsOneWidget);
+    expect(find.byType(GaragemPage), findsNothing);
     expect(NetworkPolicy.attempts, isEmpty);
-    expect(await arquivo.exists(), isTrue);
+  });
+
+  // Exige a API local e `adb reverse tcp:7443 tcp:7443`.
+  testWidgets('HTTPS Development: somente a CA local é aceita', (tester) async {
+    final saude = Uri.parse('https://localhost:7443/health');
+    final confiavel = ClienteHttpsDevelopment();
+    final padrao = http.Client();
+    addTearDown(() {
+      confiavel.close();
+      padrao.close();
+    });
+
+    await tester.runAsync(() async {
+      expect((await confiavel.get(saude)).statusCode, 200);
+      await expectLater(padrao.get(saude), throwsA(isA<HandshakeException>()));
+    });
   });
 }

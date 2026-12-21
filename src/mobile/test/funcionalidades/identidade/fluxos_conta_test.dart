@@ -261,6 +261,34 @@ void main() {
     s.dispose();
   });
 
+  for (final (status, mensagem) in [
+    (400, 'Dados inválidos'),
+    (401, 'sessão não permite'),
+    (403, 'sessão não permite'),
+    (503, 'Serviço indisponível'),
+  ]) {
+    testWidgets('alterar senha trata resposta $status sem detalhar a conta', (
+      tester,
+    ) async {
+      final s = ContaServico(
+        cliente: MockClient((_) async => http.Response('detalhe', status)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TelaAlterarSenha(servico: s, obterToken: () async => 'token'),
+        ),
+      );
+      await tester.enterText(find.byKey(const ValueKey('senhaAtual')), 'atual');
+      await tester.enterText(find.byKey(const ValueKey('novaSenha')), 'nova');
+      await tester.tap(find.widgetWithText(FilledButton, 'Alterar senha'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(mensagem), findsOneWidget);
+      expect(find.textContaining('detalhe'), findsNothing);
+      expect(find.textContaining('Senha alterada.'), findsNothing);
+      s.dispose();
+    });
+  }
+
   testWidgets('perfil indisponível apresenta opção de tentar novamente', (
     tester,
   ) async {

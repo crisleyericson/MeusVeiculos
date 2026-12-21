@@ -81,6 +81,10 @@ class _TelaPerfilState extends State<TelaPerfil> {
                     setState(() => _perfil = widget.servico.buscarPerfil()),
                 child: const Text('Tentar novamente'),
               ),
+              TextButton(
+                onPressed: _saindo ? null : _sair,
+                child: Text(_saindo ? 'Saindo...' : 'Sair da conta'),
+              ),
             ],
           );
         }

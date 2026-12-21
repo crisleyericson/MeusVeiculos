@@ -24,6 +24,8 @@ class ArmazenamentoTokens {
     required String? idToken,
     required DateTimeOffset? expiracao,
     required String? email,
+    String? issuer,
+    String? subject,
   }) async {
     if (accessToken.isEmpty) throw ArgumentError('Token de acesso vazio');
     await _storage.write(
@@ -35,6 +37,8 @@ class ArmazenamentoTokens {
         'idToken': idToken,
         'expiracao': expiracao?.toIso8601String(),
         'email': email,
+        'issuer': issuer,
+        'subject': subject,
       }),
     );
   }
@@ -53,6 +57,8 @@ class ArmazenamentoTokens {
             'idToken',
             'expiracao',
             'email',
+            'issuer',
+            'subject',
           ].any((k) => valor[k] != null && valor[k] is! String) ||
           (valor['expiracao'] != null &&
               DateTime.tryParse(valor['expiracao'] as String) == null)) {
@@ -70,6 +76,24 @@ class ArmazenamentoTokens {
       (await _ler())?['refreshToken'] as String?;
   Future<String?> lerIdToken() async => (await _ler())?['idToken'] as String?;
   Future<String?> lerEmail() async => (await _ler())?['email'] as String?;
+
+  Future<(String, String)?> lerIdentidade() async {
+    final registro = await _ler();
+    final issuer = registro?['issuer'] as String?;
+    final subject = registro?['subject'] as String?;
+    if (issuer == null || subject == null || subject.isEmpty) return null;
+    return (issuer, subject);
+  }
+
+  /// Decisão "vincular depois", por conta. Sobrevive ao logout.
+  String _chaveAdiado(String issuer, String subject) =>
+      'meus_veiculos_legado_adiado:${jsonEncode([issuer, subject])}';
+
+  Future<bool> vinculoAdiado(String issuer, String subject) async =>
+      await _storage.read(key: _chaveAdiado(issuer, subject)) != null;
+
+  Future<void> adiarVinculo(String issuer, String subject) =>
+      _storage.write(key: _chaveAdiado(issuer, subject), value: '1');
 
   Future<DateTimeOffset?> lerExpiracao() async {
     final valor = (await _ler())?['expiracao'] as String?;

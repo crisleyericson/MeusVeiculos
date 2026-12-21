@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'configuracao_ambiente.dart';
 import 'armazenamento_tokens.dart';
+import 'identidade.dart';
 
 enum EstadoSessao { anonimo, autenticando, autenticado, offline, expirado }
 
@@ -29,6 +30,17 @@ class ServicoSessao {
   final ArmazenamentoTokens _armazenamento;
   final Uri? apiUrl;
   final http.Client _clienteHttp;
+
+  ConfiguracaoAmbiente get ambiente => _ambiente;
+
+  /// Somente preenchida por um ID token validado neste ambiente.
+  Identidade? _identidade;
+  Identidade? get identidade => _identidade;
+
+  Future<bool> vinculoAdiado(Identidade i) =>
+      _armazenamento.vinculoAdiado(i.issuer, i.subject);
+  Future<void> adiarVinculo(Identidade i) =>
+      _armazenamento.adiarVinculo(i.issuer, i.subject);
 
   EstadoSessao _estado = EstadoSessao.anonimo;
   EstadoSessao get estado => _estado;
@@ -58,13 +70,25 @@ class ServicoSessao {
     final token = await _armazenamento.lerAccessToken();
     final refreshToken = await _armazenamento.lerRefreshToken();
     final expiracao = await _armazenamento.lerExpiracao();
+    final dono = await _armazenamento.lerIdentidade();
     if (geracao != _geracao) return;
+    if (dono != null && dono.$1 != _ambiente.issuer) {
+      await _serializar(_armazenamento.limpar);
+      _atualizarEstado(EstadoSessao.anonimo);
+      return;
+    }
 
     if (token != null &&
         refreshToken != null &&
         refreshToken.isNotEmpty &&
         expiracao != null) {
-      if (expiracao.isExpired) {
+      _identidade = dono == null ? null : Identidade(dono.$1, dono.$2);
+      if (expiracao.isExpired && _identidade != null) {
+        // A abertura não depende de rede: libera os dados locais da conta e
+        // renova em segundo plano.
+        _atualizarEstado(EstadoSessao.offline);
+        unawaited(tentarRenovarToken().catchError((Object _) => false));
+      } else if (expiracao.isExpired) {
         // Tenta renovar se houver internet; se offline, entra em modo offline com sessão preservada
         final renovado = await tentarRenovarToken();
         if (!renovado &&
@@ -96,7 +120,8 @@ class ServicoSessao {
         ),
       );
 
-      if (resultado.accessToken != null) {
+      final identidade = Identidade.doIdToken(resultado.idToken, _ambiente);
+      if (resultado.accessToken != null && identidade != null) {
         final expiracao = resultado.accessTokenExpirationDateTime != null
             ? DateTimeOffset(
                 resultado.accessTokenExpirationDateTime!.toUtc(),
@@ -112,9 +137,12 @@ class ServicoSessao {
             idToken: resultado.idToken,
             expiracao: expiracao,
             email: null,
+            issuer: identidade.issuer,
+            subject: identidade.subject,
           );
         });
         if (geracao != _geracao) return false;
+        _identidade = identidade;
         _atualizarEstado(EstadoSessao.autenticado);
         return true;
       }
@@ -170,6 +198,17 @@ class ServicoSessao {
               )
             : null;
 
+        final dono = await _armazenamento.lerIdentidade();
+        final recebida = Identidade.doIdToken(resultado.idToken, _ambiente);
+        if (dono != null &&
+            recebida != null &&
+            recebida != Identidade(dono.$1, dono.$2)) {
+          await _expirar();
+          _completerRefresh!.complete(false);
+          _completerRefresh = null;
+          return false;
+        }
+
         await _serializar(() async {
           if (geracao != _geracao) return;
           await _armazenamento.salvar(
@@ -178,6 +217,8 @@ class ServicoSessao {
             idToken: resultado.idToken,
             expiracao: expiracao,
             email: null,
+            issuer: dono?.$1,
+            subject: dono?.$2,
           );
         });
         if (geracao != _geracao) {
@@ -199,30 +240,54 @@ class ServicoSessao {
       if (geracao == _geracao &&
           erro.platformErrorDetails.error ==
               FlutterAppAuthOAuthError.invalidGrant) {
-        ++_geracao;
-        _atualizarEstado(EstadoSessao.expirado);
         try {
-          await _serializar(_armazenamento.limpar);
+          await _expirar();
         } catch (_) {
           _completerRefresh!.complete(false);
           _completerRefresh = null;
           rethrow;
         }
+      } else if (geracao == _geracao) {
+        _marcarOffline();
       }
       _completerRefresh!.complete(false);
       _completerRefresh = null;
       return false;
     } catch (_) {
-      // Falha de rede ou refresh rejeitado (rotação / expiração)
+      // Falha de rede: a sessão é preservada.
+      if (geracao == _geracao) _marcarOffline();
       _completerRefresh!.complete(false);
       _completerRefresh = null;
       return false;
     }
   }
 
+  void _marcarOffline() {
+    if (_identidade != null && _estado == EstadoSessao.autenticado) {
+      _atualizarEstado(EstadoSessao.offline);
+    }
+  }
+
+  Future<void> _expirar() async {
+    ++_geracao;
+    _identidade = null;
+    _atualizarEstado(EstadoSessao.expirado);
+    await _serializar(_armazenamento.limpar);
+  }
+
   /// Logout explícito: limpa tokens locais e retorna ao estado anônimo sem apagar dados da garagem.
   Future<ResultadoLogout> sair() async {
+    // A revogação exige Bearer válido: renova antes, se possível.
+    if (apiUrl != null && _completerRefresh == null) {
+      final validade = await _armazenamento.lerExpiracao();
+      if (validade != null && validade.isExpired) {
+        await tentarRenovarToken()
+            .timeout(const Duration(seconds: 10), onTimeout: () => false)
+            .catchError((Object _) => false);
+      }
+    }
     ++_geracao;
+    _identidade = null;
     _atualizarEstado(EstadoSessao.anonimo);
     String? token;
     DateTimeOffset? expiracao;
@@ -248,8 +313,9 @@ class ServicoSessao {
       final lista = http.Request('GET', api.resolve('/v1/sessoes'))
         ..followRedirects = false
         ..headers['Authorization'] = 'Bearer $token';
+      const limite = Duration(seconds: 10);
       final resposta = await http.Response.fromStream(
-        await _clienteHttp.send(lista),
+        await _clienteHttp.send(lista).timeout(limite),
       );
       if (resposta.statusCode != 200) return ResultadoLogout.naoConfirmado;
       final dados = jsonDecode(resposta.body);
@@ -270,7 +336,7 @@ class ServicoSessao {
       final exclusao = http.Request('DELETE', api.resolve('/v1/sessoes/$id'))
         ..followRedirects = false
         ..headers['Authorization'] = 'Bearer $token';
-      final resultado = await _clienteHttp.send(exclusao);
+      final resultado = await _clienteHttp.send(exclusao).timeout(limite);
       await resultado.stream.drain<void>();
       return resultado.statusCode == 204
           ? ResultadoLogout.revogado

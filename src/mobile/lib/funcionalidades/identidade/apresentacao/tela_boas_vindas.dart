@@ -23,6 +23,7 @@ class _TelaBoasVindasState extends State<TelaBoasVindas> {
     }
     if (!mounted) return;
     setState(() => ocupado = false);
+    if (entrou && widget.sessao?.identidade != null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

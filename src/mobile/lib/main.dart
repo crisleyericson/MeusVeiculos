@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 
+import 'area_autenticada.dart';
 import 'funcionalidades/identidade/apresentacao/tela_acesso.dart';
 import 'funcionalidades/identidade/apresentacao/tela_aceitar_convite.dart';
 import 'funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
@@ -12,11 +14,32 @@ import 'funcionalidades/identidade/apresentacao/tela_redefinir_senha.dart';
 import 'funcionalidades/identidade/apresentacao/tela_sessao_expirada.dart';
 import 'nucleo/armazenamento/banco_local.dart';
 import 'nucleo/visual/tema.dart';
+import 'nucleo/identidade/cliente_http_autenticado.dart';
+import 'nucleo/identidade/configuracao_ambiente.dart';
 import 'nucleo/identidade/conta_servico.dart';
+import 'nucleo/identidade/identidade.dart';
+import 'nucleo/identidade/perfil_servico.dart';
 import 'nucleo/identidade/servico_sessao.dart';
 
 void main({BancoLocal Function()? criarBanco}) {
-  runApp(MeusVeiculosApp(criarBanco: criarBanco));
+  // Este ponto de entrada é sempre Production; sem os valores de build, falha
+  // fechado. Development e Staging têm pontos de entrada e pacotes próprios.
+  const ambiente = ConfiguracaoAmbiente.producao;
+  runApp(
+    MeusVeiculosApp(
+      criarBanco: criarBanco,
+      criarSessao: () => ServicoSessao(
+        ambiente: ambiente,
+        apiUrl: ambiente.permiteAutenticacao ? ambiente.apiUrl : null,
+      ),
+      criarContaServico: () => ContaServico(
+        // Origem reservada e irresolúvel enquanto Production não for definida.
+        api: ambiente.permiteAutenticacao
+            ? ambiente.apiUrl
+            : Uri.parse('https://production.invalid'),
+      ),
+    ),
+  );
 }
 
 /// Permite observar, de fora do `dispose()` sincrono do widget, o resultado
@@ -35,11 +58,13 @@ class MeusVeiculosApp extends StatefulWidget {
     this.criarBanco,
     this.criarSessao,
     this.criarContaServico,
+    this.criarClientePerfil,
   });
 
   final BancoLocal Function()? criarBanco;
   final ServicoSessao Function()? criarSessao;
   final ContaServico Function()? criarContaServico;
+  final http.Client Function()? criarClientePerfil;
 
   @override
   State<MeusVeiculosApp> createState() => _MeusVeiculosAppState();
@@ -53,6 +78,12 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
   bool _inicializando = true;
   bool _falha = false;
   final _fechamentoBanco = Completer<void>();
+  final _navegador = GlobalKey<NavigatorState>();
+  final _mensageiro = GlobalKey<ScaffoldMessengerState>();
+  late final AppLifecycleListener _cicloDeVida;
+  late final StreamSubscription<EstadoSessao> _mudancas;
+  late final PerfilServico _perfil;
+  Identidade? _identidade;
 
   @override
   void initState() {
@@ -60,6 +91,24 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
     _bancoLocal = (widget.criarBanco ?? BancoLocal.new)();
     _sessao = (widget.criarSessao ?? ServicoSessao.new)();
     _conta = (widget.criarContaServico ?? ContaServico.new)();
+    _perfil = PerfilServico(
+      clienteHttp: ClienteHttpAutenticado(
+        servicoSessao: _sessao,
+        clienteInterno: widget.criarClientePerfil?.call(),
+      ),
+      baseUrl: _sessao.ambiente.apiUrl.toString(),
+      subjectEsperado: () => _sessao.identidade?.subject,
+    );
+    _mudancas = _sessao.streamEstado.listen((_) => _aoMudarSessao());
+    _cicloDeVida = AppLifecycleListener(
+      onResume: () {
+        if (_sessao.identidade != null) {
+          unawaited(
+            _sessao.obterAccessTokenValido().then((_) {}).catchError((_) {}),
+          );
+        }
+      },
+    );
     unawaited(_inicializar());
     // Garante um listener em producao (onde ninguem mais aguarda
     // [fechamentoBanco]) para que um erro de fechamento nao seja reportado
@@ -69,6 +118,8 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
 
   @override
   void dispose() {
+    _cicloDeVida.dispose();
+    unawaited(_mudancas.cancel());
     _conta.dispose();
     unawaited(_fecharBanco());
     super.dispose();
@@ -80,8 +131,54 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
     } catch (_) {
       _falha = true;
     } finally {
-      if (mounted) setState(() => _inicializando = false);
+      if (mounted) {
+        setState(() {
+          _identidade = _sessao.identidade;
+          _inicializando = false;
+        });
+      }
     }
+  }
+
+  void _aoMudarSessao() {
+    if (!mounted) return;
+    // Nenhuma tela ou diálogo de uma conta sobrevive à troca de identidade.
+    if (_identidade != _sessao.identidade) {
+      _identidade = _sessao.identidade;
+      _navegador.currentState?.popUntil((rota) => rota.isFirst);
+    }
+    setState(() {});
+  }
+
+  Future<void> _aposAlterarSenha() async {
+    await _sessao.sair();
+    _mensageiro.currentState?.showSnackBar(
+      const SnackBar(
+        content: Text('Senha alterada. Entre novamente para continuar.'),
+      ),
+    );
+  }
+
+  Widget _inicio() {
+    if (_inicializando) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_sessao.estado == EstadoSessao.expirado) {
+      return const TelaSessaoExpirada();
+    }
+    final identidade = _sessao.identidade;
+    if (identidade != null) {
+      return AreaAutenticada(
+        key: ValueKey(identidade),
+        identidade: identidade,
+        banco: _bancoLocal,
+        sessao: _sessao,
+        conta: _conta,
+        perfil: _perfil,
+        aoAlterarSenhaConcluida: _aposAlterarSenha,
+      );
+    }
+    return TelaBoasVindas(falhaRestauracao: _falha, sessao: _sessao);
   }
 
   Future<void> _fecharBanco() async {
@@ -119,11 +216,9 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
         '/confirmar': (_) => TelaConfirmarEmail(servico: _conta),
         '/sessao-expirada': (_) => const TelaSessaoExpirada(),
       },
-      home: _inicializando
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : _sessao.estado == EstadoSessao.expirado
-          ? const TelaSessaoExpirada()
-          : TelaBoasVindas(falhaRestauracao: _falha, sessao: _sessao),
+      navigatorKey: _navegador,
+      scaffoldMessengerKey: _mensageiro,
+      home: _inicio(),
     );
   }
 }

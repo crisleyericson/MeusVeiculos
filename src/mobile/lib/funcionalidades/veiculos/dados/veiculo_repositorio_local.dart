@@ -32,6 +32,15 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
       ? Expression.and([t.issuer.isNull(), t.subject.isNull()])
       : Expression.and([t.issuer.equals(issuer!), t.subject.equals(subject!)]);
 
+  Future<int> contarLegados() async {
+    final linhas =
+        await (_banco.select(_banco.veiculos)..where(
+              (t) => Expression.and([t.issuer.isNull(), t.subject.isNull()]),
+            ))
+            .get();
+    return linhas.length;
+  }
+
   /// Exige confirmação na camada chamadora. Não associa automaticamente dados legados.
   Future<int> vincularLegados({required bool confirmado}) async {
     if (!confirmado || issuer == null || subject == null) {

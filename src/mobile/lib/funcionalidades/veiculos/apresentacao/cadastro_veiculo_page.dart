@@ -159,27 +159,32 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
               decoration: const InputDecoration(labelText: 'Apelido *'),
               validator: (v) => _obrigatorio(v, 'o apelido'),
             ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _marca,
               decoration: const InputDecoration(labelText: 'Marca *'),
               validator: (v) => _obrigatorio(v, 'a marca'),
             ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _modelo,
               decoration: const InputDecoration(labelText: 'Modelo *'),
               validator: (v) => _obrigatorio(v, 'o modelo'),
             ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _ano,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'Ano *'),
               validator: (v) => VeiculoRegras.ano(v ?? ''),
             ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _placa,
               decoration: const InputDecoration(labelText: 'Placa'),
               validator: (v) => VeiculoRegras.placa(v ?? ''),
             ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _odometro,
               keyboardType: TextInputType.number,

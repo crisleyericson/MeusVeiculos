@@ -9,9 +9,11 @@ class TelaAlterarSenha extends StatelessWidget {
     super.key,
     required this.servico,
     required this.obterToken,
+    this.aoConcluir,
   });
   final ContaServico servico;
   final Future<String?> Function() obterToken;
+  final Future<void> Function()? aoConcluir;
   @override
   Widget build(BuildContext context) => FormularioConta(
     titulo: 'Alterar senha',
@@ -22,11 +24,13 @@ class TelaAlterarSenha extends StatelessWidget {
     enviar: (v) async {
       final token = await obterToken();
       if (token == null || token.isEmpty) return ResultadoConta.naoAutorizado;
-      return servico.alterarSenha(
+      final resultado = await servico.alterarSenha(
         v[CampoConta.senhaAtual]!,
         v[CampoConta.novaSenha]!,
         token,
       );
+      if (resultado == ResultadoConta.sucesso) await aoConcluir?.call();
+      return resultado;
     },
   );
 }
