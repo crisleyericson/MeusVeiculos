@@ -1,0 +1,11 @@
+@model string?
+<p class="extra centro">
+    @if (Model is null)
+    {
+        <span class="texto">Para entrar, volte ao aplicativo.</span>
+    }
+    else
+    {
+        <a href="@Model">Voltar para entrar</a>
+    }
+</p>

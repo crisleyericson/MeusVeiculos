@@ -247,6 +247,22 @@ app.Use(async (h, next) =>
             Guid.TryParse(h.User.FindFirst(AuthorizationHandler.Session)?.Value, out var id) ? id : null);
     }
 });
+// Navegação de pessoas recebe página própria em 400/429; chamadas de API seguem com corpo vazio.
+app.Use(async (h, next) =>
+{
+    await next();
+    var status = h.Response.StatusCode;
+    if (status is not (400 or 429) || h.Response.HasStarted || h.Response.ContentType is not null
+        || !(h.Request.Path.StartsWithSegments("/Account") || h.Request.Path.StartsWithSegments("/connect/authorize"))
+        || !h.Request.GetTypedHeaders().Accept.Any(a => a.MediaType == "text/html")) return;
+    h.Response.ContentType = "text/html; charset=utf-8";
+    await h.Response.SendFileAsync(app.Environment.WebRootFileProvider.GetFileInfo($"erro-{status}.html"));
+});
+// Recursos públicos das páginas de conta: antes do limitador, para não consumir a cota do login.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "public, max-age=86400"
+});
 app.UseRateLimiter();
 app.Use(Security.Transaction);
 app.UseAuthentication();
