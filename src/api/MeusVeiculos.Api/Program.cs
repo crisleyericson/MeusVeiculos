@@ -172,8 +172,21 @@ builder.Services.AddOpenApi("v1", options =>
         }
         return Task.CompletedTask;
     });
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Components ??= new Microsoft.OpenApi.OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, Microsoft.OpenApi.IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = new Microsoft.OpenApi.OpenApiSecurityScheme
+        {
+            Type = Microsoft.OpenApi.SecuritySchemeType.Http, Scheme = "bearer"
+        };
+        return Task.CompletedTask;
+    });
     options.AddOperationTransformer((operation, context, _) =>
     {
+        if (context.Description.RelativePath == "v1/conta/perfil")
+            operation.Security = [new Microsoft.OpenApi.OpenApiSecurityRequirement
+                { [new Microsoft.OpenApi.OpenApiSecuritySchemeReference("Bearer", context.Document)] = [] }];
         // Query values use HTTP text encoding, but binding parses this parameter as Int64.
         if (context.Description.RelativePath?.StartsWith("v1/veiculos/", StringComparison.Ordinal) == true)
             foreach (var parameter in operation.Parameters ?? [])
@@ -206,7 +219,7 @@ if (args.Contains("bootstrap") || args.Contains("migrate") || args.Contains("cli
     var services = scope.ServiceProvider;
     if (args.Contains("migrate")) await services.GetRequiredService<MeusVeiculosDbContext>().Database.MigrateAsync();
     if (args.Contains("bootstrap")) await services.GetRequiredService<Accounts>().Bootstrap(Required("Admin:Email"), Required("Admin:Password"));
-    if (args.Contains("client")) await Routes.Register(services, Required("Client:Id"), Required("Client:Redirect"));
+    if (args.Contains("client")) await Routes.Register(services, Required("Client:Id"), Required("Client:Redirect"), dev);
     return;
 }
 if (published) app.UseForwardedHeaders();

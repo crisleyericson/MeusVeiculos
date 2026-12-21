@@ -84,6 +84,54 @@ public class AccountsTests(AccountFactory factory) : IClassFixture<AccountFactor
     }
 
     [Fact]
+    public async Task Perfil_retorna_exatamente_os_campos_aprovados()
+    {
+        var f = new Flow(factory);
+        await f.Create(true);
+        var (api, _) = await f.Login();
+
+        using var json = System.Text.Json.JsonDocument.Parse(await api.GetStringAsync("/v1/conta/perfil"));
+
+        Assert.Equal(["email", "emailConfirmado", "id"],
+            json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Perfil_rejeita_bearer_invalido()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "token-invalido");
+
+        Assert.Equal(Unauthorized, (await client.GetAsync("/v1/conta/perfil")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Perfil_no_openapi_exige_bearer_e_declara_somente_os_campos_aprovados()
+    {
+        using var contract = System.Text.Json.JsonDocument.Parse(
+            await factory.CreateClient().GetStringAsync("/openapi/v1.json"));
+        var root = contract.RootElement;
+        var operation = root.GetProperty("paths").GetProperty("/v1/conta/perfil").GetProperty("get");
+
+        Assert.False(operation.TryGetProperty("parameters", out _));
+        Assert.False(operation.TryGetProperty("requestBody", out _));
+        Assert.True(operation.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+        Assert.Equal("bearer", root.GetProperty("components").GetProperty("securitySchemes")
+            .GetProperty("Bearer").GetProperty("scheme").GetString());
+        Assert.True(operation.GetProperty("responses").TryGetProperty("401", out _));
+        Assert.EndsWith("/PerfilDto", operation.GetProperty("responses").GetProperty("200")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("$ref").GetString());
+
+        var schema = root.GetProperty("components").GetProperty("schemas").GetProperty("PerfilDto");
+        string[] approved = ["email", "emailConfirmado", "id"];
+        Assert.Equal(approved, schema.GetProperty("properties").EnumerateObject()
+            .Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(approved, schema.GetProperty("required").EnumerateArray()
+            .Select(p => p.GetString()!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Bootstrap_convites_confirmacao_e_recuperacao()
     {
         // Testa diretamente a regra de negócio do bootstrap do primeiro administrador
