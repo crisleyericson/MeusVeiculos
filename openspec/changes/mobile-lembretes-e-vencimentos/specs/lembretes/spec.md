@@ -131,3 +131,32 @@ Esta versão SHALL avaliar vencimentos exclusivamente por datas civis e quilomet
 - **GIVEN** um lembrete configurado apenas com odômetro-alvo
 - **WHEN** é exibido na interface ou avaliado pelo domínio
 - **THEN** exibe o alvo em km e a distância restante real em relação ao odômetro atual, sem data estimada
+
+### Requirement: Toque na notificação abre o aplicativo pelo fluxo normal
+O toque em uma notificação de lembrete SHALL abrir exclusivamente a `MainActivity` por intent explícita, sem ação, dados, categorias nem extras, de modo que o aplicativo respeite integralmente o estado atual da sessão, nunca restaure conta, rota ou registro a partir das informações do alarme e nunca contorne validações de acesso.
+
+#### Scenario: Toque com sessão diferente da que originou o aviso
+- **GIVEN** uma notificação genérica publicada por uma sessão anterior
+- **WHEN** a pessoa toca na notificação
+- **THEN** o aplicativo abre pelo fluxo normal de inicialização, exibindo o estado de sessão atual (garagem local ou conta vigente), sem navegar para registros da conta anterior e sem ativar nenhuma sessão
+
+### Requirement: Risco residual aceito de notificação genérica obsoleta sob falha total de persistência
+O sistema SHALL manter autorização persistente, lock compartilhado, revogação antes do cancelamento, verificação dos retornos de persistência e cancelamento, limpeza pendente com recuperação automática e identificadores locais opacos, aceitando exclusivamente o risco residual de notificações genéricas obsoletas descrito no cenário de falha extrema.
+
+#### Scenario: Risco residual aceito e seus limites
+- **WHEN** as gravações necessárias à revogação falham e o processo morre antes da recuperação
+- **THEN** uma ou mais notificações genéricas obsoletas podem ser publicadas, e a existência e o horário do aviso podem revelar indiretamente a existência de um lembrete
+- **AND** nenhum nome, placa, veículo, quilometragem, título do lembrete ou identificador real da conta é exposto, nenhum detalhe de lembrete de sessão anterior é acessível, nenhuma sessão é ativada pela notificação e nenhuma falha de persistência ou cancelamento é ignorada
+
+#### Scenario: Operação normal mantém isolamento
+- **WHEN** ocorre logout, expiração ou troca de conta com persistência e cancelamento funcionando
+- **THEN** nenhum alarme da sessão encerrada publica notificação, nenhum reboot reagenda alarmes da sessão encerrada e a limpeza é concluída
+
+#### Scenario: Falha parcial de persistência ou cancelamento
+- **WHEN** o `commit()` da revogação ou o cancelamento de um alarme falha, mas o processo continua vivo ou a revogação mínima foi gravada
+- **THEN** a entrega e o reagendamento ficam bloqueados (fail-closed), a limpeza permanece pendente, o resultado nunca é reportado como concluído e a recuperação automática conclui a limpeza quando o armazenamento ou o `AlarmManager` voltam a responder
+
+#### Scenario: Funcionamento offline após morte do processo e reboot
+- **GIVEN** uma sessão ativa com lembretes por data agendados
+- **WHEN** o processo é encerrado e o dispositivo é reiniciado sem conexão de rede
+- **THEN** a autorização persistente é preservada e os alarmes são reagendados sem abrir o aplicativo

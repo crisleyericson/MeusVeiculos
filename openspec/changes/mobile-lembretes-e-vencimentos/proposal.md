@@ -49,3 +49,17 @@ Após a consolidação da gestão de manutenções (versão 1.4.0+6, schema 6), 
   - *Virada de mês em recorrência por meses* (ex.: 31/01 + 1 mês → 28/02 ou 29/02 em ano bissexto): regra determinística de ajuste para o último dia válido do mês de destino, coberta por testes unitários.
   - *Notificações duplicadas ou órfãs após edição/exclusão/restauração*: controle explícito de chaves/estados notificados (`notificadoProximoEm`, `notificadoVencidoEm`) e cancelamento/reagendamento determinístico por ID.
   - *Falha de plugin de notificação em runtime ou permissão negada*: captura isolada no adaptador de notificações para nunca abortar gravação no SQLite nem bloquear a UI.
+
+## Decisão arquitetural aprovada: Alternativa B (notificações locais Android)
+
+Reconhecimento: quando todas as gravações persistentes necessárias à revogação falham e o processo morre antes da recuperação, nenhuma flag em memória, nova tentativa de `commit()`/`apply()`, arquivo auxiliar ou flag estática consegue garantir a revogação na execução seguinte. Em vez de restringir a entrega (Alternativa A, que inviabilizaria lembretes offline após reboot com sessão ativa), foi **aprovada a Alternativa B**.
+
+**Mantido:** implementação nativa Kotlin; autorização persistente; lock compartilhado; revogação antes do cancelamento; verificação dos retornos de persistência; limpeza pendente com recuperação automática; identificadores locais opacos (`escopo_opaco`); notificações estritamente genéricas; funcionamento offline (inclusive após morte do processo e reboot); ausência de `INTERNET` e `SCHEDULE_EXACT_ALARM` no APK pessoal.
+
+**Risco residual aceito (exclusivo):** em caso extremo de falha das gravações necessárias à revogação, seguida de morte do processo antes da recuperação, uma ou mais notificações genéricas obsoletas podem ser publicadas. A existência e o horário de um aviso genérico ainda podem revelar indiretamente a existência de um lembrete.
+
+**Não autorizado por essa aceitação:** exposição de nome, placa, veículo, quilometragem, título do lembrete ou identificadores reais da conta; acesso direto a detalhes de lembretes de sessão anterior; ativação automática de sessão por notificação; ignorar falhas de persistência ou cancelamento; falhas de isolamento em condições normais.
+
+**Autenticação (fora da aceitação):** o toque na notificação abre o aplicativo pelo fluxo normal, respeita o estado atual da sessão e não restaura conta nem navega para registros a partir do alarme. Não se declara garantia de impossibilidade de acesso à conta anterior quando a própria exclusão persistente das credenciais (`ArmazenamentoTokens.limpar()`) também falha; essa limitação pertence ao módulo de autenticação, **não foi alterado nesta mudança** e está registrada separadamente em `revisoes.md`.
+
+A aprovação para integração depende de revisão independente do Codex considerando esta decisão, sem exigir garantias impossíveis sob falha total de armazenamento.

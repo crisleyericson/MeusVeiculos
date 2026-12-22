@@ -41,3 +41,13 @@
 ## Workflow follow-up
 
 - Aguardar autorização explícita para commits na branch `feat/mobile-lembretes` (separando o ponto de entrada em telas compartilhadas conforme `docs/coordenacao.md`), revisão externa (Codex/humano), incremento de versão (`1.5.0+7`) na integração e arquivamento da mudança OpenSpec.
+
+## 8. Correções da 3ª revisão independente e decisão arquitetural (Alternativa B)
+
+- [x] 8.1 Reconstrução pós-restauração por marcador transacional Drift (`estado_notificacoes_escopo.geracao_restauracao` incrementada na mesma transação de `BackupLocal.restaurar()`, `geracao_reconciliada` só avança sem `false`/exceção da camada nativa), com testes de interrupção após o commit, falha durante a reconciliação e reinicialização.
+- [x] 8.2 Validação D-R1 sobre o estado efetivamente aplicado (mantidos usam vínculos locais; substituídos/importados usam os vínculos gravados) com o cenário de regressão do Codex em `backup_lembretes_test.dart`.
+- [x] 8.3 Teste determinístico de concorrência (`CountDownLatch`, `Thread.State.BLOCKED`, ordem de eventos, bloqueio pós-revogação).
+- [x] 8.4 Escopos locais opacos (`escopo_opaco`) na camada nativa e correção da documentação de privacidade.
+- [x] 8.5 Registrar a decisão arquitetural aprovada (Alternativa B), o risco residual aceito e seus limites em `proposal.md`, `design.md`, `specs/lembretes/spec.md` e `revisoes.md`; registrar separadamente a limitação de autenticação (sem alterar o módulo de autenticação).
+- [x] 8.6 Teste do toque na notificação (intent explícita sem extras/ação/dados) e de troca direta de conta; validação final (Kotlin/Robolectric, `flutter analyze`, `flutter test`, `openspec validate --strict`, builds debug e pessoal, inspeção de permissões do APK pessoal, UAT e reboots no `emulator-5556`, toque real na notificação).
+- [x] 8.7 Organizar correções e decisão em commits locais na branch `feat/mobile-lembretes` (sem merge, push, rebase, arquivamento ou operação no Samsung).

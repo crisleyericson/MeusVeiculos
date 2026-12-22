@@ -40,7 +40,7 @@ Novo módulo `src/mobile/lib/funcionalidades/lembretes/`:
 
 *Alternativa rejeitada:* colocar lembretes dentro de `funcionalidades/veiculos/`. Rejeitada para respeitar a separação de contextos de `docs/modelo-de-dominio.md` e a divisão de propriedade em `docs/coordenacao.md`.
 
-### 2. Modelo de dados — Tabelas `lembretes` e `notificacoes_lembretes` (Schema 7)
+### 2. Modelo de dados — Tabelas `lembretes`, `notificacoes_lembretes` e `estado_notificacoes_escopo` (Schema 7)
 
 Colunas (PT-BR sem acentuação, seguindo `_Registro`):
 - `id` (TEXT PK), `issuer` (TEXT NULL), `subject` (TEXT NULL), `criado_em` (DATETIME), `atualizado_em` (DATETIME), `excluido_em` (DATETIME NULL).
@@ -85,6 +85,13 @@ Tabela auxiliar local `notificacoes_lembretes` (Schema 7 — estado estritamente
   - `CREATE INDEX notificacoes_lembretes_escopo_idx ON notificacoes_lembretes (escopo_conta)`
 - Ao restaurar backup em outro dispositivo, os identificadores locais são reconstruídos do zero durante a reconciliação pós-restauração, evitando qualquer colisão com o estado local do aparelho destino.
 
+Tabela auxiliar local `estado_notificacoes_escopo` (Schema 7 — estado estritamente local do dispositivo, **não exportado em backup**):
+- `escopo_conta` (TEXT PK — `''` para garagem local ou `issuer\u001fsubject` para conta autenticada).
+- `escopo_opaco` (TEXT NOT NULL UNIQUE — identificador local opaco aleatório gerado no dispositivo via `Random.secure()`, enviado à camada nativa Android e aos `PendingIntent`s para evitar armazenar `issuer`/`subject` em `SharedPreferences` ou alarmes).
+- `geracao_restauracao` (INT NOT NULL DEFAULT 0 — incrementada atomicamente na mesma transação que confirma `BackupLocal.restaurar()`, eliminando qualquer janela entre commit do backup e chamada de callback).
+- `geracao_reconciliada` (INT NOT NULL DEFAULT 0 — atualizada somente quando a reconstrução pós-restauração conclui integralmente sem retornos `false` nem exceções da camada nativa).
+- Índice: `CREATE UNIQUE INDEX estado_notificacoes_escopo_opaco_unico ON estado_notificacoes_escopo (escopo_opaco)`.
+
 *Alternativa rejeitada:* persistir o campo `status` na tabela ou derivar IDs de notificação exclusivamente por hash. Rejeitadas porque o status muda dinamicamente e hashes 31-bit podem colidir entre contas/critérios/lembretes.
 
 ### 3. Regras puras de avaliação, urgência e recorrência
@@ -117,18 +124,19 @@ Tabela auxiliar local `notificacoes_lembretes` (Schema 7 — estado estritamente
   - `android/app/build.gradle.kts`: mantém `isCoreLibraryDesugaringEnabled = true` e `desugar_jdk_libs`.
   - `AndroidManifest.xml`: `android.permission.POST_NOTIFICATIONS` e `android.permission.RECEIVE_BOOT_COMPLETED`, com receivers próprios `android:exported="false"`: `.LembreteAlarmeReceiver` (disparo de alarme inexato) e `.LembreteBootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED`, `TIME_SET`, `QUICKBOOT_POWERON`). **Sem** `SCHEDULE_EXACT_ALARM` e **sem** `INTERNET`.
 - **Autorização persistente verificável na camada Android (`NotificacoesLembretesStore`):**
-  - Persiste em `SharedPreferences` privado (`meusveiculos_notif_auth`, `MODE_PRIVATE`, `commit()` síncrono verificado) `escopo_ativo`, `geracao_sessao` (monotônico), `autorizado`, `limpeza_pendente`, `reconstrucao_pendente`, agendamentos e controle de emissão por `(escopoConta, lembreteId, estagio)`.
-  - **Sincronização compartilhada e fail-closed:** todas as leituras/gravações críticas e a sequência autorização → publicação → registro em `NotificacoesLembretesStore` e `NotificacoesLembretesManager` compartilham um único lock (`NotificacoesLembretesStore.lock`) entre `MainActivity`, `LembreteAlarmeReceiver` e `LembreteBootReceiver`. Todas as mutações críticas verificam o retorno booleano de `commit()`; em caso de falha de persistência, o store ativa modo fail-closed (`estadoAutorizacaoIncerto = true`), bloqueia novas entregas/reagendamentos e nunca reporta revogação ou limpeza como concluída (`"falhaPendente"`).
+  - Persiste em `SharedPreferences` privado (`meusveiculos_notif_auth`, `MODE_PRIVATE`, `commit()` síncrono verificado) `escopo_ativo` (identificador local opaco, sem `issuer`/`subject`), `geracao_sessao` (monotônico), `autorizado`, `limpeza_pendente`, agendamentos e controle de emissão por `(escopoOpaco, lembreteId, estagio)`.
+  - **Sincronização compartilhada e fail-closed:** todas as leituras/gravações críticas e a sequência autorização → publicação → registro em `NotificacoesLembretesStore` e `NotificacoesLembretesManager` compartilham um único lock (`NotificacoesLembretesStore.lock`) entre `MainActivity`, `LembreteAlarmeReceiver` e `LembreteBootReceiver`. Todas as mutações críticas verificam o retorno booleano de `commit()`; em caso de falha de persistência, o store ativa modo fail-closed em memória (`estadoAutorizacaoIncerto = true`), bloqueia novas entregas/reagendamentos durante o processo atual e nunca reporta revogação ou limpeza como concluída (`"falhaPendente"`). **Nota arquitetural pendente:** quando todas as gravações persistentes falham e o processo morre, uma flag em memória não garante revogação na próxima execução; a decisão arquitetural entre isolamento estrito (A) e risco residual documentado com notificações genéricas (B) aguarda aprovação humana.
   - **Revogação antes do cancelamento externo:** no logout, expiração ou troca de conta (`invalidarSessao`), incrementa `geracao_sessao`, grava `autorizado = false` e `limpeza_pendente = true` em disco **antes** de cancelar alarmes/notificações no `AlarmManager`/`NotificationManager`. Se algum cancelamento de alarme no `AlarmManager` ou `cancelAll()` falhar, `limpeza_pendente = true` e `ids_pendentes_limpeza` permanecem persistidos mesmo que o fallback parcial tenha sucesso, sendo recuperados no boot ou na próxima inicialização sem jamais bloquear o logout.
   - **Reutilização segura de IDs e rollback:** alarmes obsoletos de gerações anteriores nunca cancelam nem removem agendamentos válidos de outra sessão/geração que reutilizaram o mesmo `id`, e registros de publicação ainda não sincronizados com o Dart (`entregueEmUtcMs > 0L`) são preservados. Falhas ao agendar no `AlarmManager` executam rollback imediato do registro no store.
-- **Privacidade por concepção (notificações estritamente genéricas):**
-  - Toda notificação local exibe exclusivamente título `"Meus Veículos"` e corpo `"Você tem um lembrete. Abra o MeusVeiculos para consultar."`, sem título específico do lembrete, placa, veículo, quilometragem ou informações da conta (nem no texto da notificação, nem no `PendingIntent`, nem em `SharedPreferences`). `NotificationCompat.VISIBILITY_PRIVATE` permanece como defesa em profundidade, sem ser o único controle de privacidade.
+- **Privacidade por concepção (notificações estritamente genéricas e escopo local opaco):**
+  - Toda notificação local exibe exclusivamente título `"Meus Veículos"` e corpo `"Você tem um lembrete. Abra o MeusVeiculos para consultar."`, sem título específico do lembrete, placa, veículo, quilometragem ou dados da conta. `NotificationCompat.VISIBILITY_PRIVATE` permanece como defesa em profundidade.
+  - A camada nativa Android (`SharedPreferences` e `Intent` extras do `AlarmManager`) não recebe nem persiste `issuer`, `subject`, e-mail ou dados pessoais: utiliza exclusivamente um identificador de escopo local opaco aleatório (`escopo_opaco`, mapeado localmente em `estado_notificacoes_escopo` no banco Drift) e o `lembreteId` opaco para isolamento de sessão e deduplicação.
 - **Publicação confirmada pelo Android, concorrência Data × Odômetro e limites 31-bit:**
   - **Publicação vs visualização pelo usuário:** um aviso agendado por data só é considerado publicado quando `LembreteAlarmeReceiver` registra que `NotificationManagerCompat.notify` foi aceito pelo Android (`entregueEmUtcMs`), nunca apenas porque o horário previsto passou. Essa marcação confirma a publicação pelo sistema operacional (suficiente para deduplicação *best-effort*), não havendo confirmação técnica de que o usuário efetivamente visualizou ou interagiu com a notificação na bandeja.
-  - **Concorrência Data × Odômetro:** se o alarme inexato atrasar sem publicação registrada e o odômetro atingir o critério antes, o odômetro dispara imediatamente, persiste a emissão por `(escopo, lembrete, estágio)` e cancela o alarme atrasado.
+  - **Concorrência Data × Odômetro:** se o alarme inexato atrasar sem publicação registrada e o odômetro atingir o critério antes, o odômetro dispara imediatamente, persiste a emissão por `(escopoOpaco, lembrete, estágio)` e cancela o alarme atrasado.
   - **Preservação de notificações pertinentes:** notificações publicadas que continuam pertinentes ao estágio atual do lembrete são preservadas na reconciliação e em edições irrelevantes; edições que trazem o lembrete de volta a `emDia` cancelam e limpam a emissão.
   - **IDs positivos de 31 bits (`1..2147483647`):** validados tanto no Dart (`idNotificacaoAndroidValido`) quanto na camada Android, alocando slot livre seguro caso a sequência SQLite exceda `0x7fffffff`, sem truncamento bit-a-bit nem colisões.
-  - **Reconstrução pós-restauração persistente:** `reconstruirAposRestauracao()` persiste `reconstrucao_pendente = true` em `SharedPreferences`, limpa alocações antigas do escopo e reconstrói IDs locais novos; em caso de falha, a pendência sobrevive inclusive a reinicializações do processo para recuperação automática na reconciliação seguinte.
+  - **Reconstrução pós-restauração transacional no Drift:** `BackupLocal.restaurar()` incrementa `geracao_restauracao` em `estado_notificacoes_escopo` na **mesma transação** que confirma a restauração, eliminando qualquer janela entre commit do backup e chamada do callback. `ServicoNotificacoesLembretes.reconciliarTodas()` só avança `geracao_reconciliada` quando todas as etapas (cancelamento, limpeza de emissões, sincronização e reagendamento) concluem sem retornos `false` nem exceções da camada nativa, garantindo recuperação idempotente após encerramento abrupto do processo.
   - **Limitações reais do Android (sem promessa *exactly-once*):** alarmes inexatos (`AlarmManager.setAndAllowWhileIdle`) sofrem atrasos de Doze/App Standby e restrições de bateria do fabricante; após "Forçar parada" (*Force Stop*) pelo usuário, o Android suspende alarmes e `BOOT_COMPLETED` até a reabertura do app; o Android não oferece garantia *exactly-once* — a deduplicação aplicada é *best-effort* apoiada em registro persistente de publicação; com o processo Flutter encerrado, o receiver nativo não invalida sessões por relógio (coerente com o modelo offline-first de `ServicoSessao`, onde notificações são estritamente genéricas sem PII).
 
 ### 5. Backup formato 4 e política D-R1
@@ -161,10 +169,32 @@ Tabela auxiliar local `notificacoes_lembretes` (Schema 7 — estado estritamente
 ## Migration Plan
 
 1. **Banco (`schemaVersion` 6 → 7):**
-   - Em `BancoLocal.onUpgrade`: dentro da transação existente, `if (from < 7)` executa `await m.createTable(lembretes);`, `await m.createTable(notificacoesLembretes);` e cria os índices `lembretes_veiculo_idx`, `lembretes_origem_unica`, `notificacoes_lembretes_chave_unica` e `notificacoes_lembretes_escopo_idx`.
-   - Em `onCreate`: `m.createAll()` cria `lembretes` e `notificacoes_lembretes` e chama `_indicesLembretes()`.
+   - Em `BancoLocal.onUpgrade`: dentro da transação existente, `if (from < 7)` executa `await m.createTable(lembretes);`, `await m.createTable(notificacoesLembretes);`, `await m.createTable(estadoNotificacoesEscopo);` e cria os índices `lembretes_veiculo_idx`, `lembretes_origem_unica`, `notificacoes_lembretes_chave_unica`, `notificacoes_lembretes_escopo_idx` e `estado_notificacoes_escopo_opaco_unico`.
+   - Em `onCreate`: `m.createAll()` cria `lembretes`, `notificacoes_lembretes` e `estado_notificacoes_escopo` e chama `_indicesLembretes()`.
    - Migração estritamente aditiva e idempotente; nenhuma tabela existente (`veiculos`, `veiculo_combustiveis`, `leituras_odometro`, `abastecimentos`, `postos`, `manutencoes`) é modificada. Como o schema 7 ainda não foi publicado, a tabela auxiliar entra diretamente no schema 7 sem introduzir schema 8.
 2. **Backup (`versaoBackup` 3 → 4):**
    - Formatos `1`, `2` e `3` continuam restauráveis sem alteração.
 3. **Rollback:**
    - Caso seja necessário reverter para a `1.4.0+6`, a `1.4.0+6` não lê backup formato 4; por isso o UAT no emulador `MV_Antigravity` (`emulator-5556`) valida backup v3 antes da atualização e ida/volta de v3 e v4 antes de qualquer integração.
+
+## Decisão arquitetural aprovada — Alternativa B (revogação persistente e risco residual)
+
+### Contexto e reconhecimento
+Quando todas as gravações persistentes necessárias à revogação falham e o processo morre antes da recuperação, nenhuma flag em memória (`estadoAutorizacaoIncerto`), novo `commit()`/`apply()`, arquivo auxiliar ou flag estática garante a revogação na próxima execução: o novo processo só enxerga o que foi persistido. O design **não declara** essa garantia.
+
+### Alternativas avaliadas
+- **A — Isolamento estrito:** restringiria a entrega sempre que não fosse possível comprovar a sessão (exigindo prova em fonte autoritativa lida pelo receiver, ou reautorização após cold start/reboot). Rejeitada: acopla o receiver ao armazenamento de credenciais (`flutter_secure_storage`/Keystore) ou interrompe lembretes offline após reboot com sessão ativa, contrariando o requisito offline-first; e ainda não fecha o caso em que a própria exclusão das credenciais falha.
+- **B — Notificações genéricas com risco residual documentado (APROVADA).**
+
+### Decisão
+Manter: implementação nativa Kotlin; autorização persistente em `SharedPreferences` privado; lock compartilhado (`NotificacoesLembretesStore.lock`); revogação em disco **antes** de cancelar alarmes/notificações; verificação dos retornos de `commit()` e de cancelamento (fail-closed enquanto o processo vive); `limpeza_pendente` com recuperação automática (inicialização do canal, boot, reconciliação); identificadores locais opacos (`escopo_opaco`); notificações estritamente genéricas; funcionamento offline após morte do processo e reboot; APK pessoal sem `INTERNET` e sem `SCHEDULE_EXACT_ALARM`.
+
+### Risco residual aceito (exclusivo e limitado)
+Em caso extremo de falha das gravações necessárias à revogação, seguida de morte do processo antes da recuperação, uma ou mais notificações genéricas obsoletas podem ser publicadas. A existência e o horário de um aviso genérico ainda podem revelar indiretamente a existência de um lembrete.
+
+Não autoriza: expor nome, placa, veículo, quilometragem, título do lembrete ou identificadores reais da conta; dar acesso direto a detalhes de lembretes de sessão anterior; ativar sessão automaticamente por notificação; ignorar falhas de persistência ou cancelamento; aceitar falhas de isolamento em condições normais.
+
+### Toque na notificação e autenticação
+O `contentIntent` é explícito para `MainActivity`, sem ação, dados, categorias nem extras (coberto por teste Robolectric e UAT real). O aplicativo abre pelo fluxo normal de inicialização e respeita o estado vigente da sessão; nada é restaurado ou navegado a partir do alarme. Os extras do `PendingIntent` do alarme (escopo opaco, geração, `lembreteId` opaco, estágio) vão apenas ao `LembreteAlarmeReceiver` (`exported=false`) e nunca à interface.
+
+**Limitação de autenticação (separada, módulo não alterado):** a aceitação do risco residual **não se estende à autenticação**. Se a exclusão persistente das credenciais (`ArmazenamentoTokens.limpar()`, `flutter_secure_storage`) também falhar, a sessão anterior pode permanecer restaurável na abertura seguinte; não se declara impossibilidade de acesso à conta anterior nesse caso. O módulo de autenticação não foi modificado nesta mudança.
