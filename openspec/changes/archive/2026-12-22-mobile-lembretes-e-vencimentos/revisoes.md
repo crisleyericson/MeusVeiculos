@@ -503,3 +503,14 @@ Encerradas. As tarefas pediam revisão independente incremental (9.6) e final (1
 ### Pendências (inalteradas)
 Revisão pontual do Codex restrita ao F1; validação de logout com OIDC real antes de publicar com autenticação; commits, merge, push e arquivamento não autorizados.
 
+
+## Validação física no Samsung e encerramento (2026-12-22)
+
+Aprovada pelo usuário em 2026-12-22. Versão **1.6.0+8** (`pubspec.yaml`, `CHANGELOG.md`), schema 7, backup formato 4; main local em `0d926b0` antes do arquivamento.
+
+- **Integração:** fast-forward da `fix/mobile-lembretes-finalizacao` (merge da main `cdd831f`); `flutter analyze` 0; `flutter test` 532 aprovados; Kotlin `testDebugUnitTest` ok; `openspec validate --all --strict` 22/22; `git diff --check` limpo.
+- **APK:** `meusveiculos-1.6.0+8-pessoal.apk`, SHA-256 `05314d9aedf66dc8ef584ca191bded9480c59073961e2dd3cef74e632cd99092`; versionCode 8; sem `INTERNET`; mesmo certificado do app instalado (`51b1f9…`). Instalado com `adb -s RXCY603D0CB install -r`, sem desinstalar/limpar dados.
+- **Preservação de dados:** backup pré (SHA-256 `be27febf…`, duas cópias) e pós (`4c0fdc4d…`) em `D:\Projetos\MeusVeiculos-backups-pessoais\1.6.0+8\`. Veículos 3, combustíveis 7, leituras 102, abastecimentos 48, manutenções 51, postos 7: idênticos (0 divergências); referências quebradas 0; migração 6→7 sem perda.
+- **Funcionalidade:** módulo de lembretes abre; lembrete de teste criado, editado, alarme nativo agendado e notificação recebida às 20:28 (janela inexata de ~3 min); teste excluído (exclusão reversível). Funcionamento offline garantido pela ausência de `INTERNET`.
+- **Pré-requisito preservado:** a validação de logout em ambiente autenticado real (OIDC) segue obrigatória antes de qualquer publicação com autenticação habilitada (cenário 12 da UAT 11.12 não executado manualmente).
+- **Melhoria futura (não bloqueante):** lembrete por data com horário posterior ao atual aparece como "Vencido / vence hoje". A spec define a transição para `vencido` na data-alvo (granularidade de dia), logo é coerente com ela; o rótulo é apenas inconsistente visualmente. Considerar status/rótulo sensível ao horário.
