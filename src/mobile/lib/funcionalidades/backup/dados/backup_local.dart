@@ -4,15 +4,17 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show Insertable, Table, TableInfo, Value;
 
 import '../../../nucleo/armazenamento/banco_local.dart';
+import '../../../nucleo/formatacao/numeros.dart';
 import '../../veiculos/dados/veiculo_repositorio_local.dart';
+import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
 import '../../veiculos/dominio/veiculo_regras.dart';
 
 const formatoBackup = 'meusveiculos-backup';
 
-/// Formato 2 acrescenta combustíveis, leituras, abastecimentos e postos. O
-/// formato 1 (app 1.1.0) continua aceito.
-const versaoBackup = 2;
+/// Formato 2 acrescenta combustíveis, leituras, abastecimentos e postos; o 3
+/// acrescenta manutenções (app 1.4.0). Os formatos 1 e 2 continuam aceitos.
+const versaoBackup = 3;
 const tamanhoMaximoBackup = 5 * 1024 * 1024;
 
 /// Arquivo que não pode ser restaurado. A mensagem pode ser exibida.
@@ -23,32 +25,61 @@ class BackupInvalido implements Exception {
   final String mensagem;
 }
 
+/// Lançamento do arquivo recusado, com o motivo, para ser mostrado à pessoa.
+class RegistroRecusado {
+  const RegistroRecusado({
+    required this.veiculo,
+    required this.origem,
+    required this.dataHora,
+    required this.km,
+    required this.motivo,
+  });
+
+  /// Apelido, modelo ou placa do veículo.
+  final String veiculo;
+
+  /// Tipo do lançamento (abastecimento, manutenção, leitura...).
+  final String origem;
+  final DateTime? dataHora;
+  final int? km;
+  final String motivo;
+}
+
+/// A restauração foi bloqueada por registros incompatíveis; o banco não mudou.
+class RestauracaoBloqueada implements Exception {
+  const RestauracaoBloqueada(this.recusados, this.validos);
+  final List<RegistroRecusado> recusados;
+  final int validos;
+}
+
 /// Contagens de uma restauração (prévia ou efetivada).
 class ResumoRestauracao {
   const ResumoRestauracao({
     required this.adicionados,
     required this.substituidos,
     required this.mantidos,
-    required this.ignorados,
     this.registrosNovos = 0,
-    this.descartados = 0,
+    this.recusados = const [],
+    this.validos = 0,
   });
 
   /// Abastecimentos e leituras avulsas acrescentados.
   final int registrosNovos;
 
-  /// Lançamentos do arquivo deixados de fora por contrariar a ordem do
-  /// odômetro já registrado.
-  final int descartados;
+  /// Lançamentos do arquivo incompatíveis com as regras de negócio. Enquanto
+  /// houver algum, a restauração é bloqueada: nada é gravado (sem parcial).
+  final List<RegistroRecusado> recusados;
+
+  /// Lançamentos do arquivo que passaram em todas as regras.
+  final int validos;
+
+  bool get bloqueada => recusados.isNotEmpty;
 
   final int adicionados;
   final int substituidos;
 
   /// Já existiam e ficaram como estavam.
   final int mantidos;
-
-  /// Conflito de placa ou registro que não pertence à garagem aberta.
-  final int ignorados;
 }
 
 /// Arquivo já validado, pronto para restaurar.
@@ -60,6 +91,7 @@ class ConteudoBackup {
     this.leituras = const [],
     this.abastecimentos = const [],
     this.postos = const [],
+    this.manutencoes = const [],
   });
 
   final int versao;
@@ -68,6 +100,7 @@ class ConteudoBackup {
   final List<LeiturasOdometroCompanion> leituras;
   final List<AbastecimentosCompanion> abastecimentos;
   final List<PostosCompanion> postos;
+  final List<ManutencoesCompanion> manutencoes;
 }
 
 /// Exporta e restaura somente a garagem do escopo do repositório. O arquivo
@@ -101,6 +134,13 @@ class BackupLocal {
               _banco.leiturasOdometro,
             )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get())
             .where((l) => ids.contains(l.veiculoId));
+    final manutencoes =
+        (await (_banco.select(
+              _banco.manutencoes,
+            )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get())
+            .where((m) => ids.contains(m.veiculoId))
+            .toList();
+    final idsManutencoes = {for (final m in manutencoes) m.id};
     final postos = await (_banco.select(
       _banco.postos,
     )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get();
@@ -149,6 +189,9 @@ class BackupLocal {
               'abastecimentoId': idsAbastecimentos.contains(l.abastecimentoId)
                   ? l.abastecimentoId
                   : null,
+              'manutencaoId': idsManutencoes.contains(l.manutencaoId)
+                  ? l.manutencaoId
+                  : null,
               'motivoCorrecao': l.motivoCorrecao,
               'observacao': l.observacao,
             },
@@ -167,6 +210,22 @@ class BackupLocal {
               'esqueceuAnterior': a.esqueceuAnterior,
               'postoId': idsPostos.contains(a.postoId) ? a.postoId : null,
               'observacao': a.observacao,
+            },
+        ],
+        'manutencoes': [
+          for (final m in manutencoes)
+            {
+              ..._comuns(m.id, m.criadoEm, m.atualizadoEm, m.excluidoEm),
+              'veiculoId': m.veiculoId,
+              'dataHora': _segundos(m.dataHora),
+              'tipo': m.tipo,
+              'categoria': m.categoria,
+              'descricao': m.descricao,
+              'pecasCentavos': m.pecasCentavos,
+              'maoDeObraCentavos': m.maoDeObraCentavos,
+              'totalCentavos': m.totalCentavos,
+              'oficina': m.oficina,
+              'observacao': m.observacao,
             },
         ],
         'postos': [
@@ -309,12 +368,49 @@ class BackupLocal {
     });
     final idsAbastecimentos = {for (final a in abastecimentos) a.id.value};
 
+    final manutencoes = versao < 3
+        ? <ManutencoesCompanion>[]
+        : _lista(dados, 'manutencoes', (r) {
+            final total = r.campo<int>('totalCentavos');
+            final pecas = r.campo<int?>('pecasCentavos');
+            final maoDeObra = r.campo<int?>('maoDeObraCentavos');
+            r.exigir(
+              total >= 0 &&
+                  (pecas ?? 0) >= 0 &&
+                  (maoDeObra ?? 0) >= 0 &&
+                  TipoManutencao.porNome(r.campo<String>('tipo')) != null &&
+                  CategoriaManutencao.porNome(r.campo<String>('categoria')) !=
+                      null,
+            );
+            return ManutencoesCompanion(
+              id: Value(r.id),
+              criadoEm: Value(r.data('criadoEm')),
+              atualizadoEm: Value(r.data('atualizadoEm')),
+              excluidoEm: Value(r.dataOpcional('excluidoEm')),
+              veiculoId: Value(veiculoId(r)),
+              dataHora: Value(r.data('dataHora')),
+              tipo: Value(r.campo<String>('tipo')),
+              categoria: Value(r.campo<String>('categoria')),
+              descricao: Value(r.campo<String?>('descricao')),
+              pecasCentavos: Value(pecas),
+              maoDeObraCentavos: Value(maoDeObra),
+              totalCentavos: Value(total),
+              oficina: Value(r.campo<String?>('oficina')),
+              observacao: Value(r.campo<String?>('observacao')),
+            );
+          });
+    final idsManutencoes = {for (final m in manutencoes) m.id.value};
+
     final leituras = _lista(dados, 'leituras', (r) {
       final km = r.campo<int>('km');
       final origem = r.campo<String>('origem');
       final abastecimento = r.campo<String?>('abastecimentoId');
+      // Ausente nos formatos 1 e 2.
+      final manutencao = versao < 3 ? null : r.campo<String?>('manutencaoId');
       r.exigir(
         km >= 0 &&
+            (manutencao == null || idsManutencoes.contains(manutencao)) &&
+            (origem == OrigemLeitura.manutencao.name) == (manutencao != null) &&
             OrigemLeitura.values.any((o) => o.name == origem) &&
             (abastecimento == null ||
                 idsAbastecimentos.contains(abastecimento)) &&
@@ -335,6 +431,7 @@ class BackupLocal {
         km: Value(km),
         origem: Value(origem),
         abastecimentoId: Value(abastecimento),
+        manutencaoId: Value(manutencao),
         motivoCorrecao: Value(r.campo<String?>('motivoCorrecao')),
         observacao: Value(r.campo<String?>('observacao')),
       );
@@ -347,6 +444,7 @@ class BackupLocal {
       leituras: leituras,
       abastecimentos: abastecimentos,
       postos: postos,
+      manutencoes: manutencoes,
     );
   }
 
@@ -419,11 +517,23 @@ class BackupLocal {
     bool substituir = false,
   }) => _aplicar(conteudo, substituir: substituir, gravar: false);
 
-  /// Nunca apaga. Grava tudo ou nada.
+  /// Nunca apaga. Valida o arquivo inteiro antes de gravar e grava tudo ou
+  /// nada: havendo registro recusado, lança [RestauracaoBloqueada] sem alterar
+  /// o banco.
   Future<ResumoRestauracao> restaurar(
     ConteudoBackup conteudo, {
     bool substituir = false,
-  }) => _aplicar(conteudo, substituir: substituir, gravar: true);
+  }) => _banco.transaction(() async {
+    final previa = await _aplicar(
+      conteudo,
+      substituir: substituir,
+      gravar: false,
+    );
+    if (previa.bloqueada) {
+      throw RestauracaoBloqueada(previa.recusados, previa.validos);
+    }
+    return _aplicar(conteudo, substituir: substituir, gravar: true);
+  });
 
   Future<ResumoRestauracao> _aplicar(
     ConteudoBackup conteudo, {
@@ -446,15 +556,30 @@ class BackupLocal {
         if (v.ativo && v.principal) v.id,
     ].firstOrNull;
 
-    var adicionados = 0, substituidos = 0, mantidos = 0, ignorados = 0;
+    var adicionados = 0, substituidos = 0, mantidos = 0;
+    final conflitos = <RegistroRecusado>[];
     final aceitos = {...idsDoEscopo};
     final substituidosV1 = <String, int?>{};
     for (final registro in conteudo.veiculos) {
       final id = registro.id.value;
       final existe = idsDoEscopo.contains(id);
       final placa = registro.placaNormalizada.value;
+      void conflito(String motivo) => conflitos.add(
+        RegistroRecusado(
+          veiculo: _nomeVeiculo(
+            registro.apelido.value,
+            registro.modelo.value,
+            placa,
+            id,
+          ),
+          origem: 'Veículo',
+          dataHora: null,
+          km: null,
+          motivo: motivo,
+        ),
+      );
       if (idsDeOutros.contains(id)) {
-        ignorados++;
+        conflito('Identificador já em uso neste aparelho.');
         continue;
       }
       if (existe && !substituir) {
@@ -462,7 +587,11 @@ class BackupLocal {
         continue;
       }
       if (placa != null && (donoDaPlaca[placa] ?? id) != id) {
-        ignorados++;
+        // Mesma placa com identificador diferente não é o mesmo veículo.
+        conflito(
+          'A placa $placa já está em uso por outro veículo desta garagem, '
+          'com identificador diferente.',
+        );
         continue;
       }
       final marcarPrincipal =
@@ -496,11 +625,24 @@ class BackupLocal {
       }
     }
 
+    final nomes = {
+      for (final v in doEscopo)
+        v.id: _nomeVeiculo(v.apelido, v.modelo, v.placaNormalizada, v.id),
+      for (final v in conteudo.veiculos)
+        v.id.value: _nomeVeiculo(
+          v.apelido.value,
+          v.modelo.value,
+          v.placaNormalizada.value,
+          v.id.value,
+        ),
+    };
     final aplicados = await _aplicarRegistros(
       conteudo,
       aceitos,
+      nomes,
       substituir: substituir,
       gravar: gravar,
+      trocasIniciais: substituidosV1,
     );
 
     if (gravar) {
@@ -521,22 +663,26 @@ class BackupLocal {
       adicionados: adicionados,
       substituidos: substituidos,
       mantidos: mantidos,
-      ignorados: ignorados,
       registrosNovos: aplicados.novos,
-      descartados: aplicados.descartados,
+      // Conflito de veículo bloqueia como qualquer outro registro recusado.
+      recusados: [...conflitos, ...aplicados.recusados],
+      validos: aplicados.validos + conteudo.veiculos.length - conflitos.length,
     );
   });
 
   /// Mescla os registros dos veículos aceitos. Devolve quantos lançamentos são
   /// novos.
-  Future<({int novos, int descartados})> _aplicarRegistros(
+  Future<({int novos, List<RegistroRecusado> recusados, int validos})>
+  _aplicarRegistros(
     ConteudoBackup conteudo,
-    Set<String> veiculos, {
+    Set<String> veiculos,
+    Map<String, String> nomes, {
     required bool substituir,
     required bool gravar,
+    required Map<String, int?> trocasIniciais,
   }) async {
     var novos = 0;
-    var descartados = 0;
+    final recusadosPosto = <RegistroRecusado>[];
     final issuer = Value(_repositorio.issuer);
     final subject = Value(_repositorio.subject);
     bool doEscopo(String? i, String? s) =>
@@ -565,6 +711,16 @@ class BackupLocal {
       final id = posto.id.value;
       final atual = postos.where((p) => p.id == id).firstOrNull;
       if (atual != null && !doEscopo(atual.issuer, atual.subject)) {
+        // Perder o posto dos abastecimentos seria descarte silencioso.
+        recusadosPosto.add(
+          RegistroRecusado(
+            veiculo: posto.nome.value,
+            origem: 'Posto',
+            dataHora: null,
+            km: null,
+            motivo: 'Identificador já em uso neste aparelho.',
+          ),
+        );
         destinoPosto[id] = null;
         continue;
       }
@@ -623,73 +779,370 @@ class BackupLocal {
       );
     }
 
-    // Ordem do odômetro (mesma regra do lançamento manual): leituras novas que
-    // contrariam o histórico existente ficam de fora, sem tocar no restante.
+    // Ordem do odômetro (mesma regra do lançamento manual), conferida em ordem
+    // cronológica: uma correção no meio do histórico vale para os posteriores.
     final historico = <String, List<({DateTime data, int km, bool corrige})>>{};
+    // Com "substituir", as leituras do arquivo trocam as locais de mesmo id.
+    final idsDoArquivo = {for (final l in conteudo.leituras) l.id.value};
+    // Arquivo do formato 1 com "substituir" troca o km da leitura inicial.
+    final iniciaisTrocados = {
+      for (final e in trocasIniciais.entries)
+        if (e.value != null) 'inicial-${e.key}': e.value!,
+    };
     for (final l in await _banco.select(_banco.leiturasOdometro).get()) {
       if (l.excluidoEm != null || !doEscopo(l.issuer, l.subject)) continue;
+      if (substituir && idsDoArquivo.contains(l.id)) continue;
+      if (iniciaisTrocados[l.id] != null && iniciaisTrocados[l.id] != l.km) {
+        continue;
+      }
       (historico[l.veiculoId] ??= []).add((
         data: l.dataHora,
         km: l.km,
         corrige: l.motivoCorrecao != null,
       ));
     }
-    bool ordemValida(
-      Value<String> veiculo,
+
+    /// Nulo se aceita (e então entra no histórico); senão, o motivo.
+    String? conflitoDeOrdem(
+      String veiculo,
       DateTime data,
       int km,
       bool corrige,
     ) {
-      final lista = historico[veiculo.value] ?? [];
-      final ordenada = [...lista]..sort((a, b) => a.data.compareTo(b.data));
+      final ordenada = [...(historico[veiculo] ?? [])]
+        ..sort((a, b) => a.data.compareTo(b.data));
       final anterior = ordenada.where((l) => !l.data.isAfter(data)).lastOrNull;
       final posterior = ordenada.where((l) => l.data.isAfter(data)).firstOrNull;
       final maximo = posterior != null && !posterior.corrige
           ? posterior.km
           : null;
-      final ok =
-          corrige ||
-          !((anterior != null && km < anterior.km) ||
-              (maximo != null && km > maximo));
-      if (ok) {
-        (historico[veiculo.value] ??= []).add((
-          data: data,
-          km: km,
-          corrige: corrige,
-        ));
+      String? motivo;
+      if (!corrige) {
+        if (anterior != null && km < anterior.km) {
+          motivo =
+              'Odômetro menor que a leitura anterior '
+              '(${_km(anterior.km)} em ${_dia(anterior.data)}).';
+        } else if (maximo != null && km > maximo) {
+          motivo =
+              'Odômetro maior que a leitura seguinte '
+              '(${_km(maximo)} em ${_dia(posterior!.data)}).';
+        }
       }
-      return ok;
+      if (motivo == null) {
+        (historico[veiculo] ??= []).add((data: data, km: km, corrige: corrige));
+      }
+      return motivo;
     }
 
+    final porVinculo = <String, int>{};
+    for (final l in conteudo.leituras) {
+      final v = l.manutencaoId.value ?? l.abastecimentoId.value;
+      if (v != null) porVinculo[v] = (porVinculo[v] ?? 0) + 1;
+    }
     final leituraDoAbastecimento = {
       for (final l in conteudo.leituras)
         if (l.abastecimentoId.value != null) l.abastecimentoId.value!: l,
     };
-
+    final leituraDaManutencao = {
+      for (final l in conteudo.leituras)
+        if (l.manutencaoId.value != null) l.manutencaoId.value!: l,
+    };
+    final existentes = {
+      for (final m in await _banco.select(_banco.manutencoes).get()) m.id: m,
+    };
     final abastecimentos = {
       for (final a in await _banco.select(_banco.abastecimentos).get()) a.id: a,
     };
-    final abastecimentosAceitos = <String>{};
+    final leituras = {
+      for (final l in await _banco.select(_banco.leiturasOdometro).get())
+        l.id: l,
+    };
+
+    final leituraLocalDaManutencao = {
+      for (final l in leituras.values)
+        if (l.manutencaoId != null) l.manutencaoId!: l.id,
+    };
+    final leituraLocalDoAbastecimento = {
+      for (final l in leituras.values)
+        if (l.abastecimentoId != null) l.abastecimentoId!: l.id,
+    };
+
+    // Cada lançamento do arquivo é conferido e, se incompatível, listado com o
+    // motivo. Nada é descartado em silêncio.
+    final recusados = <String, RegistroRecusado>{};
+    var total = 0;
+    void recusar(
+      String chave,
+      String veiculo,
+      String origem,
+      DateTime? data,
+      int? km,
+      String motivo,
+    ) => recusados[chave] = RegistroRecusado(
+      veiculo: nomes[veiculo] ?? veiculo,
+      origem: origem,
+      dataHora: data,
+      km: km,
+      motivo: motivo,
+    );
+
+    /// Vínculo, conta, veículo e exclusão do lançamento com a sua leitura.
+    void conferirVinculo({
+      required String id,
+      required String chave,
+      required String origem,
+      required String veiculo,
+      required DateTime lancamentoData,
+      required DateTime? excluidoEm,
+      required LeiturasOdometroCompanion? leitura,
+      required bool outraConta,
+      required String? idLeituraLocal,
+      required int leiturasDoArquivo,
+    }) {
+      total++;
+      final data = leitura?.dataHora.value ?? lancamentoData;
+      final km = leitura?.km.value;
+      if (outraConta) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'Identificador já em uso neste aparelho.',
+        );
+      } else if (leitura == null) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'Sem leitura de odômetro vinculada.',
+        );
+      } else if (leiturasDoArquivo > 1) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'Mais de uma leitura de odômetro vinculada.',
+        );
+      } else if (idLeituraLocal != null && idLeituraLocal != leitura.id.value) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'A leitura vinculada difere da já registrada neste aparelho.',
+        );
+      } else if (leituras[leitura.id.value] != null &&
+          !doEscopo(
+            leituras[leitura.id.value]!.issuer,
+            leituras[leitura.id.value]!.subject,
+          )) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'Identificador da leitura já em uso neste aparelho.',
+        );
+      } else if (_ligadaAOutro(leituras[leitura.id.value], id)) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'A leitura vinculada já pertence a outro lançamento neste aparelho.',
+        );
+      } else if (leitura.veiculoId.value != veiculo) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'A leitura de odômetro vinculada pertence a outro veículo.',
+        );
+      } else if ((leitura.excluidoEm.value == null) != (excluidoEm == null)) {
+        recusar(
+          chave,
+          veiculo,
+          origem,
+          data,
+          km,
+          'Estado de exclusão diferente entre o lançamento e a leitura.',
+        );
+      }
+    }
+
+    final candidatos =
+        <
+          ({
+            String chave,
+            String veiculo,
+            String origem,
+            DateTime data,
+            int km,
+            bool corrige,
+          })
+        >[];
+    void candidato(
+      String chave,
+      String veiculo,
+      String origem,
+      LeiturasOdometroCompanion l,
+    ) {
+      if (recusados.containsKey(chave) || l.excluidoEm.value != null) return;
+      candidatos.add((
+        chave: chave,
+        veiculo: veiculo,
+        origem: origem,
+        data: l.dataHora.value,
+        km: l.km.value,
+        corrige: l.motivoCorrecao.value != null,
+      ));
+    }
+
+    for (final item in conteudo.manutencoes) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo)) continue;
+      final atual = existentes[id];
+      final leitura = leituraDaManutencao[id];
+      conferirVinculo(
+        id: id,
+        chave: 'm:$id',
+        origem: 'Manutenção',
+        veiculo: veiculo,
+        lancamentoData: item.dataHora.value,
+        excluidoEm: item.excluidoEm.value,
+        leitura: leitura,
+        outraConta: atual != null && !doEscopo(atual.issuer, atual.subject),
+        idLeituraLocal: leituraLocalDaManutencao[id],
+        leiturasDoArquivo: porVinculo[id] ?? 0,
+      );
+      if ((atual == null || substituir) && leitura != null) {
+        candidato('m:$id', veiculo, 'Manutenção', leitura);
+      }
+    }
     for (final item in conteudo.abastecimentos) {
       final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo)) continue;
       final atual = abastecimentos[id];
-      if (!veiculos.contains(item.veiculoId.value) ||
-          (atual != null && !doEscopo(atual.issuer, atual.subject))) {
+      final leitura = leituraDoAbastecimento[id];
+      conferirVinculo(
+        id: id,
+        chave: 'a:$id',
+        origem: 'Abastecimento',
+        veiculo: veiculo,
+        lancamentoData: item.dataHora.value,
+        excluidoEm: item.excluidoEm.value,
+        leitura: leitura,
+        outraConta: atual != null && !doEscopo(atual.issuer, atual.subject),
+        idLeituraLocal: leituraLocalDoAbastecimento[id],
+        leiturasDoArquivo: porVinculo[id] ?? 0,
+      );
+      if ((atual == null || substituir) && leitura != null) {
+        candidato('a:$id', veiculo, 'Abastecimento', leitura);
+      }
+    }
+    for (final item in conteudo.leituras) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo) ||
+          item.abastecimentoId.value != null ||
+          item.manutencaoId.value != null) {
         continue;
       }
-      final propria = leituraDoAbastecimento[id];
-      if (atual == null &&
-          propria != null &&
-          !ordemValida(
-            item.veiculoId,
-            propria.dataHora.value,
-            propria.km.value,
-            propria.motivoCorrecao.value != null,
-          )) {
-        descartados++;
+      total++;
+      final atual = leituras[id];
+      final origem = OrigemLeitura.values.byName(item.origem.value).rotulo;
+      if (atual != null && !doEscopo(atual.issuer, atual.subject)) {
+        recusar(
+          'l:$id',
+          veiculo,
+          origem,
+          item.dataHora.value,
+          item.km.value,
+          'Identificador já em uso neste aparelho.',
+        );
+      } else if (atual != null &&
+          (atual.abastecimentoId != null || atual.manutencaoId != null)) {
+        // Soltar a leitura de um lançamento deixaria o lançamento sem odômetro.
+        recusar(
+          'l:$id',
+          veiculo,
+          origem,
+          item.dataHora.value,
+          item.km.value,
+          'A leitura já está vinculada a um lançamento neste aparelho.',
+        );
+      } else if (atual == null || substituir) {
+        candidato('l:$id', veiculo, origem, item);
+      }
+    }
+    for (final MapEntry(:key, :value) in iniciaisTrocados.entries) {
+      final local = leituras[key];
+      if (local == null ||
+          local.km == value ||
+          local.excluidoEm != null ||
+          !doEscopo(local.issuer, local.subject)) {
         continue;
       }
-      abastecimentosAceitos.add(id);
+      candidatos.add((
+        chave: 'v1:$key',
+        veiculo: local.veiculoId,
+        origem: 'Leitura inicial',
+        data: local.dataHora,
+        km: value,
+        corrige: local.motivoCorrecao != null,
+      ));
+    }
+    candidatos.sort((a, b) {
+      final porData = a.data.compareTo(b.data);
+      if (porData != 0) return porData;
+      final porKm = a.km.compareTo(b.km);
+      return porKm != 0 ? porKm : a.chave.compareTo(b.chave);
+    });
+    for (final c in candidatos) {
+      final motivo = conflitoDeOrdem(c.veiculo, c.data, c.km, c.corrige);
+      if (motivo != null) {
+        recusar(c.chave, c.veiculo, c.origem, c.data, c.km, motivo);
+      }
+    }
+    final lista = [...recusadosPosto, ...recusados.values]
+      ..sort(
+        (a, b) =>
+            (a.dataHora ?? DateTime(0)).compareTo(b.dataHora ?? DateTime(0)),
+      );
+    final resultado = (
+      novos: 0,
+      recusados: lista,
+      validos: total - recusados.length,
+    );
+    // Com qualquer recusa a restauração é bloqueada: não se grava nada.
+    if (lista.isNotEmpty) return resultado;
+
+    for (final item in conteudo.manutencoes) {
+      final id = item.id.value;
+      if (!veiculos.contains(item.veiculoId.value)) continue;
+      await gravarEm(
+        _banco.manutencoes,
+        conta: true,
+        item.copyWith(issuer: issuer, subject: subject),
+        atualizar: existentes[id],
+      );
+    }
+    for (final item in conteudo.abastecimentos) {
+      final id = item.id.value;
+      if (!veiculos.contains(item.veiculoId.value)) continue;
       await gravarEm(
         _banco.abastecimentos,
         conta: true,
@@ -698,45 +1151,46 @@ class BackupLocal {
           subject: subject,
           postoId: Value(destinoPosto[item.postoId.value]),
         ),
-        atualizar: atual,
+        atualizar: abastecimentos[id],
       );
     }
-
-    final leituras = {
-      for (final l in await _banco.select(_banco.leiturasOdometro).get())
-        l.id: l,
-    };
     for (final item in conteudo.leituras) {
       final id = item.id.value;
-      final atual = leituras[id];
-      final abastecimento = item.abastecimentoId.value;
-      if (!veiculos.contains(item.veiculoId.value) ||
-          (abastecimento != null &&
-              !abastecimentosAceitos.contains(abastecimento)) ||
-          (atual != null && !doEscopo(atual.issuer, atual.subject))) {
-        continue;
-      }
-      if (atual == null &&
-          abastecimento == null &&
-          !ordemValida(
-            item.veiculoId,
-            item.dataHora.value,
-            item.km.value,
-            item.motivoCorrecao.value != null,
-          )) {
-        descartados++;
-        continue;
-      }
+      if (!veiculos.contains(item.veiculoId.value)) continue;
       await gravarEm(
         _banco.leiturasOdometro,
-        // A leitura de um abastecimento já é contada com ele.
+        // A leitura de abastecimento ou manutenção já é contada com ele.
         conta: item.origem.value == OrigemLeitura.avulsa.name,
         item.copyWith(issuer: issuer, subject: subject),
-        atualizar: atual,
+        atualizar: leituras[id],
       );
     }
-    return (novos: novos, descartados: descartados);
+    return (novos: novos, recusados: lista, validos: total);
   }
+
+  static String _nomeVeiculo(
+    String? apelido,
+    String? modelo,
+    String? placa,
+    String id,
+  ) {
+    for (final t in [apelido, modelo, placa]) {
+      if (t != null && t.trim().isNotEmpty) return t.trim();
+    }
+    return 'Veículo sem nome';
+  }
+
+  /// A leitura local já está ligada a um lançamento que não é [id].
+  static bool _ligadaAOutro(LeituraLinha? local, String id) {
+    final vinculo = local?.abastecimentoId ?? local?.manutencaoId;
+    return vinculo != null && vinculo != id;
+  }
+
+  static String _km(int km) => '${formatarDecimal(km, 0)} km';
+
+  static String _dia(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/'
+      '${d.month.toString().padLeft(2, '0')}/${d.year}';
 }
 
 /// Campos de um item do arquivo, com tipos conferidos.

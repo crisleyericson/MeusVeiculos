@@ -76,7 +76,11 @@ class CabecalhoMes extends StatelessWidget {
     final consumo = resumo.consumo;
     final indicadores = <Widget>[
       if (resumo.gastoCentavos != null)
-        _Indicador('Gasto', formatarReais(resumo.gastoCentavos!), corGasto),
+        _Indicador(
+          'Gasto com combustível',
+          formatarReais(resumo.gastoCentavos!),
+          corGasto,
+        ),
       if (resumo.distanciaKm != null)
         _Indicador(
           'Percorrido',
@@ -194,6 +198,17 @@ class LinhaLancamento extends StatelessWidget {
         ?abastecimento.posto,
       ].join(' · '),
       valor: formatarReais(abastecimento.totalCentavos),
+    ),
+    EventoManutencao(:final manutencao) => (
+      titulo: manutencao.titulo,
+      detalhe: [
+        manutencao.tipo.rotulo,
+        if (manutencao.descricao?.trim().isNotEmpty == true)
+          manutencao.categoria.rotulo,
+        formatarOdometro(manutencao.km),
+        ?manutencao.oficina,
+      ].join(' · '),
+      valor: formatarReais(manutencao.totalCentavos),
     ),
     EventoLeitura(:final leitura) => (
       titulo: leitura.origem.rotulo,

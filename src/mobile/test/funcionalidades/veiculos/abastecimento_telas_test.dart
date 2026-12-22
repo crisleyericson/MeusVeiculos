@@ -52,8 +52,8 @@ void main() {
     await tocar(tester, find.text('Abastecer'));
     await tester.enterText(find.byKey(const Key('campo_km')), '10400');
     await tocar(tester, find.widgetWithText(ChoiceChip, 'Etanol'));
-    await tester.enterText(find.byKey(const Key('campo_quantidade')), '40');
-    await tester.enterText(find.byKey(const Key('campo_preco')), '5,899');
+    await tester.enterText(find.byKey(const Key('campo_quantidade')), '40000');
+    await tester.enterText(find.byKey(const Key('campo_preco')), '5899');
     await tester.pump();
     expect(find.text('235,96'), findsOneWidget);
     expect(find.text('calculado'), findsOneWidget);
@@ -110,7 +110,7 @@ void main() {
     expect(find.byKey(const Key('campo_motivo')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('campo_motivo')), 'engano');
     await tocar(tester, find.text('Salvar leitura'));
-    expect(find.text('Correção · motivo: engano'), findsOneWidget);
+    expect(find.text('Correção · motivo: Engano'), findsOneWidget);
   });
 
   testWidgets('veículo anterior pede tipo e combustíveis antes de abastecer', (
@@ -180,8 +180,8 @@ void main() {
   });
 
   testWidgets('marca fora do catálogo mostra a inicial', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: LogoMarca('Kawasaki')));
-    expect(find.text('K'), findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: LogoMarca('Mobylette')));
+    expect(find.text('M'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
   });
 }

@@ -35,10 +35,13 @@ class LeiturasOdometro extends Table with _Registro {
 
   IntColumn get km => integer()();
 
-  /// `inicial`, `avulsa` ou `abastecimento`.
+  /// `inicial`, `avulsa`, `abastecimento` ou `manutencao`.
   TextColumn get origem => text()();
 
   TextColumn get abastecimentoId => text().nullable()();
+
+  /// Leitura gerada por uma manutenção (schema 6).
+  TextColumn get manutencaoId => text().nullable()();
 
   TextColumn get motivoCorrecao => text().nullable()();
 
@@ -80,4 +83,30 @@ class Postos extends Table with _Registro {
   TextColumn get cidade => text().nullable()();
 
   BoolColumn get ativo => boolean().withDefault(const Constant(true))();
+}
+
+/// Serviço de manutenção (schema 6). O km vive na leitura de odômetro
+/// vinculada, não aqui. Valores em centavos.
+@DataClassName('ManutencaoLinha')
+class Manutencoes extends Table with _Registro {
+  TextColumn get veiculoId => text()();
+
+  DateTimeColumn get dataHora => dateTime()();
+
+  /// `preventiva` ou `corretiva`.
+  TextColumn get tipo => text()();
+
+  TextColumn get categoria => text()();
+
+  TextColumn get descricao => text().nullable()();
+
+  IntColumn get pecasCentavos => integer().nullable()();
+
+  IntColumn get maoDeObraCentavos => integer().nullable()();
+
+  IntColumn get totalCentavos => integer()();
+
+  TextColumn get oficina => text().nullable()();
+
+  TextColumn get observacao => text().nullable()();
 }

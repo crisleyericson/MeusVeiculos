@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/capitalizacao.dart';
+
 import '../../../nucleo/visual/tema.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/registros.dart';
@@ -22,6 +24,17 @@ String mensagemOdometro(OdometroRecusado e) => [
     'Leitura anterior: ${_descreverLeitura(e.anterior!)}.',
   if (e.maximo != null) 'Leitura seguinte: ${_descreverLeitura(e.posterior!)}.',
   'Para registrar outro valor, marque a correção e informe o motivo.',
+].join(' ');
+
+/// Desfazer exclusão recusada: o registro continua excluído e nada vira
+/// correção de odômetro.
+String mensagemDesfazerRecusado(OdometroRecusado e) => [
+  'Não foi possível desfazer a exclusão: o registro continua excluído.',
+  if (e.km != null && e.dataHora != null)
+    'Odômetro ${formatarOdometro(e.km)} em ${_quando(e.dataHora!)}.',
+  if (e.anterior != null)
+    'Leitura anterior: ${_descreverLeitura(e.anterior!)}.',
+  if (e.maximo != null) 'Leitura seguinte: ${_descreverLeitura(e.posterior!)}.',
 ].join(' ');
 
 enum AcaoConflito { ajustarDataInicial, corrigir, revisar }
@@ -243,6 +256,8 @@ class _OdometroPageState extends State<OdometroPage> {
         const SizedBox(height: 12),
         TextField(
           controller: _observacao,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: const [CapitalizarInicio()],
           decoration: const InputDecoration(labelText: 'Observação'),
         ),
         CheckboxListTile(
@@ -258,6 +273,8 @@ class _OdometroPageState extends State<OdometroPage> {
           TextField(
             key: const Key('campo_motivo'),
             controller: _motivo,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: const [CapitalizarInicio()],
             decoration: const InputDecoration(labelText: 'Motivo *'),
           ),
           const SizedBox(height: 12),

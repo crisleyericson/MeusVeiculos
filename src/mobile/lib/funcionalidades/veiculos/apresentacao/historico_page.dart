@@ -9,6 +9,7 @@ import '../dominio/veiculo_repositorio.dart';
 import 'abastecimento_page.dart';
 import 'componentes_veiculo.dart';
 import 'formatadores_veiculo.dart';
+import 'odometro_page.dart' show mensagemDesfazerRecusado;
 
 /// Resumo de um lançamento, usado no histórico e nos detalhes.
 String descreverAbastecimento(Abastecimento a) => [
@@ -96,7 +97,19 @@ class _HistoricoPageState extends State<HistoricoPage> {
             label: 'Desfazer',
             textColor: Visual.azulClaro,
             onPressed: () async {
-              await widget.registros.desfazerExclusao(item.id);
+              try {
+                await widget.registros.desfazerExclusao(item.id);
+              } on OdometroRecusado catch (e) {
+                mensagens.showSnackBar(
+                  SnackBar(content: Text(mensagemDesfazerRecusado(e))),
+                );
+                return;
+              } catch (_) {
+                mensagens.showSnackBar(
+                  const SnackBar(content: Text('Não foi possível desfazer.')),
+                );
+                return;
+              }
               if (mounted) await _carregar();
             },
           ),

@@ -12,6 +12,7 @@ import 'cadastro_veiculo_page.dart';
 import 'componentes_veiculo.dart';
 import 'formatadores_veiculo.dart';
 import 'historico_page.dart';
+import 'manutencao_page.dart';
 import 'odometro_page.dart';
 
 class DetalhesVeiculoPage extends StatefulWidget {
@@ -345,6 +346,16 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
           ],
         ],
       ),
+      if (registros != null)
+        Cartao(
+          key: const Key('cartao_manutencoes'),
+          aoTocar: () =>
+              _abrir(ManutencoesPage(registros: registros, veiculo: veiculo)),
+          filhos: [
+            const Text('Manutenções', style: secundario),
+            const Text('Histórico de serviços e custos'),
+          ],
+        ),
       if (registros != null && widget.repositorio != null)
         Cartao(
           aoTocar: () => _abrir(

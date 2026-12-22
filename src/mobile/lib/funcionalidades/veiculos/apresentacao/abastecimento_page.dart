@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/capitalizacao.dart';
+
 import '../../../nucleo/visual/tema.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/calculo_abastecimento.dart';
@@ -380,6 +382,7 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
     controller: _valores[campo]!,
     rotulo: rotulo,
     casas: campo.casas,
+    mascara: true,
     prefixo: prefixo,
     sufixo: sufixo,
     aoMudar: (v) => _digitar(campo, v),
@@ -534,6 +537,8 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
               const SizedBox(height: 12),
               TextField(
                 controller: _observacao,
+                textCapitalization: TextCapitalization.sentences,
+                inputFormatters: const [CapitalizarInicio()],
                 onChanged: (_) => _mudar(() {}),
                 decoration: const InputDecoration(labelText: 'Observação'),
               ),
@@ -548,6 +553,8 @@ class _AbastecimentoPageState extends State<AbastecimentoPage> {
                 TextField(
                   key: const Key('campo_motivo'),
                   controller: _motivo,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: const [CapitalizarInicio()],
                   onChanged: (_) => _mudar(() {}),
                   decoration: const InputDecoration(labelText: 'Motivo *'),
                 ),

@@ -16,7 +16,12 @@ class RegistrosLocais {
 
   BancoLocal get _banco => _veiculos.banco;
 
-  Future<void> _exigirVeiculo(String id) async {
+  /// Acesso para os módulos que compartilham a regra de odômetro.
+  BancoLocal get banco => _banco;
+  VeiculoRepositorioLocal get veiculos => _veiculos;
+  DateTime agora() => _agora();
+
+  Future<void> exigirVeiculo(String id) async {
     final linha = await (_banco.select(
       _banco.veiculos,
     )..where((t) => t.id.equals(id) & _veiculos.escopo(t))).getSingleOrNull();
@@ -24,7 +29,7 @@ class RegistrosLocais {
   }
 
   /// O banco guarda segundos.
-  DateTime _dataHora(DateTime data) {
+  DateTime normalizarDataHora(DateTime data) {
     if (data.isAfter(_agora().add(const Duration(minutes: 1)))) {
       throw const RegistroInvalido('A data não pode ser futura.');
     }
@@ -33,7 +38,7 @@ class RegistrosLocais {
     );
   }
 
-  static String? _opcional(String? texto) {
+  static String? textoOpcional(String? texto) {
     final valor = texto?.trim() ?? '';
     return valor.isEmpty ? null : valor;
   }
@@ -65,7 +70,7 @@ class RegistrosLocais {
   ];
 
   /// Sem correção, a leitura fica entre a anterior e a posterior (D1, D2).
-  Future<void> _validarLeitura(
+  Future<void> validarLeitura(
     String veiculoId,
     int km,
     DateTime dataHora, {
@@ -83,19 +88,29 @@ class RegistrosLocais {
     if (recusa != null) throw recusa;
   }
 
+  /// Reavalia na sequência uma leitura que volta a valer (desfazer exclusão).
+  /// Uma correção original continua sendo correção; nada é convertido.
+  Future<void> validarLeituraRestaurada(LeituraLinha l) => validarLeitura(
+    l.veiculoId,
+    l.km,
+    l.dataHora,
+    motivoCorrecao: l.motivoCorrecao,
+    ignorarId: l.id,
+  );
+
   /// Altera só a data da leitura inicial, que é independente do cadastro do
   /// veículo. A sequência é revalidada e nenhuma outra leitura é tocada.
   Future<void> ajustarDataLeituraInicial(String veiculoId, DateTime dataHora) =>
       _banco.transaction(() async {
-        await _exigirVeiculo(veiculoId);
-        final data = _dataHora(dataHora);
+        await exigirVeiculo(veiculoId);
+        final data = normalizarDataHora(dataHora);
         final inicial = (await listarLeituras(veiculoId))
             .where((l) => l.origem == OrigemLeitura.inicial)
             .firstOrNull;
         if (inicial == null) {
           throw const RegistroInvalido('O veículo não tem leitura inicial.');
         }
-        await _validarLeitura(
+        await validarLeitura(
           veiculoId,
           inicial.km,
           data,
@@ -119,10 +134,10 @@ class RegistrosLocais {
     String? motivoCorrecao,
     String? observacao,
   }) => _banco.transaction(() async {
-    await _exigirVeiculo(veiculoId);
-    final data = _dataHora(dataHora);
-    final motivo = _opcional(motivoCorrecao);
-    await _validarLeitura(veiculoId, km, data, motivoCorrecao: motivo);
+    await exigirVeiculo(veiculoId);
+    final data = normalizarDataHora(dataHora);
+    final motivo = textoOpcional(motivoCorrecao);
+    await validarLeitura(veiculoId, km, data, motivoCorrecao: motivo);
     await _banco
         .into(_banco.leiturasOdometro)
         .insert(
@@ -135,10 +150,50 @@ class RegistrosLocais {
             km: km,
             origem: OrigemLeitura.avulsa.name,
             motivoCorrecao: Value(motivo),
-            observacao: Value(_opcional(observacao)),
+            observacao: Value(textoOpcional(observacao)),
           ),
         );
   });
+
+  /// Cria ou atualiza a leitura de odômetro gerada por um lançamento (mesma
+  /// transação do chamador). Não valida a sequência: use [validarLeitura].
+  Future<void> gravarLeituraVinculada(
+    LeituraLinha? atual, {
+    required String veiculoId,
+    required DateTime data,
+    required int km,
+    required String? motivo,
+    required DateTime agora,
+    required OrigemLeitura origem,
+    String? abastecimentoId,
+    String? manutencaoId,
+  }) async {
+    final valores = LeiturasOdometroCompanion(
+      dataHora: Value(data),
+      km: Value(km),
+      motivoCorrecao: Value(motivo),
+      atualizadoEm: Value(agora),
+    );
+    if (atual == null) {
+      await _banco
+          .into(_banco.leiturasOdometro)
+          .insert(
+            valores.copyWith(
+              id: Value(gerarIdOpaco()),
+              veiculoId: Value(veiculoId),
+              issuer: Value(_veiculos.issuer),
+              subject: Value(_veiculos.subject),
+              origem: Value(origem.name),
+              abastecimentoId: Value(abastecimentoId),
+              manutencaoId: Value(manutencaoId),
+            ),
+          );
+    } else {
+      await (_banco.update(
+        _banco.leiturasOdometro,
+      )..where((t) => t.id.equals(atual.id))).write(valores);
+    }
+  }
 
   // Abastecimentos
 
@@ -192,8 +247,8 @@ class RegistrosLocais {
     String? id,
     bool confirmouDuplicidade = false,
   }) => _banco.transaction(() async {
-    await _exigirVeiculo(veiculoId);
-    final data = _dataHora(dados.dataHora);
+    await exigirVeiculo(veiculoId);
+    final data = normalizarDataHora(dados.dataHora);
     if (dados.quantidadeMilesimos <= 0 ||
         dados.precoMilesimos <= 0 ||
         dados.totalCentavos <= 0) {
@@ -232,7 +287,7 @@ class RegistrosLocais {
         : await (_banco.select(
             _banco.leiturasOdometro,
           )..where((t) => t.abastecimentoId.equals(id))).getSingleOrNull();
-    final motivo = _opcional(dados.motivoCorrecao);
+    final motivo = textoOpcional(dados.motivoCorrecao);
 
     // Editar outro campo não reavalia a duplicidade de um registro já aceito.
     final chaveMudou =
@@ -256,7 +311,7 @@ class RegistrosLocais {
     }
     // Editar outro campo não reavalia uma leitura já aceita.
     if (leitura == null || leitura.km != dados.km || leitura.dataHora != data) {
-      await _validarLeitura(
+      await validarLeitura(
         veiculoId,
         dados.km,
         data,
@@ -276,7 +331,7 @@ class RegistrosLocais {
       tanqueCheio: Value(dados.tanqueCheio),
       esqueceuAnterior: Value(dados.esqueceuAnterior),
       postoId: Value(dados.postoId),
-      observacao: Value(_opcional(dados.observacao)),
+      observacao: Value(textoOpcional(dados.observacao)),
       atualizadoEm: Value(agora),
     );
     if (id == null) {
@@ -296,30 +351,16 @@ class RegistrosLocais {
       )..where((t) => t.id.equals(id))).write(valores);
     }
 
-    final valoresLeitura = LeiturasOdometroCompanion(
-      dataHora: Value(data),
-      km: Value(dados.km),
-      motivoCorrecao: Value(motivo),
-      atualizadoEm: Value(agora),
+    await gravarLeituraVinculada(
+      leitura,
+      veiculoId: veiculoId,
+      data: data,
+      km: dados.km,
+      motivo: motivo,
+      agora: agora,
+      origem: OrigemLeitura.abastecimento,
+      abastecimentoId: registro,
     );
-    if (leitura == null) {
-      await _banco
-          .into(_banco.leiturasOdometro)
-          .insert(
-            valoresLeitura.copyWith(
-              id: Value(gerarIdOpaco()),
-              veiculoId: Value(veiculoId),
-              issuer: Value(_veiculos.issuer),
-              subject: Value(_veiculos.subject),
-              origem: Value(OrigemLeitura.abastecimento.name),
-              abastecimentoId: Value(registro),
-            ),
-          );
-    } else {
-      await (_banco.update(
-        _banco.leiturasOdometro,
-      )..where((t) => t.id.equals(leitura.id))).write(valoresLeitura);
-    }
     return registro;
   });
 
@@ -352,6 +393,18 @@ class RegistrosLocais {
             atualizadoEm: Value(_agora()),
           ),
         );
+        if (quando == null) {
+          // Conflito desfaz a transação: o lançamento continua excluído.
+          final leitura = await (_banco.select(
+            _banco.leiturasOdometro,
+          )..where((t) => t.abastecimentoId.equals(id))).getSingleOrNull();
+          if (leitura == null) {
+            throw const RegistroInvalido(
+              'Abastecimento sem leitura de odômetro vinculada.',
+            );
+          }
+          await validarLeituraRestaurada(leitura);
+        }
       });
 
   // Postos
@@ -393,8 +446,8 @@ class RegistrosLocais {
         )..where((t) => t.id.equals(repetido.id))).write(
           PostosCompanion(
             ativo: const Value(true),
-            bandeira: Value(_opcional(bandeira) ?? repetido.bandeira),
-            cidade: Value(_opcional(cidade) ?? repetido.cidade),
+            bandeira: Value(textoOpcional(bandeira) ?? repetido.bandeira),
+            cidade: Value(textoOpcional(cidade) ?? repetido.cidade),
             atualizadoEm: Value(_agora()),
           ),
         );
@@ -404,8 +457,8 @@ class RegistrosLocais {
     }
     final valores = PostosCompanion(
       nome: Value(limpo),
-      bandeira: Value(_opcional(bandeira)),
-      cidade: Value(_opcional(cidade)),
+      bandeira: Value(textoOpcional(bandeira)),
+      cidade: Value(textoOpcional(cidade)),
       atualizadoEm: Value(_agora()),
     );
     if (id == null) {

@@ -6,8 +6,11 @@ import '../../veiculos/apresentacao/cadastro_veiculo_page.dart';
 import '../../veiculos/apresentacao/componentes_veiculo.dart';
 import '../../veiculos/apresentacao/estado_garagem.dart';
 import '../../veiculos/apresentacao/formatadores_veiculo.dart';
+import '../../veiculos/apresentacao/manutencao_page.dart';
 import '../../veiculos/apresentacao/odometro_page.dart';
+import '../../veiculos/dados/manutencoes_locais.dart';
 import '../../veiculos/dados/registros_locais.dart';
+import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
 import '../../veiculos/dominio/veiculo.dart';
 import '../../veiculos/dominio/veiculo_repositorio.dart';
@@ -46,6 +49,7 @@ class InicioPageState extends State<InicioPage> {
   String? _escolhido;
   List<Abastecimento> _abastecimentos = const [];
   List<Leitura> _leituras = const [];
+  List<Manutencao> _manutencoes = const [];
   bool _carregando = true;
   String? _erro;
   CategoriaHistorico? _categoria;
@@ -95,10 +99,13 @@ class InicioPageState extends State<InicioPage> {
     try {
       final abastecimentos = await widget.registros.listarAbastecimentos(v.id);
       final leituras = await widget.registros.listarLeituras(v.id);
+      final manutencoes = await ManutencoesLocais(widget.registros)
+          .listar(v.id);
       if (!mounted || veiculo?.id != v.id) return;
       setState(() {
         _abastecimentos = abastecimentos;
         _leituras = leituras;
+        _manutencoes = manutencoes;
         _carregadoPara = v.id;
         _carregando = false;
         _erro = null;
@@ -173,6 +180,18 @@ class InicioPageState extends State<InicioPage> {
     if (mounted) await atualizar();
   }
 
+  Future<void> _abrirManutencao([Manutencao? item]) async {
+    final v = veiculo;
+    if (v == null) return;
+    await abrirManutencao(
+      context,
+      registros: widget.registros,
+      veiculo: v,
+      manutencao: item,
+    );
+    if (mounted) await atualizar();
+  }
+
   Future<void> _excluir(Abastecimento item) async {
     final mensagens = ScaffoldMessenger.of(context);
     try {
@@ -204,6 +223,11 @@ class InicioPageState extends State<InicioPage> {
   ) async {
     try {
       await widget.registros.desfazerExclusao(item.id);
+    } on OdometroRecusado catch (e) {
+      mensagens.showSnackBar(
+        SnackBar(content: Text(mensagemDesfazerRecusado(e))),
+      );
+      return;
     } catch (_) {
       mensagens.showSnackBar(
         const SnackBar(content: Text('Não foi possível desfazer.')),
@@ -221,7 +245,7 @@ class InicioPageState extends State<InicioPage> {
   }
 
   Future<void> _opcoes(EventoHistorico evento) async {
-    if (evento is! EventoAbastecimento) return;
+    if (evento is! EventoAbastecimento && evento is! EventoManutencao) return;
     final editar = await showModalBottomSheet<bool>(
       context: context,
       builder: (context) => SafeArea(
@@ -243,9 +267,23 @@ class InicioPageState extends State<InicioPage> {
       ),
     );
     if (editar == null || !mounted) return;
+    if (evento is EventoManutencao) {
+      if (editar) {
+        await _abrirManutencao(evento.manutencao);
+      } else {
+        await excluirManutencao(
+          context,
+          registros: widget.registros,
+          item: evento.manutencao,
+          aoMudar: atualizar,
+        );
+      }
+      return;
+    }
+    final abastecimento = (evento as EventoAbastecimento).abastecimento;
     await (editar
-        ? _abrirAbastecimento(evento.abastecimento)
-        : _excluir(evento.abastecimento));
+        ? _abrirAbastecimento(abastecimento)
+        : _excluir(abastecimento));
   }
 
   /// Ações do botão central.
@@ -268,6 +306,11 @@ class InicioPageState extends State<InicioPage> {
               onTap: () => Navigator.pop(context, 'abastecer'),
             ),
             ListTile(
+              leading: const Icon(Icons.build),
+              title: const Text('Registrar manutenção'),
+              onTap: () => Navigator.pop(context, 'manutencao'),
+            ),
+            ListTile(
               leading: const Icon(Icons.speed),
               title: const Text('Atualizar odômetro'),
               onTap: () => Navigator.pop(context, 'odometro'),
@@ -279,6 +322,8 @@ class InicioPageState extends State<InicioPage> {
     if (acao == null || !mounted) return;
     if (acao == 'abastecer') {
       await _abrirAbastecimento();
+    } else if (acao == 'manutencao') {
+      await _abrirManutencao();
     } else {
       await Navigator.push<Object?>(
         context,
@@ -341,7 +386,7 @@ class InicioPageState extends State<InicioPage> {
     if (_carregando || _carregadoPara != v.id) {
       return const Center(child: CircularProgressIndicator());
     }
-    final eventos = montarHistorico(_abastecimentos, _leituras);
+    final eventos = montarHistorico(_abastecimentos, _leituras, _manutencoes);
     final filtrados = filtrarHistorico(
       eventos,
       categoria: _categoria,
@@ -366,7 +411,7 @@ class InicioPageState extends State<InicioPage> {
                     padding: const EdgeInsets.all(Visual.margem),
                     child: Text(
                       eventos.isEmpty
-                          ? 'Nenhum lançamento ainda. Toque em + para abastecer ou atualizar o odômetro.'
+                          ? 'Nenhum lançamento ainda. Toque em + para abastecer, registrar manutenção ou atualizar o odômetro.'
                           : 'Nada encontrado com este filtro.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(

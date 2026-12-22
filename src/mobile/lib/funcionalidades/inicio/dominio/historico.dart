@@ -1,8 +1,10 @@
+import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
 import 'consumo.dart';
 
 enum CategoriaHistorico {
   abastecimento('Abastecimentos'),
+  manutencao('Manutenções'),
   odometro('Odômetro');
 
   const CategoriaHistorico(this.rotulo);
@@ -33,6 +35,20 @@ class EventoAbastecimento extends EventoHistorico {
   String get id => abastecimento.id;
 }
 
+class EventoManutencao extends EventoHistorico {
+  const EventoManutencao(this.manutencao);
+  final Manutencao manutencao;
+
+  @override
+  DateTime get dataHora => manutencao.dataHora;
+  @override
+  int get km => manutencao.km;
+  @override
+  CategoriaHistorico get categoria => CategoriaHistorico.manutencao;
+  @override
+  String get id => manutencao.id;
+}
+
 class EventoLeitura extends EventoHistorico {
   const EventoLeitura(this.leitura);
   final Leitura leitura;
@@ -47,16 +63,20 @@ class EventoLeitura extends EventoHistorico {
   String get id => leitura.id;
 }
 
-/// Do mais recente ao mais antigo. As leituras geradas por abastecimentos não
-/// entram: o próprio abastecimento já aparece.
+/// Do mais recente ao mais antigo. As leituras geradas por abastecimentos e
+/// manutenções não entram: o próprio lançamento já aparece.
 List<EventoHistorico> montarHistorico(
   Iterable<Abastecimento> abastecimentos,
-  Iterable<Leitura> leituras,
-) {
+  Iterable<Leitura> leituras, [
+  Iterable<Manutencao> manutencoes = const [],
+]) {
   final eventos = <EventoHistorico>[
     for (final a in abastecimentos) EventoAbastecimento(a),
+    for (final m in manutencoes) EventoManutencao(m),
     for (final l in leituras)
-      if (l.origem != OrigemLeitura.abastecimento) EventoLeitura(l),
+      if (l.origem != OrigemLeitura.abastecimento &&
+          l.origem != OrigemLeitura.manutencao)
+        EventoLeitura(l),
   ]..sort((a, b) => b.dataHora.compareTo(a.dataHora));
   return eventos;
 }
@@ -67,7 +87,8 @@ String _comMilhar(int km) => km.toString().replaceAllMapped(
   (m) => '${m[1]}.',
 );
 
-/// Filtro por categoria e texto (posto, combustível, observação, km).
+/// Filtro por categoria e texto (posto, combustível, serviço, oficina,
+/// observação, km).
 List<EventoHistorico> filtrarHistorico(
   List<EventoHistorico> eventos, {
   CategoriaHistorico? categoria,
@@ -82,6 +103,14 @@ List<EventoHistorico> filtrarHistorico(
         abastecimento.combustivel.rotulo,
         abastecimento.observacao,
         abastecimento.tanqueCheio ? 'tanque cheio' : 'parcial',
+      ],
+      EventoManutencao(:final manutencao) => [
+        manutencao.titulo,
+        manutencao.categoria.rotulo,
+        manutencao.tipo.rotulo,
+        manutencao.descricao,
+        manutencao.oficina,
+        manutencao.observacao,
       ],
       EventoLeitura(:final leitura) => [
         leitura.origem.rotulo,

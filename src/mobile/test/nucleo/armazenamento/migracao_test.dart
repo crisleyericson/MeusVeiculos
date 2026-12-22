@@ -31,7 +31,7 @@ void main() {
         final arquivo = File('${diretorioTemporario.path}/banco_teste.sqlite');
 
         final primeiro = BancoLocal.comExecutor(NativeDatabase(arquivo));
-        expect(primeiro.schemaVersion, 5);
+        expect(primeiro.schemaVersion, 6);
         final id = await primeiro.inserirVeiculo();
         await primeiro.close();
 

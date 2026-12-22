@@ -1577,6 +1577,17 @@ class $LeiturasOdometroTable extends LeiturasOdometro
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _manutencaoIdMeta = const VerificationMeta(
+    'manutencaoId',
+  );
+  @override
+  late final GeneratedColumn<String> manutencaoId = GeneratedColumn<String>(
+    'manutencao_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _motivoCorrecaoMeta = const VerificationMeta(
     'motivoCorrecao',
   );
@@ -1612,6 +1623,7 @@ class $LeiturasOdometroTable extends LeiturasOdometro
     km,
     origem,
     abastecimentoId,
+    manutencaoId,
     motivoCorrecao,
     observacao,
   ];
@@ -1703,6 +1715,15 @@ class $LeiturasOdometroTable extends LeiturasOdometro
         ),
       );
     }
+    if (data.containsKey('manutencao_id')) {
+      context.handle(
+        _manutencaoIdMeta,
+        manutencaoId.isAcceptableOrUnknown(
+          data['manutencao_id']!,
+          _manutencaoIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('motivo_correcao')) {
       context.handle(
         _motivoCorrecaoMeta,
@@ -1771,6 +1792,10 @@ class $LeiturasOdometroTable extends LeiturasOdometro
         DriftSqlType.string,
         data['${effectivePrefix}abastecimento_id'],
       ),
+      manutencaoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}manutencao_id'],
+      ),
       motivoCorrecao: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}motivo_correcao'],
@@ -1799,9 +1824,12 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
   final DateTime dataHora;
   final int km;
 
-  /// `inicial`, `avulsa` ou `abastecimento`.
+  /// `inicial`, `avulsa`, `abastecimento` ou `manutencao`.
   final String origem;
   final String? abastecimentoId;
+
+  /// Leitura gerada por uma manutenção (schema 6).
+  final String? manutencaoId;
   final String? motivoCorrecao;
   final String? observacao;
   const LeituraLinha({
@@ -1816,6 +1844,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     required this.km,
     required this.origem,
     this.abastecimentoId,
+    this.manutencaoId,
     this.motivoCorrecao,
     this.observacao,
   });
@@ -1840,6 +1869,9 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     map['origem'] = Variable<String>(origem);
     if (!nullToAbsent || abastecimentoId != null) {
       map['abastecimento_id'] = Variable<String>(abastecimentoId);
+    }
+    if (!nullToAbsent || manutencaoId != null) {
+      map['manutencao_id'] = Variable<String>(manutencaoId);
     }
     if (!nullToAbsent || motivoCorrecao != null) {
       map['motivo_correcao'] = Variable<String>(motivoCorrecao);
@@ -1871,6 +1903,9 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       abastecimentoId: abastecimentoId == null && nullToAbsent
           ? const Value.absent()
           : Value(abastecimentoId),
+      manutencaoId: manutencaoId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(manutencaoId),
       motivoCorrecao: motivoCorrecao == null && nullToAbsent
           ? const Value.absent()
           : Value(motivoCorrecao),
@@ -1897,6 +1932,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       km: serializer.fromJson<int>(json['km']),
       origem: serializer.fromJson<String>(json['origem']),
       abastecimentoId: serializer.fromJson<String?>(json['abastecimentoId']),
+      manutencaoId: serializer.fromJson<String?>(json['manutencaoId']),
       motivoCorrecao: serializer.fromJson<String?>(json['motivoCorrecao']),
       observacao: serializer.fromJson<String?>(json['observacao']),
     );
@@ -1916,6 +1952,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       'km': serializer.toJson<int>(km),
       'origem': serializer.toJson<String>(origem),
       'abastecimentoId': serializer.toJson<String?>(abastecimentoId),
+      'manutencaoId': serializer.toJson<String?>(manutencaoId),
       'motivoCorrecao': serializer.toJson<String?>(motivoCorrecao),
       'observacao': serializer.toJson<String?>(observacao),
     };
@@ -1933,6 +1970,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     int? km,
     String? origem,
     Value<String?> abastecimentoId = const Value.absent(),
+    Value<String?> manutencaoId = const Value.absent(),
     Value<String?> motivoCorrecao = const Value.absent(),
     Value<String?> observacao = const Value.absent(),
   }) => LeituraLinha(
@@ -1949,6 +1987,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     abastecimentoId: abastecimentoId.present
         ? abastecimentoId.value
         : this.abastecimentoId,
+    manutencaoId: manutencaoId.present ? manutencaoId.value : this.manutencaoId,
     motivoCorrecao: motivoCorrecao.present
         ? motivoCorrecao.value
         : this.motivoCorrecao,
@@ -1973,6 +2012,9 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       abastecimentoId: data.abastecimentoId.present
           ? data.abastecimentoId.value
           : this.abastecimentoId,
+      manutencaoId: data.manutencaoId.present
+          ? data.manutencaoId.value
+          : this.manutencaoId,
       motivoCorrecao: data.motivoCorrecao.present
           ? data.motivoCorrecao.value
           : this.motivoCorrecao,
@@ -1996,6 +2038,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
           ..write('km: $km, ')
           ..write('origem: $origem, ')
           ..write('abastecimentoId: $abastecimentoId, ')
+          ..write('manutencaoId: $manutencaoId, ')
           ..write('motivoCorrecao: $motivoCorrecao, ')
           ..write('observacao: $observacao')
           ..write(')'))
@@ -2015,6 +2058,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     km,
     origem,
     abastecimentoId,
+    manutencaoId,
     motivoCorrecao,
     observacao,
   );
@@ -2033,6 +2077,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
           other.km == this.km &&
           other.origem == this.origem &&
           other.abastecimentoId == this.abastecimentoId &&
+          other.manutencaoId == this.manutencaoId &&
           other.motivoCorrecao == this.motivoCorrecao &&
           other.observacao == this.observacao);
 }
@@ -2049,6 +2094,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
   final Value<int> km;
   final Value<String> origem;
   final Value<String?> abastecimentoId;
+  final Value<String?> manutencaoId;
   final Value<String?> motivoCorrecao;
   final Value<String?> observacao;
   final Value<int> rowid;
@@ -2064,6 +2110,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     this.km = const Value.absent(),
     this.origem = const Value.absent(),
     this.abastecimentoId = const Value.absent(),
+    this.manutencaoId = const Value.absent(),
     this.motivoCorrecao = const Value.absent(),
     this.observacao = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2080,6 +2127,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     required int km,
     required String origem,
     this.abastecimentoId = const Value.absent(),
+    this.manutencaoId = const Value.absent(),
     this.motivoCorrecao = const Value.absent(),
     this.observacao = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2100,6 +2148,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     Expression<int>? km,
     Expression<String>? origem,
     Expression<String>? abastecimentoId,
+    Expression<String>? manutencaoId,
     Expression<String>? motivoCorrecao,
     Expression<String>? observacao,
     Expression<int>? rowid,
@@ -2116,6 +2165,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
       if (km != null) 'km': km,
       if (origem != null) 'origem': origem,
       if (abastecimentoId != null) 'abastecimento_id': abastecimentoId,
+      if (manutencaoId != null) 'manutencao_id': manutencaoId,
       if (motivoCorrecao != null) 'motivo_correcao': motivoCorrecao,
       if (observacao != null) 'observacao': observacao,
       if (rowid != null) 'rowid': rowid,
@@ -2134,6 +2184,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     Value<int>? km,
     Value<String>? origem,
     Value<String?>? abastecimentoId,
+    Value<String?>? manutencaoId,
     Value<String?>? motivoCorrecao,
     Value<String?>? observacao,
     Value<int>? rowid,
@@ -2150,6 +2201,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
       km: km ?? this.km,
       origem: origem ?? this.origem,
       abastecimentoId: abastecimentoId ?? this.abastecimentoId,
+      manutencaoId: manutencaoId ?? this.manutencaoId,
       motivoCorrecao: motivoCorrecao ?? this.motivoCorrecao,
       observacao: observacao ?? this.observacao,
       rowid: rowid ?? this.rowid,
@@ -2192,6 +2244,9 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     if (abastecimentoId.present) {
       map['abastecimento_id'] = Variable<String>(abastecimentoId.value);
     }
+    if (manutencaoId.present) {
+      map['manutencao_id'] = Variable<String>(manutencaoId.value);
+    }
     if (motivoCorrecao.present) {
       map['motivo_correcao'] = Variable<String>(motivoCorrecao.value);
     }
@@ -2218,6 +2273,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
           ..write('km: $km, ')
           ..write('origem: $origem, ')
           ..write('abastecimentoId: $abastecimentoId, ')
+          ..write('manutencaoId: $manutencaoId, ')
           ..write('motivoCorrecao: $motivoCorrecao, ')
           ..write('observacao: $observacao, ')
           ..write('rowid: $rowid')
@@ -3778,6 +3834,932 @@ class PostosCompanion extends UpdateCompanion<PostoLinha> {
   }
 }
 
+class $ManutencoesTable extends Manutencoes
+    with TableInfo<$ManutencoesTable, ManutencaoLinha> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ManutencoesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issuerMeta = const VerificationMeta('issuer');
+  @override
+  late final GeneratedColumn<String> issuer = GeneratedColumn<String>(
+    'issuer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subjectMeta = const VerificationMeta(
+    'subject',
+  );
+  @override
+  late final GeneratedColumn<String> subject = GeneratedColumn<String>(
+    'subject',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _criadoEmMeta = const VerificationMeta(
+    'criadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> criadoEm = GeneratedColumn<DateTime>(
+    'criado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _atualizadoEmMeta = const VerificationMeta(
+    'atualizadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> atualizadoEm = GeneratedColumn<DateTime>(
+    'atualizado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _excluidoEmMeta = const VerificationMeta(
+    'excluidoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> excluidoEm = GeneratedColumn<DateTime>(
+    'excluido_em',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _veiculoIdMeta = const VerificationMeta(
+    'veiculoId',
+  );
+  @override
+  late final GeneratedColumn<String> veiculoId = GeneratedColumn<String>(
+    'veiculo_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataHoraMeta = const VerificationMeta(
+    'dataHora',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dataHora = GeneratedColumn<DateTime>(
+    'data_hora',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tipoMeta = const VerificationMeta('tipo');
+  @override
+  late final GeneratedColumn<String> tipo = GeneratedColumn<String>(
+    'tipo',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoriaMeta = const VerificationMeta(
+    'categoria',
+  );
+  @override
+  late final GeneratedColumn<String> categoria = GeneratedColumn<String>(
+    'categoria',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descricaoMeta = const VerificationMeta(
+    'descricao',
+  );
+  @override
+  late final GeneratedColumn<String> descricao = GeneratedColumn<String>(
+    'descricao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pecasCentavosMeta = const VerificationMeta(
+    'pecasCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> pecasCentavos = GeneratedColumn<int>(
+    'pecas_centavos',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maoDeObraCentavosMeta = const VerificationMeta(
+    'maoDeObraCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> maoDeObraCentavos = GeneratedColumn<int>(
+    'mao_de_obra_centavos',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalCentavosMeta = const VerificationMeta(
+    'totalCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> totalCentavos = GeneratedColumn<int>(
+    'total_centavos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _oficinaMeta = const VerificationMeta(
+    'oficina',
+  );
+  @override
+  late final GeneratedColumn<String> oficina = GeneratedColumn<String>(
+    'oficina',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _observacaoMeta = const VerificationMeta(
+    'observacao',
+  );
+  @override
+  late final GeneratedColumn<String> observacao = GeneratedColumn<String>(
+    'observacao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    tipo,
+    categoria,
+    descricao,
+    pecasCentavos,
+    maoDeObraCentavos,
+    totalCentavos,
+    oficina,
+    observacao,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'manutencoes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ManutencaoLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('issuer')) {
+      context.handle(
+        _issuerMeta,
+        issuer.isAcceptableOrUnknown(data['issuer']!, _issuerMeta),
+      );
+    }
+    if (data.containsKey('subject')) {
+      context.handle(
+        _subjectMeta,
+        subject.isAcceptableOrUnknown(data['subject']!, _subjectMeta),
+      );
+    }
+    if (data.containsKey('criado_em')) {
+      context.handle(
+        _criadoEmMeta,
+        criadoEm.isAcceptableOrUnknown(data['criado_em']!, _criadoEmMeta),
+      );
+    }
+    if (data.containsKey('atualizado_em')) {
+      context.handle(
+        _atualizadoEmMeta,
+        atualizadoEm.isAcceptableOrUnknown(
+          data['atualizado_em']!,
+          _atualizadoEmMeta,
+        ),
+      );
+    }
+    if (data.containsKey('excluido_em')) {
+      context.handle(
+        _excluidoEmMeta,
+        excluidoEm.isAcceptableOrUnknown(data['excluido_em']!, _excluidoEmMeta),
+      );
+    }
+    if (data.containsKey('veiculo_id')) {
+      context.handle(
+        _veiculoIdMeta,
+        veiculoId.isAcceptableOrUnknown(data['veiculo_id']!, _veiculoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_veiculoIdMeta);
+    }
+    if (data.containsKey('data_hora')) {
+      context.handle(
+        _dataHoraMeta,
+        dataHora.isAcceptableOrUnknown(data['data_hora']!, _dataHoraMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataHoraMeta);
+    }
+    if (data.containsKey('tipo')) {
+      context.handle(
+        _tipoMeta,
+        tipo.isAcceptableOrUnknown(data['tipo']!, _tipoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tipoMeta);
+    }
+    if (data.containsKey('categoria')) {
+      context.handle(
+        _categoriaMeta,
+        categoria.isAcceptableOrUnknown(data['categoria']!, _categoriaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoriaMeta);
+    }
+    if (data.containsKey('descricao')) {
+      context.handle(
+        _descricaoMeta,
+        descricao.isAcceptableOrUnknown(data['descricao']!, _descricaoMeta),
+      );
+    }
+    if (data.containsKey('pecas_centavos')) {
+      context.handle(
+        _pecasCentavosMeta,
+        pecasCentavos.isAcceptableOrUnknown(
+          data['pecas_centavos']!,
+          _pecasCentavosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('mao_de_obra_centavos')) {
+      context.handle(
+        _maoDeObraCentavosMeta,
+        maoDeObraCentavos.isAcceptableOrUnknown(
+          data['mao_de_obra_centavos']!,
+          _maoDeObraCentavosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_centavos')) {
+      context.handle(
+        _totalCentavosMeta,
+        totalCentavos.isAcceptableOrUnknown(
+          data['total_centavos']!,
+          _totalCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalCentavosMeta);
+    }
+    if (data.containsKey('oficina')) {
+      context.handle(
+        _oficinaMeta,
+        oficina.isAcceptableOrUnknown(data['oficina']!, _oficinaMeta),
+      );
+    }
+    if (data.containsKey('observacao')) {
+      context.handle(
+        _observacaoMeta,
+        observacao.isAcceptableOrUnknown(data['observacao']!, _observacaoMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ManutencaoLinha map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ManutencaoLinha(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      issuer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issuer'],
+      ),
+      subject: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject'],
+      ),
+      criadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}criado_em'],
+      )!,
+      atualizadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}atualizado_em'],
+      )!,
+      excluidoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}excluido_em'],
+      ),
+      veiculoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}veiculo_id'],
+      )!,
+      dataHora: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}data_hora'],
+      )!,
+      tipo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tipo'],
+      )!,
+      categoria: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}categoria'],
+      )!,
+      descricao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}descricao'],
+      ),
+      pecasCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pecas_centavos'],
+      ),
+      maoDeObraCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}mao_de_obra_centavos'],
+      ),
+      totalCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_centavos'],
+      )!,
+      oficina: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}oficina'],
+      ),
+      observacao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}observacao'],
+      ),
+    );
+  }
+
+  @override
+  $ManutencoesTable createAlias(String alias) {
+    return $ManutencoesTable(attachedDatabase, alias);
+  }
+}
+
+class ManutencaoLinha extends DataClass implements Insertable<ManutencaoLinha> {
+  final String id;
+  final String? issuer;
+  final String? subject;
+  final DateTime criadoEm;
+  final DateTime atualizadoEm;
+  final DateTime? excluidoEm;
+  final String veiculoId;
+  final DateTime dataHora;
+
+  /// `preventiva` ou `corretiva`.
+  final String tipo;
+  final String categoria;
+  final String? descricao;
+  final int? pecasCentavos;
+  final int? maoDeObraCentavos;
+  final int totalCentavos;
+  final String? oficina;
+  final String? observacao;
+  const ManutencaoLinha({
+    required this.id,
+    this.issuer,
+    this.subject,
+    required this.criadoEm,
+    required this.atualizadoEm,
+    this.excluidoEm,
+    required this.veiculoId,
+    required this.dataHora,
+    required this.tipo,
+    required this.categoria,
+    this.descricao,
+    this.pecasCentavos,
+    this.maoDeObraCentavos,
+    required this.totalCentavos,
+    this.oficina,
+    this.observacao,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || issuer != null) {
+      map['issuer'] = Variable<String>(issuer);
+    }
+    if (!nullToAbsent || subject != null) {
+      map['subject'] = Variable<String>(subject);
+    }
+    map['criado_em'] = Variable<DateTime>(criadoEm);
+    map['atualizado_em'] = Variable<DateTime>(atualizadoEm);
+    if (!nullToAbsent || excluidoEm != null) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm);
+    }
+    map['veiculo_id'] = Variable<String>(veiculoId);
+    map['data_hora'] = Variable<DateTime>(dataHora);
+    map['tipo'] = Variable<String>(tipo);
+    map['categoria'] = Variable<String>(categoria);
+    if (!nullToAbsent || descricao != null) {
+      map['descricao'] = Variable<String>(descricao);
+    }
+    if (!nullToAbsent || pecasCentavos != null) {
+      map['pecas_centavos'] = Variable<int>(pecasCentavos);
+    }
+    if (!nullToAbsent || maoDeObraCentavos != null) {
+      map['mao_de_obra_centavos'] = Variable<int>(maoDeObraCentavos);
+    }
+    map['total_centavos'] = Variable<int>(totalCentavos);
+    if (!nullToAbsent || oficina != null) {
+      map['oficina'] = Variable<String>(oficina);
+    }
+    if (!nullToAbsent || observacao != null) {
+      map['observacao'] = Variable<String>(observacao);
+    }
+    return map;
+  }
+
+  ManutencoesCompanion toCompanion(bool nullToAbsent) {
+    return ManutencoesCompanion(
+      id: Value(id),
+      issuer: issuer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuer),
+      subject: subject == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subject),
+      criadoEm: Value(criadoEm),
+      atualizadoEm: Value(atualizadoEm),
+      excluidoEm: excluidoEm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(excluidoEm),
+      veiculoId: Value(veiculoId),
+      dataHora: Value(dataHora),
+      tipo: Value(tipo),
+      categoria: Value(categoria),
+      descricao: descricao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(descricao),
+      pecasCentavos: pecasCentavos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pecasCentavos),
+      maoDeObraCentavos: maoDeObraCentavos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maoDeObraCentavos),
+      totalCentavos: Value(totalCentavos),
+      oficina: oficina == null && nullToAbsent
+          ? const Value.absent()
+          : Value(oficina),
+      observacao: observacao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(observacao),
+    );
+  }
+
+  factory ManutencaoLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ManutencaoLinha(
+      id: serializer.fromJson<String>(json['id']),
+      issuer: serializer.fromJson<String?>(json['issuer']),
+      subject: serializer.fromJson<String?>(json['subject']),
+      criadoEm: serializer.fromJson<DateTime>(json['criadoEm']),
+      atualizadoEm: serializer.fromJson<DateTime>(json['atualizadoEm']),
+      excluidoEm: serializer.fromJson<DateTime?>(json['excluidoEm']),
+      veiculoId: serializer.fromJson<String>(json['veiculoId']),
+      dataHora: serializer.fromJson<DateTime>(json['dataHora']),
+      tipo: serializer.fromJson<String>(json['tipo']),
+      categoria: serializer.fromJson<String>(json['categoria']),
+      descricao: serializer.fromJson<String?>(json['descricao']),
+      pecasCentavos: serializer.fromJson<int?>(json['pecasCentavos']),
+      maoDeObraCentavos: serializer.fromJson<int?>(json['maoDeObraCentavos']),
+      totalCentavos: serializer.fromJson<int>(json['totalCentavos']),
+      oficina: serializer.fromJson<String?>(json['oficina']),
+      observacao: serializer.fromJson<String?>(json['observacao']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'issuer': serializer.toJson<String?>(issuer),
+      'subject': serializer.toJson<String?>(subject),
+      'criadoEm': serializer.toJson<DateTime>(criadoEm),
+      'atualizadoEm': serializer.toJson<DateTime>(atualizadoEm),
+      'excluidoEm': serializer.toJson<DateTime?>(excluidoEm),
+      'veiculoId': serializer.toJson<String>(veiculoId),
+      'dataHora': serializer.toJson<DateTime>(dataHora),
+      'tipo': serializer.toJson<String>(tipo),
+      'categoria': serializer.toJson<String>(categoria),
+      'descricao': serializer.toJson<String?>(descricao),
+      'pecasCentavos': serializer.toJson<int?>(pecasCentavos),
+      'maoDeObraCentavos': serializer.toJson<int?>(maoDeObraCentavos),
+      'totalCentavos': serializer.toJson<int>(totalCentavos),
+      'oficina': serializer.toJson<String?>(oficina),
+      'observacao': serializer.toJson<String?>(observacao),
+    };
+  }
+
+  ManutencaoLinha copyWith({
+    String? id,
+    Value<String?> issuer = const Value.absent(),
+    Value<String?> subject = const Value.absent(),
+    DateTime? criadoEm,
+    DateTime? atualizadoEm,
+    Value<DateTime?> excluidoEm = const Value.absent(),
+    String? veiculoId,
+    DateTime? dataHora,
+    String? tipo,
+    String? categoria,
+    Value<String?> descricao = const Value.absent(),
+    Value<int?> pecasCentavos = const Value.absent(),
+    Value<int?> maoDeObraCentavos = const Value.absent(),
+    int? totalCentavos,
+    Value<String?> oficina = const Value.absent(),
+    Value<String?> observacao = const Value.absent(),
+  }) => ManutencaoLinha(
+    id: id ?? this.id,
+    issuer: issuer.present ? issuer.value : this.issuer,
+    subject: subject.present ? subject.value : this.subject,
+    criadoEm: criadoEm ?? this.criadoEm,
+    atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+    excluidoEm: excluidoEm.present ? excluidoEm.value : this.excluidoEm,
+    veiculoId: veiculoId ?? this.veiculoId,
+    dataHora: dataHora ?? this.dataHora,
+    tipo: tipo ?? this.tipo,
+    categoria: categoria ?? this.categoria,
+    descricao: descricao.present ? descricao.value : this.descricao,
+    pecasCentavos: pecasCentavos.present
+        ? pecasCentavos.value
+        : this.pecasCentavos,
+    maoDeObraCentavos: maoDeObraCentavos.present
+        ? maoDeObraCentavos.value
+        : this.maoDeObraCentavos,
+    totalCentavos: totalCentavos ?? this.totalCentavos,
+    oficina: oficina.present ? oficina.value : this.oficina,
+    observacao: observacao.present ? observacao.value : this.observacao,
+  );
+  ManutencaoLinha copyWithCompanion(ManutencoesCompanion data) {
+    return ManutencaoLinha(
+      id: data.id.present ? data.id.value : this.id,
+      issuer: data.issuer.present ? data.issuer.value : this.issuer,
+      subject: data.subject.present ? data.subject.value : this.subject,
+      criadoEm: data.criadoEm.present ? data.criadoEm.value : this.criadoEm,
+      atualizadoEm: data.atualizadoEm.present
+          ? data.atualizadoEm.value
+          : this.atualizadoEm,
+      excluidoEm: data.excluidoEm.present
+          ? data.excluidoEm.value
+          : this.excluidoEm,
+      veiculoId: data.veiculoId.present ? data.veiculoId.value : this.veiculoId,
+      dataHora: data.dataHora.present ? data.dataHora.value : this.dataHora,
+      tipo: data.tipo.present ? data.tipo.value : this.tipo,
+      categoria: data.categoria.present ? data.categoria.value : this.categoria,
+      descricao: data.descricao.present ? data.descricao.value : this.descricao,
+      pecasCentavos: data.pecasCentavos.present
+          ? data.pecasCentavos.value
+          : this.pecasCentavos,
+      maoDeObraCentavos: data.maoDeObraCentavos.present
+          ? data.maoDeObraCentavos.value
+          : this.maoDeObraCentavos,
+      totalCentavos: data.totalCentavos.present
+          ? data.totalCentavos.value
+          : this.totalCentavos,
+      oficina: data.oficina.present ? data.oficina.value : this.oficina,
+      observacao: data.observacao.present
+          ? data.observacao.value
+          : this.observacao,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ManutencaoLinha(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('tipo: $tipo, ')
+          ..write('categoria: $categoria, ')
+          ..write('descricao: $descricao, ')
+          ..write('pecasCentavos: $pecasCentavos, ')
+          ..write('maoDeObraCentavos: $maoDeObraCentavos, ')
+          ..write('totalCentavos: $totalCentavos, ')
+          ..write('oficina: $oficina, ')
+          ..write('observacao: $observacao')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    tipo,
+    categoria,
+    descricao,
+    pecasCentavos,
+    maoDeObraCentavos,
+    totalCentavos,
+    oficina,
+    observacao,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ManutencaoLinha &&
+          other.id == this.id &&
+          other.issuer == this.issuer &&
+          other.subject == this.subject &&
+          other.criadoEm == this.criadoEm &&
+          other.atualizadoEm == this.atualizadoEm &&
+          other.excluidoEm == this.excluidoEm &&
+          other.veiculoId == this.veiculoId &&
+          other.dataHora == this.dataHora &&
+          other.tipo == this.tipo &&
+          other.categoria == this.categoria &&
+          other.descricao == this.descricao &&
+          other.pecasCentavos == this.pecasCentavos &&
+          other.maoDeObraCentavos == this.maoDeObraCentavos &&
+          other.totalCentavos == this.totalCentavos &&
+          other.oficina == this.oficina &&
+          other.observacao == this.observacao);
+}
+
+class ManutencoesCompanion extends UpdateCompanion<ManutencaoLinha> {
+  final Value<String> id;
+  final Value<String?> issuer;
+  final Value<String?> subject;
+  final Value<DateTime> criadoEm;
+  final Value<DateTime> atualizadoEm;
+  final Value<DateTime?> excluidoEm;
+  final Value<String> veiculoId;
+  final Value<DateTime> dataHora;
+  final Value<String> tipo;
+  final Value<String> categoria;
+  final Value<String?> descricao;
+  final Value<int?> pecasCentavos;
+  final Value<int?> maoDeObraCentavos;
+  final Value<int> totalCentavos;
+  final Value<String?> oficina;
+  final Value<String?> observacao;
+  final Value<int> rowid;
+  const ManutencoesCompanion({
+    this.id = const Value.absent(),
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    this.veiculoId = const Value.absent(),
+    this.dataHora = const Value.absent(),
+    this.tipo = const Value.absent(),
+    this.categoria = const Value.absent(),
+    this.descricao = const Value.absent(),
+    this.pecasCentavos = const Value.absent(),
+    this.maoDeObraCentavos = const Value.absent(),
+    this.totalCentavos = const Value.absent(),
+    this.oficina = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ManutencoesCompanion.insert({
+    required String id,
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    required String veiculoId,
+    required DateTime dataHora,
+    required String tipo,
+    required String categoria,
+    this.descricao = const Value.absent(),
+    this.pecasCentavos = const Value.absent(),
+    this.maoDeObraCentavos = const Value.absent(),
+    required int totalCentavos,
+    this.oficina = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       veiculoId = Value(veiculoId),
+       dataHora = Value(dataHora),
+       tipo = Value(tipo),
+       categoria = Value(categoria),
+       totalCentavos = Value(totalCentavos);
+  static Insertable<ManutencaoLinha> custom({
+    Expression<String>? id,
+    Expression<String>? issuer,
+    Expression<String>? subject,
+    Expression<DateTime>? criadoEm,
+    Expression<DateTime>? atualizadoEm,
+    Expression<DateTime>? excluidoEm,
+    Expression<String>? veiculoId,
+    Expression<DateTime>? dataHora,
+    Expression<String>? tipo,
+    Expression<String>? categoria,
+    Expression<String>? descricao,
+    Expression<int>? pecasCentavos,
+    Expression<int>? maoDeObraCentavos,
+    Expression<int>? totalCentavos,
+    Expression<String>? oficina,
+    Expression<String>? observacao,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (issuer != null) 'issuer': issuer,
+      if (subject != null) 'subject': subject,
+      if (criadoEm != null) 'criado_em': criadoEm,
+      if (atualizadoEm != null) 'atualizado_em': atualizadoEm,
+      if (excluidoEm != null) 'excluido_em': excluidoEm,
+      if (veiculoId != null) 'veiculo_id': veiculoId,
+      if (dataHora != null) 'data_hora': dataHora,
+      if (tipo != null) 'tipo': tipo,
+      if (categoria != null) 'categoria': categoria,
+      if (descricao != null) 'descricao': descricao,
+      if (pecasCentavos != null) 'pecas_centavos': pecasCentavos,
+      if (maoDeObraCentavos != null) 'mao_de_obra_centavos': maoDeObraCentavos,
+      if (totalCentavos != null) 'total_centavos': totalCentavos,
+      if (oficina != null) 'oficina': oficina,
+      if (observacao != null) 'observacao': observacao,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ManutencoesCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? issuer,
+    Value<String?>? subject,
+    Value<DateTime>? criadoEm,
+    Value<DateTime>? atualizadoEm,
+    Value<DateTime?>? excluidoEm,
+    Value<String>? veiculoId,
+    Value<DateTime>? dataHora,
+    Value<String>? tipo,
+    Value<String>? categoria,
+    Value<String?>? descricao,
+    Value<int?>? pecasCentavos,
+    Value<int?>? maoDeObraCentavos,
+    Value<int>? totalCentavos,
+    Value<String?>? oficina,
+    Value<String?>? observacao,
+    Value<int>? rowid,
+  }) {
+    return ManutencoesCompanion(
+      id: id ?? this.id,
+      issuer: issuer ?? this.issuer,
+      subject: subject ?? this.subject,
+      criadoEm: criadoEm ?? this.criadoEm,
+      atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+      excluidoEm: excluidoEm ?? this.excluidoEm,
+      veiculoId: veiculoId ?? this.veiculoId,
+      dataHora: dataHora ?? this.dataHora,
+      tipo: tipo ?? this.tipo,
+      categoria: categoria ?? this.categoria,
+      descricao: descricao ?? this.descricao,
+      pecasCentavos: pecasCentavos ?? this.pecasCentavos,
+      maoDeObraCentavos: maoDeObraCentavos ?? this.maoDeObraCentavos,
+      totalCentavos: totalCentavos ?? this.totalCentavos,
+      oficina: oficina ?? this.oficina,
+      observacao: observacao ?? this.observacao,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (issuer.present) {
+      map['issuer'] = Variable<String>(issuer.value);
+    }
+    if (subject.present) {
+      map['subject'] = Variable<String>(subject.value);
+    }
+    if (criadoEm.present) {
+      map['criado_em'] = Variable<DateTime>(criadoEm.value);
+    }
+    if (atualizadoEm.present) {
+      map['atualizado_em'] = Variable<DateTime>(atualizadoEm.value);
+    }
+    if (excluidoEm.present) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm.value);
+    }
+    if (veiculoId.present) {
+      map['veiculo_id'] = Variable<String>(veiculoId.value);
+    }
+    if (dataHora.present) {
+      map['data_hora'] = Variable<DateTime>(dataHora.value);
+    }
+    if (tipo.present) {
+      map['tipo'] = Variable<String>(tipo.value);
+    }
+    if (categoria.present) {
+      map['categoria'] = Variable<String>(categoria.value);
+    }
+    if (descricao.present) {
+      map['descricao'] = Variable<String>(descricao.value);
+    }
+    if (pecasCentavos.present) {
+      map['pecas_centavos'] = Variable<int>(pecasCentavos.value);
+    }
+    if (maoDeObraCentavos.present) {
+      map['mao_de_obra_centavos'] = Variable<int>(maoDeObraCentavos.value);
+    }
+    if (totalCentavos.present) {
+      map['total_centavos'] = Variable<int>(totalCentavos.value);
+    }
+    if (oficina.present) {
+      map['oficina'] = Variable<String>(oficina.value);
+    }
+    if (observacao.present) {
+      map['observacao'] = Variable<String>(observacao.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ManutencoesCompanion(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('tipo: $tipo, ')
+          ..write('categoria: $categoria, ')
+          ..write('descricao: $descricao, ')
+          ..write('pecasCentavos: $pecasCentavos, ')
+          ..write('maoDeObraCentavos: $maoDeObraCentavos, ')
+          ..write('totalCentavos: $totalCentavos, ')
+          ..write('oficina: $oficina, ')
+          ..write('observacao: $observacao, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BancoLocal extends GeneratedDatabase {
   _$BancoLocal(QueryExecutor e) : super(e);
   $BancoLocalManager get managers => $BancoLocalManager(this);
@@ -3789,6 +4771,7 @@ abstract class _$BancoLocal extends GeneratedDatabase {
   );
   late final $AbastecimentosTable abastecimentos = $AbastecimentosTable(this);
   late final $PostosTable postos = $PostosTable(this);
+  late final $ManutencoesTable manutencoes = $ManutencoesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3799,6 +4782,7 @@ abstract class _$BancoLocal extends GeneratedDatabase {
     leiturasOdometro,
     abastecimentos,
     postos,
+    manutencoes,
   ];
 }
 
@@ -4525,6 +5509,7 @@ typedef $$LeiturasOdometroTableCreateCompanionBuilder =
       required int km,
       required String origem,
       Value<String?> abastecimentoId,
+      Value<String?> manutencaoId,
       Value<String?> motivoCorrecao,
       Value<String?> observacao,
       Value<int> rowid,
@@ -4542,6 +5527,7 @@ typedef $$LeiturasOdometroTableUpdateCompanionBuilder =
       Value<int> km,
       Value<String> origem,
       Value<String?> abastecimentoId,
+      Value<String?> manutencaoId,
       Value<String?> motivoCorrecao,
       Value<String?> observacao,
       Value<int> rowid,
@@ -4608,6 +5594,11 @@ class $$LeiturasOdometroTableFilterComposer
 
   ColumnFilters<String> get abastecimentoId => $composableBuilder(
     column: $table.abastecimentoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get manutencaoId => $composableBuilder(
+    column: $table.manutencaoId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4686,6 +5677,11 @@ class $$LeiturasOdometroTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get manutencaoId => $composableBuilder(
+    column: $table.manutencaoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get motivoCorrecao => $composableBuilder(
     column: $table.motivoCorrecao,
     builder: (column) => ColumnOrderings(column),
@@ -4745,6 +5741,11 @@ class $$LeiturasOdometroTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get manutencaoId => $composableBuilder(
+    column: $table.manutencaoId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get motivoCorrecao => $composableBuilder(
     column: $table.motivoCorrecao,
     builder: (column) => column,
@@ -4800,6 +5801,7 @@ class $$LeiturasOdometroTableTableManager
                 Value<int> km = const Value.absent(),
                 Value<String> origem = const Value.absent(),
                 Value<String?> abastecimentoId = const Value.absent(),
+                Value<String?> manutencaoId = const Value.absent(),
                 Value<String?> motivoCorrecao = const Value.absent(),
                 Value<String?> observacao = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4815,6 +5817,7 @@ class $$LeiturasOdometroTableTableManager
                 km: km,
                 origem: origem,
                 abastecimentoId: abastecimentoId,
+                manutencaoId: manutencaoId,
                 motivoCorrecao: motivoCorrecao,
                 observacao: observacao,
                 rowid: rowid,
@@ -4832,6 +5835,7 @@ class $$LeiturasOdometroTableTableManager
                 required int km,
                 required String origem,
                 Value<String?> abastecimentoId = const Value.absent(),
+                Value<String?> manutencaoId = const Value.absent(),
                 Value<String?> motivoCorrecao = const Value.absent(),
                 Value<String?> observacao = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4847,6 +5851,7 @@ class $$LeiturasOdometroTableTableManager
                 km: km,
                 origem: origem,
                 abastecimentoId: abastecimentoId,
+                manutencaoId: manutencaoId,
                 motivoCorrecao: motivoCorrecao,
                 observacao: observacao,
                 rowid: rowid,
@@ -5624,6 +6629,436 @@ typedef $$PostosTableProcessedTableManager =
       PostoLinha,
       PrefetchHooks Function()
     >;
+typedef $$ManutencoesTableCreateCompanionBuilder =
+    ManutencoesCompanion Function({
+      required String id,
+      Value<String?> issuer,
+      Value<String?> subject,
+      Value<DateTime> criadoEm,
+      Value<DateTime> atualizadoEm,
+      Value<DateTime?> excluidoEm,
+      required String veiculoId,
+      required DateTime dataHora,
+      required String tipo,
+      required String categoria,
+      Value<String?> descricao,
+      Value<int?> pecasCentavos,
+      Value<int?> maoDeObraCentavos,
+      required int totalCentavos,
+      Value<String?> oficina,
+      Value<String?> observacao,
+      Value<int> rowid,
+    });
+typedef $$ManutencoesTableUpdateCompanionBuilder =
+    ManutencoesCompanion Function({
+      Value<String> id,
+      Value<String?> issuer,
+      Value<String?> subject,
+      Value<DateTime> criadoEm,
+      Value<DateTime> atualizadoEm,
+      Value<DateTime?> excluidoEm,
+      Value<String> veiculoId,
+      Value<DateTime> dataHora,
+      Value<String> tipo,
+      Value<String> categoria,
+      Value<String?> descricao,
+      Value<int?> pecasCentavos,
+      Value<int?> maoDeObraCentavos,
+      Value<int> totalCentavos,
+      Value<String?> oficina,
+      Value<String?> observacao,
+      Value<int> rowid,
+    });
+
+class $$ManutencoesTableFilterComposer
+    extends Composer<_$BancoLocal, $ManutencoesTable> {
+  $$ManutencoesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoria => $composableBuilder(
+    column: $table.categoria,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pecasCentavos => $composableBuilder(
+    column: $table.pecasCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maoDeObraCentavos => $composableBuilder(
+    column: $table.maoDeObraCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalCentavos => $composableBuilder(
+    column: $table.totalCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get oficina => $composableBuilder(
+    column: $table.oficina,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ManutencoesTableOrderingComposer
+    extends Composer<_$BancoLocal, $ManutencoesTable> {
+  $$ManutencoesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoria => $composableBuilder(
+    column: $table.categoria,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pecasCentavos => $composableBuilder(
+    column: $table.pecasCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maoDeObraCentavos => $composableBuilder(
+    column: $table.maoDeObraCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalCentavos => $composableBuilder(
+    column: $table.totalCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get oficina => $composableBuilder(
+    column: $table.oficina,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ManutencoesTableAnnotationComposer
+    extends Composer<_$BancoLocal, $ManutencoesTable> {
+  $$ManutencoesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get issuer =>
+      $composableBuilder(column: $table.issuer, builder: (column) => column);
+
+  GeneratedColumn<String> get subject =>
+      $composableBuilder(column: $table.subject, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get criadoEm =>
+      $composableBuilder(column: $table.criadoEm, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get veiculoId =>
+      $composableBuilder(column: $table.veiculoId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dataHora =>
+      $composableBuilder(column: $table.dataHora, builder: (column) => column);
+
+  GeneratedColumn<String> get tipo =>
+      $composableBuilder(column: $table.tipo, builder: (column) => column);
+
+  GeneratedColumn<String> get categoria =>
+      $composableBuilder(column: $table.categoria, builder: (column) => column);
+
+  GeneratedColumn<String> get descricao =>
+      $composableBuilder(column: $table.descricao, builder: (column) => column);
+
+  GeneratedColumn<int> get pecasCentavos => $composableBuilder(
+    column: $table.pecasCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maoDeObraCentavos => $composableBuilder(
+    column: $table.maoDeObraCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalCentavos => $composableBuilder(
+    column: $table.totalCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get oficina =>
+      $composableBuilder(column: $table.oficina, builder: (column) => column);
+
+  GeneratedColumn<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => column,
+  );
+}
+
+class $$ManutencoesTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $ManutencoesTable,
+          ManutencaoLinha,
+          $$ManutencoesTableFilterComposer,
+          $$ManutencoesTableOrderingComposer,
+          $$ManutencoesTableAnnotationComposer,
+          $$ManutencoesTableCreateCompanionBuilder,
+          $$ManutencoesTableUpdateCompanionBuilder,
+          (
+            ManutencaoLinha,
+            BaseReferences<_$BancoLocal, $ManutencoesTable, ManutencaoLinha>,
+          ),
+          ManutencaoLinha,
+          PrefetchHooks Function()
+        > {
+  $$ManutencoesTableTableManager(_$BancoLocal db, $ManutencoesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ManutencoesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ManutencoesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ManutencoesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                Value<String> veiculoId = const Value.absent(),
+                Value<DateTime> dataHora = const Value.absent(),
+                Value<String> tipo = const Value.absent(),
+                Value<String> categoria = const Value.absent(),
+                Value<String?> descricao = const Value.absent(),
+                Value<int?> pecasCentavos = const Value.absent(),
+                Value<int?> maoDeObraCentavos = const Value.absent(),
+                Value<int> totalCentavos = const Value.absent(),
+                Value<String?> oficina = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ManutencoesCompanion(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                tipo: tipo,
+                categoria: categoria,
+                descricao: descricao,
+                pecasCentavos: pecasCentavos,
+                maoDeObraCentavos: maoDeObraCentavos,
+                totalCentavos: totalCentavos,
+                oficina: oficina,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                required String veiculoId,
+                required DateTime dataHora,
+                required String tipo,
+                required String categoria,
+                Value<String?> descricao = const Value.absent(),
+                Value<int?> pecasCentavos = const Value.absent(),
+                Value<int?> maoDeObraCentavos = const Value.absent(),
+                required int totalCentavos,
+                Value<String?> oficina = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ManutencoesCompanion.insert(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                tipo: tipo,
+                categoria: categoria,
+                descricao: descricao,
+                pecasCentavos: pecasCentavos,
+                maoDeObraCentavos: maoDeObraCentavos,
+                totalCentavos: totalCentavos,
+                oficina: oficina,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ManutencoesTable, ManutencaoLinha>(table),
+                  BaseReferences<
+                    _$BancoLocal,
+                    $ManutencoesTable,
+                    ManutencaoLinha
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ManutencoesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $ManutencoesTable,
+      ManutencaoLinha,
+      $$ManutencoesTableFilterComposer,
+      $$ManutencoesTableOrderingComposer,
+      $$ManutencoesTableAnnotationComposer,
+      $$ManutencoesTableCreateCompanionBuilder,
+      $$ManutencoesTableUpdateCompanionBuilder,
+      (
+        ManutencaoLinha,
+        BaseReferences<_$BancoLocal, $ManutencoesTable, ManutencaoLinha>,
+      ),
+      ManutencaoLinha,
+      PrefetchHooks Function()
+    >;
 
 class $BancoLocalManager {
   final _$BancoLocal _db;
@@ -5638,4 +7073,6 @@ class $BancoLocalManager {
       $$AbastecimentosTableTableManager(_db, _db.abastecimentos);
   $$PostosTableTableManager get postos =>
       $$PostosTableTableManager(_db, _db.postos);
+  $$ManutencoesTableTableManager get manutencoes =>
+      $$ManutencoesTableTableManager(_db, _db.manutencoes);
 }

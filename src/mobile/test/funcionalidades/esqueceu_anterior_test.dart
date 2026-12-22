@@ -31,6 +31,9 @@ BancoLocal bancoSchema4() => BancoLocal.comExecutor(
         'CREATE TABLE abastecimentos (id TEXT NOT NULL PRIMARY KEY, issuer TEXT, subject TEXT, criado_em INTEGER NOT NULL DEFAULT 0, atualizado_em INTEGER NOT NULL DEFAULT 0, excluido_em INTEGER, veiculo_id TEXT NOT NULL, data_hora INTEGER NOT NULL, combustivel TEXT NOT NULL, quantidade_milesimos INTEGER NOT NULL, preco_milesimos INTEGER NOT NULL, total_centavos INTEGER NOT NULL, tanque_cheio INTEGER NOT NULL, posto_id TEXT, observacao TEXT)',
       );
       db.execute(
+        'CREATE TABLE leituras_odometro (id TEXT NOT NULL PRIMARY KEY, issuer TEXT, subject TEXT, criado_em INTEGER NOT NULL DEFAULT 0, atualizado_em INTEGER NOT NULL DEFAULT 0, excluido_em INTEGER, veiculo_id TEXT NOT NULL, data_hora INTEGER NOT NULL, km INTEGER NOT NULL, origem TEXT NOT NULL, abastecimento_id TEXT, motivo_correcao TEXT, observacao TEXT)',
+      );
+      db.execute(
         "INSERT INTO abastecimentos (id, veiculo_id, data_hora, combustivel, quantidade_milesimos, preco_milesimos, total_centavos, tanque_cheio) VALUES ('a1', 'v', 1700000000, 'etanol', 40000, 5899, 23596, 1)",
       );
       db.execute('PRAGMA user_version = 4');
@@ -87,11 +90,11 @@ void main() {
       );
     });
 
-    test('vai e volta no backup, que continua no formato 2', () async {
+    test('vai e volta no backup, que continua no formato 3', () async {
       await registros.salvarAbastecimento(carro, dados(10400, esqueceu: true));
       final exportado = await BackupLocal(VeiculoRepositorioLocal(banco))
           .exportar();
-      expect(jsonDecode(utf8.decode(exportado.bytes))['versao'], 2);
+      expect(jsonDecode(utf8.decode(exportado.bytes))['versao'], 3);
 
       final destino = bancoVazio();
       addTearDown(destino.close);

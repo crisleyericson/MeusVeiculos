@@ -110,11 +110,12 @@ void main() {
     // Um arquivo da conta restaurado no modo local não toca nos originais.
     final daConta = await BackupLocal(conta).exportar();
     final antes = await linhas(origem);
-    final resumo = await backup.restaurar(
-      backup.ler(daConta.bytes),
-      substituir: true,
-    );
-    expect(resumo.ignorados, 1);
+    for (final substituir in [false, true]) {
+      await expectLater(
+        backup.restaurar(backup.ler(daConta.bytes), substituir: substituir),
+        throwsA(isA<RestauracaoBloqueada>()),
+      );
+    }
     expect(await linhas(origem), antes);
   });
 
@@ -135,7 +136,7 @@ void main() {
     expect(carro.principal, isTrue);
   });
 
-  test('não duplica placa nem principal e nunca apaga', () async {
+  test('placa igual com outro id bloqueia sem alterar o banco', () async {
     final exportado = await backup.exportar();
     final destino = bancoVazio();
     addTearDown(destino.close);
@@ -151,12 +152,12 @@ void main() {
 
     await destino.delete(destino.veiculos).go();
     await repositorio.cadastrar(cadastro('Mesma placa', 'ABC1D23'));
-    final resumo = await restauracao.restaurar(
-      restauracao.ler(exportado.bytes),
+    final antes = await linhas(destino);
+    await expectLater(
+      restauracao.restaurar(restauracao.ler(exportado.bytes)),
+      throwsA(isA<RestauracaoBloqueada>()),
     );
-    expect(resumo.ignorados, 1);
-    expect(resumo.adicionados, 1);
-    expect(await linhas(destino), hasLength(2));
+    expect(await linhas(destino), antes);
   });
 
   test('falha no meio da gravação desfaz tudo', () async {
@@ -183,7 +184,7 @@ void main() {
       utf8.encode('{"formato":'),
       arquivo([]),
       arquivo({...valido, 'formato': 'outro'}),
-      arquivo({...valido, 'versao': 3}),
+      arquivo({...valido, 'versao': 4}),
       arquivo({...valido, 'veiculos': null}),
       for (final troca in <Map<String, Object?>>[
         {'id': ''},

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/visual/tema.dart';
+import '../../veiculos/apresentacao/formatadores_veiculo.dart';
 import '../dados/backup_local.dart';
 import '../dados/seletor_arquivos.dart';
 
@@ -33,6 +34,8 @@ class _BackupPageState extends State<BackupPage> {
       mensagem = await acao();
     } on BackupInvalido catch (e) {
       mensagem = e.mensagem;
+    } on RestauracaoBloqueada catch (e) {
+      mensagem = _bloqueio(e.recusados.length);
     } catch (_) {
       // Sem caminho, SQL ou conteúdo do arquivo na tela ou nos logs.
       mensagem = falha;
@@ -62,6 +65,15 @@ class _BackupPageState extends State<BackupPage> {
     if (!mounted) return null;
     // Nada está em andamento enquanto a pessoa decide: sem indicador animado.
     setState(() => _confirmando = true);
+    if (previa.bloqueada) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _RestauracaoBloqueadaDialog(previa: previa),
+      );
+      if (!mounted) return null;
+      setState(() => _confirmando = false);
+      return _bloqueio(previa.recusados.length);
+    }
     final substituir = await showDialog<bool>(
       context: context,
       builder: (_) => _ConfirmacaoRestauracao(previa: previa),
@@ -69,6 +81,21 @@ class _BackupPageState extends State<BackupPage> {
     if (!mounted) return null;
     setState(() => _confirmando = false);
     if (substituir == null) return null;
+    if (substituir) {
+      // Substituir muda as regras conferidas: mostra os motivos antes de gravar.
+      final previaSubstituir = await widget.backup.prever(
+        conteudo,
+        substituir: true,
+      );
+      if (previaSubstituir.bloqueada) {
+        if (!mounted) return null;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => _RestauracaoBloqueadaDialog(previa: previaSubstituir),
+        );
+        return _bloqueio(previaSubstituir.recusados.length);
+      }
+    }
     final feito = await widget.backup.restaurar(
       conteudo,
       substituir: substituir,
@@ -78,13 +105,15 @@ class _BackupPageState extends State<BackupPage> {
       'Adicionados: ${feito.adicionados}.',
       if (feito.substituidos > 0) 'Substituídos: ${feito.substituidos}.',
       if (feito.mantidos > 0) 'Mantidos: ${feito.mantidos}.',
-      if (feito.ignorados > 0) 'Ignorados por conflito: ${feito.ignorados}.',
-      if (feito.descartados > 0)
-        'Lançamentos não restaurados por contrariar a ordem do odômetro: ${feito.descartados}.',
       if (feito.registrosNovos > 0)
         'Lançamentos acrescentados: ${feito.registrosNovos}.',
     ].join(' ');
   }
+
+  static String _bloqueio(int recusados) =>
+      'Restauração bloqueada: $recusados '
+      '${recusados == 1 ? 'registro incompatível' : 'registros incompatíveis'}. '
+      'Nada foi alterado.';
 
   static String _veiculos(int total) =>
       '$total ${total == 1 ? 'veículo' : 'veículos'}';
@@ -159,14 +188,8 @@ class _ConfirmacaoRestauracaoState extends State<_ConfirmacaoRestauracao> {
           children: [
             Text('Novos neste aparelho: ${previa.adicionados}'),
             Text('Já existentes: ${previa.mantidos}'),
-            if (previa.descartados > 0)
-              Text(
-                'Fora de ordem do odômetro (não serão restaurados): ${previa.descartados}',
-              ),
             if (previa.registrosNovos > 0)
               Text('Lançamentos novos: ${previa.registrosNovos}'),
-            if (previa.ignorados > 0)
-              Text('Com conflito (serão ignorados): ${previa.ignorados}'),
             const SizedBox(height: 12),
             const Text('Nenhum veículo será apagado.'),
             if (previa.mantidos > 0)
@@ -195,4 +218,60 @@ class _ConfirmacaoRestauracaoState extends State<_ConfirmacaoRestauracao> {
       ],
     );
   }
+}
+
+/// Restauração impedida: lista cada registro recusado e o motivo. Não há
+/// restauração parcial; o arquivo e o banco atual ficam como estavam.
+class _RestauracaoBloqueadaDialog extends StatelessWidget {
+  const _RestauracaoBloqueadaDialog({required this.previa});
+  final ResumoRestauracao previa;
+
+  static String _quando(DateTime? d) =>
+      d == null ? 'sem data' : '${formatarData(d)} ${formatarHora(d)}';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Restauração bloqueada'),
+    content: SizedBox(
+      width: double.maxFinite,
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          Text('Registros válidos: ${previa.validos}'),
+          Text('Registros recusados: ${previa.recusados.length}'),
+          const SizedBox(height: 8),
+          const Text(
+            'Nada foi restaurado e seus dados atuais não foram alterados. '
+            'Corrija o arquivo de origem para restaurar.',
+          ),
+          const Divider(),
+          for (final r in previa.recusados)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${r.veiculo} · ${r.origem}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    '${_quando(r.dataHora)}'
+                    '${r.km == null ? '' : ' · ${formatarOdometro(r.km)}'}',
+                  ),
+                  Text(r.motivo),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Fechar'),
+      ),
+    ],
+  );
 }

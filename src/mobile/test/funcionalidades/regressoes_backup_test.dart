@@ -75,42 +75,51 @@ void main() {
   );
 
   group('2. ordem cronológica na mesclagem', () {
-    test('leitura avulsa fora de ordem é ignorada; o resto entra', () async {
-      final hoje = DateTime.now();
-      await registros.registrarLeitura(carro, km: 12000, dataHora: hoje);
-      final arquivo = await exportado();
-      final outro = bancoVazio();
-      addTearDown(outro.close);
-      // Arquivo com leitura de km menor em data posterior à leitura de 12000.
-      (arquivo['leituras'] as List).add({
-        ...((arquivo['leituras'] as List).last as Map).cast<String, dynamic>(),
-        'id': 'ruim',
-        'km': 11000,
-        'dataHora':
-            hoje.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000,
-        'origem': 'avulsa',
-        'motivoCorrecao': null,
-      });
-      (arquivo['leituras'] as List).add({
-        ...((arquivo['leituras'] as List).first as Map).cast<String, dynamic>(),
-        'id': 'boa',
-        'km': 12500,
-        'dataHora':
-            hoje.add(const Duration(days: 2)).millisecondsSinceEpoch ~/ 1000,
-        'origem': 'avulsa',
-        'motivoCorrecao': null,
-      });
-      final previa = await backup.prever(backup.ler(bytes(arquivo)));
-      expect(previa.descartados, 1);
-      final resumo = await backup.restaurar(backup.ler(bytes(arquivo)));
-      expect(resumo.descartados, 1);
-      final kms = (await registros.listarLeituras(carro)).map((l) => l.km);
-      expect(kms, containsAll([12500, 12000]));
-      expect(kms, isNot(contains(11000)));
-    });
+    test(
+      'leitura avulsa fora de ordem bloqueia a restauração inteira',
+      () async {
+        final hoje = DateTime.now();
+        await registros.registrarLeitura(carro, km: 12000, dataHora: hoje);
+        final arquivo = await exportado();
+        final outro = bancoVazio();
+        addTearDown(outro.close);
+        // Arquivo com leitura de km menor em data posterior à leitura de 12000.
+        (arquivo['leituras'] as List).add({
+          ...((arquivo['leituras'] as List).last as Map)
+              .cast<String, dynamic>(),
+          'id': 'ruim',
+          'km': 11000,
+          'dataHora':
+              hoje.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000,
+          'origem': 'avulsa',
+          'motivoCorrecao': null,
+        });
+        (arquivo['leituras'] as List).add({
+          ...((arquivo['leituras'] as List).first as Map)
+              .cast<String, dynamic>(),
+          'id': 'boa',
+          'km': 12500,
+          'dataHora':
+              hoje.add(const Duration(days: 2)).millisecondsSinceEpoch ~/ 1000,
+          'origem': 'avulsa',
+          'motivoCorrecao': null,
+        });
+        final previa = await backup.prever(backup.ler(bytes(arquivo)));
+        expect(previa.recusados, hasLength(1));
+        expect(previa.recusados.single.km, 11000);
+        await expectLater(
+          backup.restaurar(backup.ler(bytes(arquivo))),
+          throwsA(isA<RestauracaoBloqueada>()),
+        );
+        final kms = (await registros.listarLeituras(carro)).map((l) => l.km);
+        expect(kms, contains(12000));
+        expect(kms, isNot(contains(11000)));
+        expect(kms, isNot(contains(12500)), reason: 'sem restauração parcial');
+      },
+    );
 
     test(
-      'abastecimento fora de ordem é ignorado com a própria leitura',
+      'abastecimento fora de ordem bloqueia a restauração inteira',
       () async {
         final hoje = DateTime.now();
         await registros.registrarLeitura(carro, km: 12000, dataHora: hoje);
@@ -135,9 +144,10 @@ void main() {
             if (r['origem'] == 'inicial') r['id'] = 'inicial-$carro';
           }
         }
-        final resumo = await backup.restaurar(backup.ler(bytes(arquivo)));
-        expect(resumo.registrosNovos, 0);
-        expect(resumo.descartados, 1);
+        await expectLater(
+          backup.restaurar(backup.ler(bytes(arquivo))),
+          throwsA(isA<RestauracaoBloqueada>()),
+        );
         expect(await registros.listarAbastecimentos(carro), isEmpty);
       },
     );

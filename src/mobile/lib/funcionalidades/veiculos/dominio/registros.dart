@@ -35,7 +35,8 @@ enum Combustivel {
 enum OrigemLeitura {
   inicial('Odômetro inicial'),
   avulsa('Leitura avulsa'),
-  abastecimento('Abastecimento');
+  abastecimento('Abastecimento'),
+  manutencao('Manutenção');
 
   const OrigemLeitura(this.rotulo);
   final String rotulo;

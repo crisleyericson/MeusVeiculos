@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/capitalizacao.dart';
+
 import '../../../nucleo/visual/tema.dart';
 import '../dominio/calculo_abastecimento.dart';
 import '../dominio/registros.dart';
@@ -273,6 +275,8 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     TextFormField(
       key: const Key('campo_apelido'),
       controller: _apelido,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: const [CapitalizarInicio()],
       decoration: const InputDecoration(labelText: 'Apelido *'),
       validator: (v) => _obrigatorio(v, 'o apelido'),
     ),
@@ -298,6 +302,8 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
     TextFormField(
       key: const Key('campo_modelo'),
       controller: _modelo,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: const [CapitalizarInicio()],
       decoration: const InputDecoration(labelText: 'Modelo *'),
       validator: (v) => _obrigatorio(v, 'o modelo'),
     ),
@@ -364,6 +370,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
       key: const Key('campo_tanque'),
       controller: _tanque,
       casas: 3,
+      mascara: true,
       rotulo: 'Capacidade do tanque',
       sufixo: 'L',
       validator: _capacidade,
@@ -374,6 +381,7 @@ class _CadastroVeiculoPageState extends State<CadastroVeiculoPage> {
         key: const Key('campo_cilindro'),
         controller: _cilindro,
         casas: 3,
+        mascara: true,
         rotulo: 'Capacidade do cilindro GNV',
         sufixo: 'm³',
         validator: _capacidade,

@@ -45,6 +45,7 @@ QueryExecutor _abrirConexaoLocal() {
     LeiturasOdometro,
     Abastecimentos,
     Postos,
+    Manutencoes,
   ],
 )
 class BancoLocal extends _$BancoLocal {
@@ -53,7 +54,7 @@ class BancoLocal extends _$BancoLocal {
   BancoLocal.comExecutor(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   Future<void> _indicesPorConta() async {
     await customStatement(
@@ -112,6 +113,12 @@ class BancoLocal extends _$BancoLocal {
           // já recebe a coluna ao criar a tabela acima.
           await m.addColumn(abastecimentos, abastecimentos.esqueceuAnterior);
         }
+        if (from >= 4 && from < 6) {
+          // Somente acrescenta: a coluna é nula nas leituras existentes. Quem
+          // vem de antes da 4 já recebe a coluna ao criar a tabela acima.
+          await m.addColumn(leiturasOdometro, leiturasOdometro.manutencaoId);
+        }
+        if (from < 6) await m.createTable(manutencoes);
       });
     },
   );

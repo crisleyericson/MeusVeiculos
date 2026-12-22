@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/capitalizacao.dart';
+
 import '../../../nucleo/visual/tema.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/registros.dart';
@@ -207,16 +209,22 @@ class _PostosPageState extends State<PostosPage> {
           TextField(
             key: const Key('campo_posto_nome'),
             controller: _nome,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: const [CapitalizarInicio()],
             decoration: const InputDecoration(labelText: 'Nome *'),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _bandeira,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: const [CapitalizarInicio()],
             decoration: const InputDecoration(labelText: 'Bandeira'),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _cidade,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: const [CapitalizarInicio()],
             decoration: const InputDecoration(labelText: 'Cidade'),
           ),
           if (_erro != null)

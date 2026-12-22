@@ -14,10 +14,12 @@ const estiloAbastecimento = EstiloCategoria(
   Color(0xFFFBBF24),
   Icons.local_gas_station,
 );
+const estiloManutencao = EstiloCategoria(Color(0xFFFB923C), Icons.build);
 const estiloOdometro = EstiloCategoria(Color(0xFF94A3B8), Icons.speed);
 
 EstiloCategoria estiloDe(CategoriaHistorico categoria) => switch (categoria) {
   CategoriaHistorico.abastecimento => estiloAbastecimento,
+  CategoriaHistorico.manutencao => estiloManutencao,
   CategoriaHistorico.odometro => estiloOdometro,
 };
 

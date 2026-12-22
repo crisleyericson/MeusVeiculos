@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/capitalizacao.dart';
+
 import '../../../nucleo/visual/tema.dart';
 import '../dominio/marcas.dart';
 import '../dominio/registros.dart';
@@ -109,6 +111,8 @@ class _OutraMarcaState extends State<_OutraMarca> {
     title: const Text('Outra marca'),
     content: TextField(
       controller: _nome,
+      textCapitalization: TextCapitalization.sentences,
+      inputFormatters: const [CapitalizarInicio()],
       autofocus: true,
       decoration: const InputDecoration(labelText: 'Nome da marca'),
       onSubmitted: (_) => _usar(),
