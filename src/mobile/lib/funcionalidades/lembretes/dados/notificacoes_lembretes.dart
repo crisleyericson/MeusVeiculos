@@ -4,15 +4,29 @@ import 'dart:io' show Platform;
 import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../nucleo/armazenamento/banco_local.dart';
-import '../../../nucleo/formatacao/numeros.dart';
 import '../dominio/lembretes.dart';
 import '../dominio/lembretes_regras.dart';
 import 'lembretes_locais.dart';
+
+/// Limite máximo de identificador positivo de 31 bits aceito pelo Android
+/// (`NotificationManager.notify(int, ...)` e `PendingIntent` `requestCode`).
+const int maxIdNotificacaoAndroid = 0x7fffffff;
+
+/// Texto genérico obrigatório nas notificações locais para proteger privacidade
+/// sem depender apenas de `NotificationVisibility.private`.
+/// Nenhuma notificação expõe título específico, placa, veículo, quilometragem
+/// ou informações da conta.
+const String tituloNotificacaoGenerica = 'Meus Veículos';
+const String corpoNotificacaoGenerica =
+    'Você tem um lembrete. Abra o MeusVeiculos para consultar.';
+
+/// Verifica se [id] está no intervalo positivo de 31 bits do Android (`1..2147483647`).
+bool idNotificacaoAndroidValido(int id) =>
+    id >= 1 && id <= maxIdNotificacaoAndroid;
 
 /// Critério que originou uma notificação de lembrete.
 enum CriterioNotificacao { data, odometro }
@@ -25,6 +39,46 @@ enum ResultadoLimpezaNotificacoes {
   limpo,
   limpoPorFallback,
   falhaPendente,
+}
+
+/// Confirmação real de entrega registrada pela camada nativa Android
+/// (`LembreteAlarmeReceiver` ou `exibirAgora`), nunca presumida pelo relógio.
+class EntregaConfirmada {
+  const EntregaConfirmada({
+    required this.id,
+    required this.escopoConta,
+    required this.lembreteId,
+    required this.criterio,
+    required this.estagio,
+    required this.entregueEm,
+  });
+
+  final int id;
+  final String escopoConta;
+  final String lembreteId;
+  final CriterioNotificacao criterio;
+  final EstagioNotificacao estagio;
+  final DateTime entregueEm;
+}
+
+/// Snapshot do estado persistente de autorização e entrega mantido na camada
+/// nativa Android (`NotificacoesLembretesStore`).
+class EstadoAgendador {
+  const EstadoAgendador({
+    required this.escopoAtivo,
+    required this.geracaoSessao,
+    required this.autorizado,
+    required this.limpezaPendente,
+    this.agendadosPendentesIds = const {},
+    this.entregasConfirmadas = const [],
+  });
+
+  final String escopoAtivo;
+  final int geracaoSessao;
+  final bool autorizado;
+  final bool limpezaPendente;
+  final Set<int> agendadosPendentesIds;
+  final List<EntregaConfirmada> entregasConfirmadas;
 }
 
 /// Chave determinística de isolamento de conta na tabela local de notificações.
@@ -89,7 +143,6 @@ tz.Location resolverLocalizacaoFuso(
   if (candidato != null && candidato.isNotEmpty) {
     final direta = _tentarLocation(candidato);
     if (direta != null) return direta;
-    // Aliases comuns devolvidos por JVMs/Android.
     const aliases = {
       'UTC': 'Etc/UTC',
       'GMT': 'Etc/GMT',
@@ -136,79 +189,101 @@ tz.Location? _tentarLocation(String nome) {
   }
 }
 
-/// Porta abstrata para agendamento e exibição de notificações locais.
-/// Permite testes determinísticos sem plugin nativo (RNF-08).
+/// Porta abstrata para agendamento, autorização persistente e entrega de
+/// notificações locais. Permite testes determinísticos sem plugin nativo (RNF-08).
 abstract interface class AgendadorNotificacoes {
   Future<void> inicializar();
 
   Future<bool> solicitarPermissao();
 
-  Future<void> agendar({
-    required int id,
-    required String titulo,
-    required String corpo,
-    required DateTime quando,
-    String? fusoIana,
-    String? payload,
+  /// Ativa a autorização persistente na camada nativa para [escopoConta] e
+  /// retorna a geração de sessão persistida.
+  Future<int> ativarSessao(String escopoConta);
+
+  /// Revoga a autorização persistente em disco ANTES de cancelar alarmes e
+  /// notificações da sessão encerrada.
+  Future<({ResultadoLimpezaNotificacoes resultado, int geracaoSessao})>
+      invalidarSessao({
+    String? escopoAnterior,
+    String? proximoEscopo,
   });
 
-  Future<void> exibirAgora({
+  /// Tenta concluir eventual limpeza pendente persistida em disco.
+  Future<bool> recuperarLimpezaPendente();
+
+  /// Agenda notificação genérica vinculada à sessão e geração autorizadas.
+  /// Retorna `true` somente se a camada nativa autorizou e aceitou o agendamento.
+  Future<bool> agendar({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required DateTime quando,
+    required String fusoIana,
     required String titulo,
     required String corpo,
-    String? payload,
+  });
+
+  /// Exibe notificação genérica imediatamente se a sessão/geração ainda estiver
+  /// autorizada e o estágio ainda não tiver emissão confirmada.
+  Future<bool> exibirAgora({
+    required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required String titulo,
+    required String corpo,
   });
 
   Future<void> cancelar(int id);
 
   Future<void> cancelarTodas();
+
+  /// Limpa a marcação nativa de emissão quando um lembrete volta a ficar em dia,
+  /// é concluído ou excluído.
+  Future<void> limparEmissao({
+    required String escopoConta,
+    required String lembreteId,
+    EstagioNotificacao? estagio,
+  });
+
+  /// Lê o estado persistente da camada nativa (sessão, limpeza pendente,
+  /// agendamentos pendentes e entregas realmente confirmadas).
+  Future<EstadoAgendador> obterEstado();
 }
 
-/// Adaptador Android usando `flutter_local_notifications` com agendamento
-/// inexato (`AndroidScheduleMode.inexactAllowWhileIdle`, sem
-/// `SCHEDULE_EXACT_ALARM`).
+/// Adaptador Android nativo próprio via `MethodChannel('meusveiculos/notificacoes')`.
 ///
-/// Limitações conhecidas do Android:
-/// - Agendamentos inexatos podem atrasar em modo Doze/App Standby ou sob
-///   restrições de bateria do fabricante.
-/// - O Android não garante entrega *exactly-once* após reinicializações,
-///   trocas de relógio ou reconciliações sob falha de plugin; a deduplicação
-///   aplicada é *best-effort* apoiada em estado persistente local.
-/// - As notificações usam `NotificationVisibility.private` para não expor
-///   detalhes privados do veículo/lembrete na tela de bloqueio.
+/// Características e limitações reais do Android:
+/// - Usa `AlarmManager.setAndAllowWhileIdle` (inexato, sem `SCHEDULE_EXACT_ALARM`)
+///   e `BroadcastReceiver`s próprios (`LembreteAlarmeReceiver` e
+///   `LembreteBootReceiver`, ambos `exported="false"`).
+/// - Autorização persistente (conta ativa, geração da sessão e validade do
+///   lembrete) é verificada atomicamente em `SharedPreferences` privado antes
+///   de agendar, exibir, disparar alarme ou reagendar no boot.
+/// - Notificações exibem exclusivamente texto genérico, sem dados do veículo,
+///   placa, título específico, quilometragem ou conta.
+/// - Alarmes inexatos podem atrasar em modo Doze/App Standby ou sob restrições
+///   do fabricante; após "Forçar parada" (Force Stop) do sistema, o Android
+///   suspende alarmes e `BOOT_COMPLETED` até a reabertura do aplicativo.
+/// - O Android não garante entrega *exactly-once*: a deduplicação aplicada é
+///   *best-effort* baseada em confirmação persistente de entrega.
 class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
-  AgendadorNotificacoesAndroid([FlutterLocalNotificationsPlugin? plugin])
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  AgendadorNotificacoesAndroid([MethodChannel? canal])
+    : _canal = canal ?? const MethodChannel('meusveiculos/notificacoes');
 
-  static const _canalId = 'lembretes_veiculos';
-  static const _canalNome = 'Lembretes e vencimentos';
-  static const _canalDescricao =
-      'Avisos locais de lembretes e vencimentos dos seus veículos';
-
-  final FlutterLocalNotificationsPlugin _plugin;
+  final MethodChannel _canal;
   bool _inicializado = false;
 
   bool get _suportado => !kIsWeb && Platform.isAndroid;
-
-  NotificationDetails get _detalhes => const NotificationDetails(
-    android: AndroidNotificationDetails(
-      _canalId,
-      _canalNome,
-      channelDescription: _canalDescricao,
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      visibility: NotificationVisibility.private,
-    ),
-  );
 
   @override
   Future<void> inicializar() async {
     if (!_suportado || _inicializado) return;
     _garantirBaseTimezones();
-    const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-    );
-    await _plugin.initialize(settings);
+    await _canal.invokeMethod<bool>('inicializar');
     _inicializado = true;
   }
 
@@ -216,23 +291,67 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
   Future<bool> solicitarPermissao() async {
     if (!_suportado) return false;
     await inicializar();
-    final android = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    return (await android?.requestNotificationsPermission()) ?? true;
+    return (await _canal.invokeMethod<bool>('solicitarPermissao')) ?? false;
   }
 
   @override
-  Future<void> agendar({
+  Future<int> ativarSessao(String escopoConta) async {
+    if (!_suportado) return 1;
+    await inicializar();
+    final geracao = await _canal.invokeMethod<int>('ativarSessao', {
+      'escopoConta': escopoConta,
+    });
+    return geracao ?? 1;
+  }
+
+  @override
+  Future<({ResultadoLimpezaNotificacoes resultado, int geracaoSessao})>
+      invalidarSessao({
+    String? escopoAnterior,
+    String? proximoEscopo,
+  }) async {
+    if (!_suportado) {
+      return (resultado: ResultadoLimpezaNotificacoes.limpo, geracaoSessao: 0);
+    }
+    await inicializar();
+    final resp = await _canal.invokeMapMethod<String, dynamic>(
+      'invalidarSessao',
+      {
+        'escopoAnterior': escopoAnterior,
+        'proximoEscopo': proximoEscopo,
+      },
+    );
+    final texto = resp?['resultado'] as String? ?? 'falhaPendente';
+    final geracao = (resp?['geracaoSessao'] as num?)?.toInt() ?? 0;
+    final resultado = switch (texto) {
+      'limpo' => ResultadoLimpezaNotificacoes.limpo,
+      'limpoPorFallback' => ResultadoLimpezaNotificacoes.limpoPorFallback,
+      _ => ResultadoLimpezaNotificacoes.falhaPendente,
+    };
+    return (resultado: resultado, geracaoSessao: geracao);
+  }
+
+  @override
+  Future<bool> recuperarLimpezaPendente() async {
+    if (!_suportado) return true;
+    await inicializar();
+    return (await _canal.invokeMethod<bool>('recuperarLimpezaPendente')) ??
+        false;
+  }
+
+  @override
+  Future<bool> agendar({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required DateTime quando,
+    required String fusoIana,
     required String titulo,
     required String corpo,
-    required DateTime quando,
-    String? fusoIana,
-    String? payload,
   }) async {
-    if (!_suportado) return;
+    if (!_suportado || !idNotificacaoAndroidValido(id)) return false;
     await inicializar();
     final location = resolverLocalizacaoFuso(
       fusoIana,
@@ -248,68 +367,179 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
       quando.minute,
       quando.second,
     );
-    await _plugin.zonedSchedule(
-      id,
-      titulo,
-      corpo,
-      tzQuando,
-      _detalhes,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: payload,
-    );
+    final ok = await _canal.invokeMethod<bool>('agendar', {
+      'id': id,
+      'escopoConta': escopoConta,
+      'geracaoSessao': geracaoSessao,
+      'lembreteId': lembreteId,
+      'estagio': estagio.name,
+      'dispararEmUtcMs': tzQuando.millisecondsSinceEpoch,
+      'fusoIana': location.name,
+      'dataAno': quando.year,
+      'dataMes': quando.month,
+      'dataDia': quando.day,
+      'horaMinutos': quando.hour * 60 + quando.minute,
+    });
+    return ok ?? false;
   }
 
   @override
-  Future<void> exibirAgora({
+  Future<bool> exibirAgora({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
     required String titulo,
     required String corpo,
-    String? payload,
   }) async {
-    if (!_suportado) return;
+    if (!_suportado || !idNotificacaoAndroidValido(id)) return false;
     await inicializar();
-    await _plugin.show(
-      id,
-      titulo,
-      corpo,
-      _detalhes,
-      payload: payload,
-    );
+    final ok = await _canal.invokeMethod<bool>('exibirAgora', {
+      'id': id,
+      'escopoConta': escopoConta,
+      'geracaoSessao': geracaoSessao,
+      'lembreteId': lembreteId,
+      'estagio': estagio.name,
+    });
+    return ok ?? false;
   }
 
   @override
   Future<void> cancelar(int id) async {
-    if (!_suportado) return;
+    if (!_suportado || !idNotificacaoAndroidValido(id)) return;
     await inicializar();
-    await _plugin.cancel(id);
+    await _canal.invokeMethod<void>('cancelar', {'id': id});
   }
 
   @override
   Future<void> cancelarTodas() async {
     if (!_suportado) return;
     await inicializar();
-    await _plugin.cancelAll();
+    await _canal.invokeMethod<void>('cancelarTodas');
+  }
+
+  @override
+  Future<void> limparEmissao({
+    required String escopoConta,
+    required String lembreteId,
+    EstagioNotificacao? estagio,
+  }) async {
+    if (!_suportado) return;
+    await inicializar();
+    await _canal.invokeMethod<void>('limparEmissao', {
+      'escopoConta': escopoConta,
+      'lembreteId': lembreteId,
+      'estagio': estagio?.name,
+    });
+  }
+
+  @override
+  Future<EstadoAgendador> obterEstado() async {
+    if (!_suportado) {
+      return const EstadoAgendador(
+        escopoAtivo: '',
+        geracaoSessao: 0,
+        autorizado: false,
+        limpezaPendente: false,
+      );
+    }
+    await inicializar();
+    final mapa = await _canal.invokeMapMethod<String, dynamic>('obterEstado');
+    if (mapa == null) {
+      return const EstadoAgendador(
+        escopoAtivo: '',
+        geracaoSessao: 0,
+        autorizado: false,
+        limpezaPendente: false,
+      );
+    }
+    final pendentesBrutos =
+        (mapa['agendadosPendentesIds'] as List?) ?? const [];
+    final entregasBrutas =
+        (mapa['entregasConfirmadas'] as List?) ?? const [];
+    final entregas = <EntregaConfirmada>[];
+    for (final item in entregasBrutas) {
+      if (item is! Map) continue;
+      final id = (item['id'] as num?)?.toInt();
+      final escopo = item['escopoConta'] as String?;
+      final lembreteId = item['lembreteId'] as String?;
+      final criterioStr = item['criterio'] as String?;
+      final estagioStr = item['estagio'] as String?;
+      final entregueMs = (item['entregueEmUtcMs'] as num?)?.toInt();
+      if (id == null ||
+          escopo == null ||
+          lembreteId == null ||
+          criterioStr == null ||
+          estagioStr == null ||
+          entregueMs == null ||
+          entregueMs <= 0) {
+        continue;
+      }
+      final criterio = CriterioNotificacao.values
+          .where((c) => c.name == criterioStr)
+          .firstOrNull;
+      final estagio = EstagioNotificacao.values
+          .where((e) => e.name == estagioStr)
+          .firstOrNull;
+      if (criterio == null || estagio == null) continue;
+      entregas.add(
+        EntregaConfirmada(
+          id: id,
+          escopoConta: escopo,
+          lembreteId: lembreteId,
+          criterio: criterio,
+          estagio: estagio,
+          entregueEm: DateTime.fromMillisecondsSinceEpoch(entregueMs),
+        ),
+      );
+    }
+    return EstadoAgendador(
+      escopoAtivo: (mapa['escopoAtivo'] as String?) ?? '',
+      geracaoSessao: (mapa['geracaoSessao'] as num?)?.toInt() ?? 0,
+      autorizado: (mapa['autorizado'] as bool?) ?? false,
+      limpezaPendente: (mapa['limpezaPendente'] as bool?) ?? false,
+      agendadosPendentesIds: {
+        for (final p in pendentesBrutos)
+          if (p is num) p.toInt(),
+      },
+      entregasConfirmadas: entregas,
+    );
   }
 }
 
 /// Coordena concorrência e transições de sessão (logout, expiração e troca de
-/// conta) entre operações assíncronas de notificação, impedindo que um
-/// agendamento em andamento recrie notificações após a saída da conta.
+/// conta) entre a fila Dart e a autorização persistente na camada Android.
+///
+/// Mesmo que uma operação concorrente escape da fila Dart ou o cancelamento
+/// externo falhe, a autorização na camada Android já terá sido revogada em
+/// disco com geração incrementada.
 class CoordenadorSessaoNotificacoes {
   int _geracao = 0;
   String? _escopoAtivo;
+  bool _autorizado = false;
   Future<void>? _fila;
   bool _limpezaPendente = false;
 
   int get geracao => _geracao;
   bool get limpezaPendente => _limpezaPendente;
+  bool get autorizado => _autorizado;
 
-  /// Define o escopo atualmente ativo. Se o escopo mudar, incrementa a geração
-  /// sincronamente para invalidar operações pendentes do escopo anterior.
+  /// Define o escopo atualmente ativo. Se o escopo mudar ou estava
+  /// desautorizado, incrementa a geração sincronamente.
   void ativarEscopo(String escopoConta) {
-    if (_escopoAtivo != escopoConta) {
+    if (_escopoAtivo != escopoConta || !_autorizado) {
       _geracao++;
       _escopoAtivo = escopoConta;
+      _autorizado = true;
+    }
+  }
+
+  /// Sincroniza a geração local com a geração persistida retornada pela camada
+  /// nativa (mantendo monotonicidade).
+  void _sincronizarGeracaoNativa(int geracaoNativa) {
+    if (geracaoNativa > _geracao) {
+      _geracao = geracaoNativa;
     }
   }
 
@@ -327,64 +557,103 @@ class CoordenadorSessaoNotificacoes {
   }
 
   /// Executa uma operação serializada vinculada a [escopoConta].
-  /// O callback recebe [aindaValido], que deve ser consultado antes de cada
-  /// chamada mutável ao agendador nativo.
+  /// O callback recebe [aindaValido] e [geracaoAtual] (sincronizada com o
+  /// agendador nativo).
   Future<T?> executar<T>(
     String escopoConta,
-    Future<T> Function(bool Function() aindaValido) acao,
+    AgendadorNotificacoes agendador,
+    Future<T> Function(bool Function() aindaValido, int geracaoAtual) acao,
   ) {
     if (_escopoAtivo == null) {
       _escopoAtivo = escopoConta;
-    } else if (_escopoAtivo != escopoConta) {
+      _autorizado = true;
+    } else if (!_autorizado || _escopoAtivo != escopoConta) {
       return Future.value(null);
     }
     final geracaoCapturada = _geracao;
     bool aindaValido() =>
-        _geracao == geracaoCapturada && _escopoAtivo == escopoConta;
+        _autorizado &&
+        _geracao == geracaoCapturada &&
+        _escopoAtivo == escopoConta;
 
     return _enfileirar<T?>(() async {
       if (!aindaValido()) return null;
-      return acao(aindaValido);
+      var geracaoNativa = geracaoCapturada;
+      try {
+        geracaoNativa = await agendador.ativarSessao(escopoConta);
+        if (!aindaValido()) return null;
+        // Se a camada nativa avançou a geração (ex.: após restart), adota-a
+        // mantendo a validação contra invalidações concorrentes.
+        final geracaoAnterior = _geracao;
+        _sincronizarGeracaoNativa(geracaoNativa);
+        final geracaoEfetiva = _geracao;
+        bool aindaValidoAposAtivar() =>
+            _autorizado &&
+            _geracao == geracaoEfetiva &&
+            _escopoAtivo == escopoConta;
+        // Se houve invalidação concorrente enquanto aguardava ativarSessao:
+        if (geracaoAnterior != geracaoCapturada || !aindaValidoAposAtivar()) {
+          return null;
+        }
+        return await acao(aindaValidoAposAtivar, geracaoNativa);
+      } catch (_) {
+        if (!aindaValido()) return null;
+        return acao(aindaValido, geracaoNativa);
+      }
     });
   }
 
-  /// Invalida imediatamente qualquer operação em andamento do [escopoConta]
-  /// anterior e cancela todas as notificações agendadas e entregues dele.
+  /// Invalida imediatamente a sessão no coordenador Dart E na camada nativa
+  /// persistente (antes de tentar cancelar alarmes/notificações).
   ///
-  /// Comportamento seguro em falha:
-  /// - Se algum cancelamento individual falhar, tenta `cancelarTodas()` como
-  ///   fallback para evitar exposição de notificações privadas da conta anterior.
-  /// - Se o fallback também falhar, mantém os registros no banco local e marca
-  ///   `limpezaPendente = true` para nova tentativa na próxima reconciliação,
-  ///   sem jamais lançar exceção que bloqueie o logout.
+  /// Nunca lança exceção que bloqueie o logout.
   Future<ResultadoLimpezaNotificacoes> encerrarEscopo(
     BancoLocal banco,
     AgendadorNotificacoes agendador,
     String escopoConta, {
     String? proximoEscopo,
   }) {
-    // Invalidação síncrona imediata antes de aguardar a fila.
+    // 1. Invalidação síncrona imediata em memória antes da fila.
     _geracao++;
     _escopoAtivo = proximoEscopo;
+    _autorizado = proximoEscopo != null;
+    _limpezaPendente = true;
 
     return _enfileirar<ResultadoLimpezaNotificacoes>(
-      () => _cancelarRegistrosEscopo(banco, agendador, escopoConta),
+      () => _invalidarECancelarEscopo(
+        banco,
+        agendador,
+        escopoConta,
+        proximoEscopo: proximoEscopo,
+      ),
     );
   }
 
-  Future<ResultadoLimpezaNotificacoes> _cancelarRegistrosEscopo(
+  Future<ResultadoLimpezaNotificacoes> _invalidarECancelarEscopo(
     BancoLocal banco,
     AgendadorNotificacoes agendador,
-    String escopoConta,
-  ) async {
+    String escopoConta, {
+    String? proximoEscopo,
+  }) async {
+    // 2. Revoga autorização persistente na camada nativa ANTES de qualquer
+    // cancelamento individual ou geral.
+    var resultadoNativo = ResultadoLimpezaNotificacoes.limpo;
+    try {
+      final resp = await agendador.invalidarSessao(
+        escopoAnterior: escopoConta,
+        proximoEscopo: proximoEscopo,
+      );
+      _sincronizarGeracaoNativa(resp.geracaoSessao);
+      resultadoNativo = resp.resultado;
+    } catch (_) {
+      resultadoNativo = ResultadoLimpezaNotificacoes.falhaPendente;
+    }
+
+    // 3. Cancela registros do escopo no SQLite/agendador.
     final linhas =
         await (banco.select(banco.notificacoesLembretes)
               ..where((t) => t.escopoConta.equals(escopoConta)))
             .get();
-    if (linhas.isEmpty) {
-      _limpezaPendente = false;
-      return ResultadoLimpezaNotificacoes.limpo;
-    }
 
     var houveFalhaIndividual = false;
     for (final linha in linhas) {
@@ -398,21 +667,36 @@ class CoordenadorSessaoNotificacoes {
       }
     }
 
-    if (!houveFalhaIndividual) {
+    if (!houveFalhaIndividual &&
+        resultadoNativo == ResultadoLimpezaNotificacoes.limpo) {
       _limpezaPendente = false;
       return ResultadoLimpezaNotificacoes.limpo;
     }
 
-    // Fallback seguro: impede que notificações privadas da conta anterior
-    // permaneçam visíveis ou agendadas após logout/troca de conta.
+    if (!houveFalhaIndividual &&
+        resultadoNativo == ResultadoLimpezaNotificacoes.limpoPorFallback) {
+      _limpezaPendente = false;
+      return ResultadoLimpezaNotificacoes.limpoPorFallback;
+    }
+
+    // 4. Fallback seguro: cancela todas quando algum cancelamento individual falhou.
     try {
       await agendador.cancelarTodas();
       await (banco.delete(
         banco.notificacoesLembretes,
       )..where((t) => t.escopoConta.equals(escopoConta))).go();
-      _limpezaPendente = false;
-      return ResultadoLimpezaNotificacoes.limpoPorFallback;
+      final nativoRecuperou =
+          resultadoNativo != ResultadoLimpezaNotificacoes.falhaPendente ||
+          await agendador.recuperarLimpezaPendente();
+      if (nativoRecuperou) {
+        _limpezaPendente = false;
+        return ResultadoLimpezaNotificacoes.limpoPorFallback;
+      }
+      _limpezaPendente = true;
+      return ResultadoLimpezaNotificacoes.falhaPendente;
     } catch (_) {
+      // Mantém registros residuais no SQLite + limpezaPendente = true para
+      // recuperação garantida após reinicialização ou próxima reconciliação.
       _limpezaPendente = true;
       return ResultadoLimpezaNotificacoes.falhaPendente;
     }
@@ -424,27 +708,25 @@ class _AgendamentoDesejado {
     required this.lembreteId,
     required this.estagio,
     required this.quando,
-    required this.titulo,
-    required this.corpo,
   });
 
   final String lembreteId;
   final EstagioNotificacao estagio;
   final DateTime quando;
-  final String titulo;
-  final String corpo;
 }
 
 /// Coordenador de notificações locais de lembretes (L3).
 ///
-/// - Usa alocação persistente de IDs únicos na tabela `notificacoes_lembretes`
-///   diferenciando conta, lembrete, critério (`data`/`odometro`) e estágio
-///   (`proximo`/`vencido`).
-/// - Faz reconciliação individual sem `cancelAll` indiscriminado, preservando
-///   notificações já entregues enquanto ainda pertinentes.
-/// - Garante precedência do primeiro critério atingido para cada estágio.
-/// - Todas as chamadas ao agendador são tolerantes a permissão negada ou falhas
-///   de plataforma para nunca interromper persistência, navegação ou logout.
+/// - Usa autorização persistente verificável na camada Android (conta ativa,
+///   geração da sessão e validade do lembrete).
+/// - Emite exclusivamente notificações genéricas ("Você tem um lembrete. Abra o
+///   MeusVeiculos para consultar."), sem dados sensíveis do veículo ou conta.
+/// - Nunca considera um aviso entregue apenas porque o horário previsto passou:
+///   exige confirmação real de entrega da camada nativa/agendador.
+/// - Garante IDs únicos, persistentes e limitados ao intervalo positivo de
+///   31 bits (`1..2147483647`), sem colisões ou reutilização insegura.
+/// - Trata concorrência entre alarmes inexatos por data e disparos por odômetro.
+/// - Preserva notificações entregues que continuam pertinentes.
 class ServicoNotificacoesLembretes {
   ServicoNotificacoesLembretes(
     this._lembretes,
@@ -462,6 +744,8 @@ class ServicoNotificacoesLembretes {
   final ProvedorFusoHorario _fusoHorario;
   final CoordenadorSessaoNotificacoes _coordenador;
 
+  bool _reconstrucaoPendente = false;
+
   BancoLocal get _banco => _lembretes.registros.banco;
 
   String get escopoConta => escopoContaNotificacao(
@@ -470,6 +754,7 @@ class ServicoNotificacoesLembretes {
   );
 
   CoordenadorSessaoNotificacoes get coordenador => _coordenador;
+  bool get reconstrucaoPendente => _reconstrucaoPendente;
 
   Future<bool> inicializar({bool solicitarPermissao = false}) async {
     try {
@@ -486,40 +771,62 @@ class ServicoNotificacoesLembretes {
   /// Cancela todas as notificações (agendadas e entregues, data e odômetro)
   /// associadas a [lembreteId] no escopo atual (ao concluir ou excluir).
   Future<void> cancelarParaLembrete(String lembreteId) async {
-    await _coordenador.executar(escopoConta, (aindaValido) async {
+    await _coordenador.executar(escopoConta, _agendador, (
+      aindaValido,
+      geracao,
+    ) async {
       await _cancelarAlocacoesDoLembrete(lembreteId);
+      try {
+        await _agendador.limparEmissao(
+          escopoConta: escopoConta,
+          lembreteId: lembreteId,
+        );
+      } catch (_) {}
     });
   }
 
   /// Reagenda as notificações por data de um lembrete (criação ou edição),
-  /// cancelando apenas notificações obsoletas e respeitando a precedência do
-  /// primeiro critério atingido.
+  /// cancelando apenas notificações obsoletas, preservando entregas ainda
+  /// pertinentes e respeitando o controle persistente de emissão por estágio.
   Future<void> agendarParaLembrete(
     Lembrete lembrete, {
     String? nomeVeiculo,
   }) async {
-    await _coordenador.executar(escopoConta, (aindaValido) async {
+    await _coordenador.executar(escopoConta, _agendador, (
+      aindaValido,
+      geracao,
+    ) async {
       try {
         if (lembrete.concluido) {
           await _cancelarAlocacoesDoLembrete(lembrete.id);
+          await _agendador.limparEmissao(
+            escopoConta: escopoConta,
+            lembreteId: lembrete.id,
+          );
           return;
         }
+        final estado = await _sincronizarEstadoEEntregas(aindaValido);
+        if (!aindaValido()) return;
+
+        // Recarrega o lembrete após sincronizar entregas confirmadas.
+        final atualizado =
+            await _lembretes.buscarPorId(lembrete.id) ?? lembrete;
         final fusoIana = await _obterFusoAtual();
         if (!aindaValido()) return;
         final agora = _agora();
-        final odometroAtual = lembrete.odometroAlvoKm == null
+        final odometroAtual = atualizado.odometroAlvoKm == null
             ? null
-            : await _lembretes.registros.odometroAtual(lembrete.veiculoId);
+            : await _lembretes.registros.odometroAtual(atualizado.veiculoId);
         if (!aindaValido()) return;
 
         await _reconciliarLembreteData(
-          lembrete,
-          nomeVeiculo: nomeVeiculo,
+          atualizado,
           odometroAtual: odometroAtual,
           agora: agora,
           fusoIana: fusoIana,
+          geracaoSessao: geracao,
+          estadoAgendador: estado,
           aindaValido: aindaValido,
-          cancelarEntreguesSeDivergente: true,
         );
       } catch (_) {
         // Tolerante a falhas de plataforma.
@@ -528,49 +835,76 @@ class ServicoNotificacoesLembretes {
   }
 
   /// Reavalia os lembretes por odômetro de um veículo após atualização de
-  /// leituras (avulsa, abastecimento, manutenção ou desfazer), consultando
-  /// apenas a leitura mais recente (`LIMIT 1`) e respeitando a precedência
-  /// do primeiro critério atingido para cada estágio.
+  /// leituras (avulsa, abastecimento, manutenção ou desfazer), sincronizando
+  /// primeiro entregas confirmadas pela camada nativa para tratar concorrência
+  /// com alarmes inexatos atrasados.
   Future<void> reavaliarPorOdometro(
     String veiculoId, {
     String? nomeVeiculo,
   }) async {
-    await _coordenador.executar(escopoConta, (aindaValido) async {
+    await _coordenador.executar(escopoConta, _agendador, (
+      aindaValido,
+      geracao,
+    ) async {
+      await _sincronizarEstadoEEntregas(aindaValido);
+      if (!aindaValido()) return;
       await _reavaliarPorOdometroInterno(
         veiculoId,
-        nomeVeiculo: nomeVeiculo,
+        geracaoSessao: geracao,
         aindaValido: aindaValido,
       );
     });
   }
 
+  /// Reconstrói os identificadores locais de notificações após restauração de
+  /// backup: cancela alocações antigas do escopo atual e reconcilia tudo a
+  /// partir do estado restaurado. Se falhar, marca [reconstrucaoPendente] para
+  /// recuperação automática na próxima reconciliação.
+  Future<void> reconstruirAposRestauracao() async {
+    _reconstrucaoPendente = true;
+    await reconciliarTodas();
+  }
+
   /// Reconcilia individualmente todos os lembretes ativos do escopo atual
   /// (inicialização, retorno ao primeiro plano, mudança de fuso/relógio e
-  /// pós-restauração de backup), sem `cancelAll` indiscriminado e preservando
-  /// notificações entregues que ainda sejam pertinentes.
+  /// pós-restauração de backup), recuperando limpezas pendentes, sincronizando
+  /// entregas reais e preservando notificações entregues ainda pertinentes.
   Future<void> reconciliarTodas() async {
-    await _coordenador.executar(escopoConta, (aindaValido) async {
+    await _coordenador.executar(escopoConta, _agendador, (
+      aindaValido,
+      geracao,
+    ) async {
       try {
+        // 1. Recupera eventual limpeza pendente persistida após falha/reinício.
+        await _recuperarLimpezasPendentes(aindaValido);
+        if (!aindaValido()) return;
+
+        // 2. Se há reconstrução pós-restauração pendente, limpa alocações
+        // antigas do escopo atual para alocar IDs limpos e sem colisão.
+        if (_reconstrucaoPendente) {
+          final reconstruiu = await _limparAlocacoesParaReconstrucao(
+            aindaValido,
+          );
+          if (!aindaValido()) return;
+          if (!reconstruiu) {
+            // Mantém _reconstrucaoPendente = true para nova tentativa posterior.
+            return;
+          }
+        }
+
+        // 3. Sincroniza entregas reais confirmadas pelo Android.
+        final estado = await _sincronizarEstadoEEntregas(aindaValido);
+        if (!aindaValido()) return;
+
         final fusoIana = await _obterFusoAtual();
         if (!aindaValido()) return;
 
-        // 1. Limpa notificações órfãs de outros escopos de conta (ex.: após
-        // falha anterior de cancelamento no logout ou vinculação de legados).
-        await _limparOutrosEscopos(aindaValido);
-        if (!aindaValido()) return;
-
         final agora = _agora();
-        final veiculos = await _lembretes.registros.veiculos.listarAtivos();
-        if (!aindaValido()) return;
-        final nomes = {
-          for (final v in veiculos)
-            v.id: (v.apelido ?? v.modelo ?? v.placaNormalizada ?? '').trim(),
-        };
         final ativos = await _lembretes.listarTodosAtivos();
         if (!aindaValido()) return;
         final ativosPorId = {for (final l in ativos) l.id: l};
 
-        // 2. Cancela alocações do escopo atual cujo lembrete não está mais ativo.
+        // 4. Cancela alocações do escopo atual cujo lembrete não está mais ativo.
         final alocacoesEscopo =
             await (_banco.select(_banco.notificacoesLembretes)
                   ..where((t) => t.escopoConta.equals(escopoConta)))
@@ -579,10 +913,16 @@ class ServicoNotificacoesLembretes {
           if (!aindaValido()) return;
           if (!ativosPorId.containsKey(alocacao.lembreteId)) {
             await _cancelarERemoverAlocacao(alocacao.id);
+            try {
+              await _agendador.limparEmissao(
+                escopoConta: escopoConta,
+                lembreteId: alocacao.lembreteId,
+              );
+            } catch (_) {}
           }
         }
 
-        // 3. Consulta odômetro atual (LIMIT 1) apenas para veículos com
+        // 5. Consulta odômetro atual (LIMIT 1) apenas para veículos com
         // lembretes por km.
         final odometroPorVeiculo = <String, int?>{};
         final veiculosComKm = <String>{
@@ -595,29 +935,35 @@ class ServicoNotificacoesLembretes {
               await _lembretes.registros.odometroAtual(veiculoId);
         }
 
-        // 4. Reconcilia individualmente as notificações por data.
+        // 6. Reconcilia individualmente as notificações por data.
+        var houveFalhaReagendamento = false;
         for (final l in ativos) {
           if (!aindaValido()) return;
-          await _reconciliarLembreteData(
+          final ok = await _reconciliarLembreteData(
             l,
-            nomeVeiculo: nomes[l.veiculoId],
             odometroAtual: odometroPorVeiculo[l.veiculoId],
             agora: agora,
             fusoIana: fusoIana,
+            geracaoSessao: geracao,
+            estadoAgendador: estado,
             aindaValido: aindaValido,
-            cancelarEntreguesSeDivergente: false,
           );
+          if (!ok) houveFalhaReagendamento = true;
         }
 
-        // 5. Reavalia critérios por odômetro (respeitando precedência).
+        // 7. Reavalia critérios por odômetro (respeitando entregas reais).
         for (final veiculoId in veiculosComKm) {
           if (!aindaValido()) return;
           await _reavaliarPorOdometroInterno(
             veiculoId,
-            nomeVeiculo: nomes[veiculoId],
             odometroPreCarregado: odometroPorVeiculo[veiculoId],
+            geracaoSessao: geracao,
             aindaValido: aindaValido,
           );
+        }
+
+        if (_reconstrucaoPendente && !houveFalhaReagendamento) {
+          _reconstrucaoPendente = false;
         }
       } catch (_) {
         // Tolerante a falhas de plataforma.
@@ -643,7 +989,18 @@ class ServicoNotificacoesLembretes {
     ).name;
   }
 
-  Future<void> _limparOutrosEscopos(bool Function() aindaValido) async {
+  Future<void> _recuperarLimpezasPendentes(bool Function() aindaValido) async {
+    try {
+      final estado = await _agendador.obterEstado();
+      if (!aindaValido()) return;
+      if (estado.limpezaPendente) {
+        final ok = await _agendador.recuperarLimpezaPendente();
+        if (ok) {
+          _coordenador._limpezaPendente = false;
+        }
+      }
+    } catch (_) {}
+
     final outras =
         await (_banco.select(_banco.notificacoesLembretes)
               ..where((t) => t.escopoConta.equals(escopoConta).not()))
@@ -668,20 +1025,105 @@ class ServicoNotificacoesLembretes {
         await (_banco.delete(
           _banco.notificacoesLembretes,
         )..where((t) => t.escopoConta.equals(escopoConta).not())).go();
+        _coordenador._limpezaPendente = false;
       } catch (_) {
-        // Mantém os registros no banco para nova tentativa na próxima reconciliação.
+        _coordenador._limpezaPendente = true;
       }
+    } else if (!houveFalha) {
+      _coordenador._limpezaPendente = false;
     }
   }
 
-  Future<void> _reconciliarLembreteData(
+  Future<bool> _limparAlocacoesParaReconstrucao(
+    bool Function() aindaValido,
+  ) async {
+    final existentes =
+        await (_banco.select(_banco.notificacoesLembretes)
+              ..where((t) => t.escopoConta.equals(escopoConta)))
+            .get();
+    var houveFalha = false;
+    for (final linha in existentes) {
+      if (!aindaValido()) return false;
+      try {
+        await _agendador.cancelar(linha.id);
+        await _agendador.limparEmissao(
+          escopoConta: escopoConta,
+          lembreteId: linha.lembreteId,
+        );
+        await (_banco.delete(
+          _banco.notificacoesLembretes,
+        )..where((t) => t.id.equals(linha.id))).go();
+      } catch (_) {
+        houveFalha = true;
+      }
+    }
+    return !houveFalha;
+  }
+
+  /// Consulta entregas efetivamente confirmadas pela camada nativa e persiste
+  /// `entregueEm` em `notificacoes_lembretes` + `notificado*Em` em `lembretes`.
+  Future<EstadoAgendador> _sincronizarEstadoEEntregas(
+    bool Function() aindaValido,
+  ) async {
+    EstadoAgendador estado;
+    try {
+      estado = await _agendador.obterEstado();
+    } catch (_) {
+      return EstadoAgendador(
+        escopoAtivo: escopoConta,
+        geracaoSessao: _coordenador.geracao,
+        autorizado: _coordenador.autorizado,
+        limpezaPendente: _coordenador.limpezaPendente,
+      );
+    }
+    if (!aindaValido()) return estado;
+
+    for (final entrega in estado.entregasConfirmadas) {
+      if (!aindaValido()) break;
+      if (entrega.escopoConta != escopoConta) continue;
+
+      final linha =
+          await (_banco.select(_banco.notificacoesLembretes)
+                ..where((t) => t.id.equals(entrega.id)))
+              .getSingleOrNull();
+      if (linha != null && linha.entregueEm == null) {
+        await (_banco.update(_banco.notificacoesLembretes)
+              ..where((t) => t.id.equals(entrega.id)))
+            .write(
+              NotificacoesLembretesCompanion(
+                entregueEm: Value(_segundos(entrega.entregueEm)),
+              ),
+            );
+      }
+
+      // Persiste controle de emissão no lembrete para o estágio confirmado.
+      final lembrete = await _lembretes.buscarPorId(entrega.lembreteId);
+      if (lembrete == null || lembrete.concluido) continue;
+      if (entrega.estagio == EstagioNotificacao.vencido &&
+          lembrete.notificadoVencidoEm == null) {
+        await _lembretes.marcarNotificado(
+          lembrete.id,
+          vencidoEm: entrega.entregueEm,
+        );
+      } else if (entrega.estagio == EstagioNotificacao.proximo &&
+          lembrete.notificadoProximoEm == null) {
+        await _lembretes.marcarNotificado(
+          lembrete.id,
+          proximoEm: entrega.entregueEm,
+        );
+      }
+    }
+    return estado;
+  }
+
+  Future<bool> _reconciliarLembreteData(
     Lembrete lembrete, {
-    required String? nomeVeiculo,
     required int? odometroAtual,
     required DateTime agora,
     required String fusoIana,
+    required int geracaoSessao,
+    required EstadoAgendador estadoAgendador,
     required bool Function() aindaValido,
-    required bool cancelarEntreguesSeDivergente,
   }) async {
     final offsetMinutos = agora.timeZoneOffset.inMinutes;
     final alocacoes =
@@ -703,8 +1145,6 @@ class ServicoNotificacoesLembretes {
         lembrete.antecedenciaKm != null &&
         kmRestantes <= lembrete.antecedenciaKm!;
 
-    // Se a notificação por data já passou do horário agendado, registra o
-    // marcador de estágio para que o odômetro não dispare duplicata depois.
     final alvo = lembrete.dataAlvo;
     DateTime? quandoVencimento;
     DateTime? quandoAntecedencia;
@@ -725,9 +1165,6 @@ class ServicoNotificacoesLembretes {
     }
 
     final desejados = <EstagioNotificacao, _AgendamentoDesejado>{};
-    final prefixo = nomeVeiculo != null && nomeVeiculo.trim().isNotEmpty
-        ? '${nomeVeiculo.trim()}: '
-        : '';
 
     if (quandoVencimento != null &&
         !kmVenceu &&
@@ -737,8 +1174,6 @@ class ServicoNotificacoesLembretes {
         lembreteId: lembrete.id,
         estagio: EstagioNotificacao.vencido,
         quando: quandoVencimento,
-        titulo: '$prefixo${lembrete.titulo}',
-        corpo: 'Lembrete vence hoje.',
       );
     }
 
@@ -748,18 +1183,13 @@ class ServicoNotificacoesLembretes {
         lembrete.notificadoProximoEm == null &&
         lembrete.notificadoVencidoEm == null &&
         quandoAntecedencia.isAfter(agora)) {
-      final dias = lembrete.antecedenciaDias!;
-      final diasTexto = dias == 1 ? '1 dia' : '$dias dias';
       desejados[EstagioNotificacao.proximo] = _AgendamentoDesejado(
         lembreteId: lembrete.id,
         estagio: EstagioNotificacao.proximo,
         quando: quandoAntecedencia,
-        titulo: '$prefixo${lembrete.titulo}',
-        corpo: 'Vence em $diasTexto.',
       );
     }
 
-    // Avalia status atual para decidir se notificações já entregues continuam pertinentes.
     final avaliacao = avaliarLembrete(
       lembrete,
       hoje: agora,
@@ -770,10 +1200,10 @@ class ServicoNotificacoesLembretes {
       for (final a in alocacoes) (a.criterio, a.estagio): a,
     };
 
-    // Verifica alocações de odômetro: se o lembrete foi editado e não está mais
-    // naquele estágio (ou critérios mudaram), cancela a notificação obsoleta.
+    // Verifica alocações de odômetro: preserva se entregue e ainda pertinente;
+    // cancela e limpa emissão nativa se deixou de ser pertinente.
     for (final a in alocacoes) {
-      if (!aindaValido()) return;
+      if (!aindaValido()) return false;
       if (a.criterio != CriterioNotificacao.odometro.name) continue;
       final estagio = EstagioNotificacao.values.byName(a.estagio);
       final pertinente = _entregueAindaPertinente(
@@ -781,73 +1211,95 @@ class ServicoNotificacoesLembretes {
         avaliacao: avaliacao,
         lembrete: lembrete,
       );
-      if (!pertinente || cancelarEntreguesSeDivergente) {
+      if (!pertinente) {
         await _cancelarERemoverAlocacao(a.id);
+        try {
+          await _agendador.limparEmissao(
+            escopoConta: escopoConta,
+            lembreteId: lembrete.id,
+            estagio: estagio,
+          );
+        } catch (_) {}
       }
     }
 
-    // Reconcilia cada estágio do critério 'data'.
+    var tudoOk = true;
     for (final estagio in EstagioNotificacao.values) {
-      if (!aindaValido()) return;
+      if (!aindaValido()) return false;
       final existente = porChave[(CriterioNotificacao.data.name, estagio.name)];
       final desejado = desejados[estagio];
+      final jaEmitidoEstagio = estagio == EstagioNotificacao.vencido
+          ? lembrete.notificadoVencidoEm != null
+          : lembrete.notificadoProximoEm != null ||
+              lembrete.notificadoVencidoEm != null;
 
       if (desejado == null) {
         if (existente != null) {
-          final jaEntregue =
-              existente.entregueEm != null ||
-              (existente.agendadaPara != null &&
-                  !existente.agendadaPara!.isAfter(agora));
-          final pertinente =
-              jaEntregue &&
-              !cancelarEntreguesSeDivergente &&
-              _entregueAindaPertinente(
-                estagio: estagio,
-                avaliacao: avaliacao,
-                lembrete: lembrete,
-              );
-          if (pertinente) {
-            if (existente.entregueEm == null) {
-              await (_banco.update(_banco.notificacoesLembretes)
-                    ..where((t) => t.id.equals(existente.id)))
-                  .write(
-                    NotificacoesLembretesCompanion(
-                      entregueEm: Value(existente.agendadaPara ?? agora),
-                    ),
-                  );
+          // 1. Se houve entrega REAL confirmada, preserva enquanto pertinente.
+          if (existente.entregueEm != null) {
+            final pertinente = _entregueAindaPertinente(
+              estagio: estagio,
+              avaliacao: avaliacao,
+              lembrete: lembrete,
+            );
+            if (!pertinente) {
+              await _cancelarERemoverAlocacao(existente.id);
+              try {
+                await _agendador.limparEmissao(
+                  escopoConta: escopoConta,
+                  lembreteId: lembrete.id,
+                  estagio: estagio,
+                );
+              } catch (_) {}
             }
-            // Garante que o estágio atingido por data fique marcado no lembrete
-            // para evitar disparo duplicado posterior por odômetro.
-            if (estagio == EstagioNotificacao.vencido &&
-                lembrete.notificadoVencidoEm == null) {
-              await _lembretes.marcarNotificado(
-                lembrete.id,
-                vencidoEm: existente.agendadaPara ?? agora,
-              );
-            } else if (estagio == EstagioNotificacao.proximo &&
-                lembrete.notificadoProximoEm == null) {
-              await _lembretes.marcarNotificado(
-                lembrete.id,
-                proximoEm: existente.agendadaPara ?? agora,
-              );
-            }
-          } else {
+            continue;
+          }
+
+          // 2. NÃO houve confirmação de entrega: nunca presumir entregue apenas
+          // porque `agendadaPara <= agora`!
+          // Se o estágio já foi emitido por outro critério (ex.: odômetro) ou
+          // não é mais pertinente, cancela o alarme pendente/atrasado.
+          final pendenteNoAgendador = estadoAgendador.agendadosPendentesIds
+              .contains(existente.id);
+          final pertinente = _entregueAindaPertinente(
+            estagio: estagio,
+            avaliacao: avaliacao,
+            lembrete: lembrete,
+          );
+          if (jaEmitidoEstagio || !pertinente || !pendenteNoAgendador) {
             await _cancelarERemoverAlocacao(existente.id);
           }
+          // Caso contrário: alarme inexato atrasado ainda pendente no Android e
+          // pertinente — preserva sem cancelar e sem marcar entregue!
         }
         continue;
       }
 
       // Existe um agendamento futuro desejado.
+      // Se já existe agendamento idêntico pendente no agendador (não entregue),
+      // preserva sem cancelar nem reagendar.
       if (existente != null &&
           existente.entregueEm == null &&
+          estadoAgendador.agendadosPendentesIds.contains(existente.id) &&
           existente.agendadaPara == _segundos(desejado.quando) &&
           existente.fusoHorario == fusoIana &&
           existente.offsetMinutos == offsetMinutos &&
-          existente.titulo == desejado.titulo &&
-          existente.corpo == desejado.corpo) {
-        // Agendamento idêntico já ativo: preserva sem cancelar nem reagendar.
+          existente.titulo == tituloNotificacaoGenerica &&
+          existente.corpo == corpoNotificacaoGenerica) {
         continue;
+      }
+
+      // Se a notificação anterior deste estágio havia sido entregue mas agora o
+      // lembrete foi remarcado para o futuro, limpa a emissão antiga antes de
+      // reagendar.
+      if (existente != null && existente.entregueEm != null) {
+        try {
+          await _agendador.limparEmissao(
+            escopoConta: escopoConta,
+            lembreteId: lembrete.id,
+            estagio: estagio,
+          );
+        } catch (_) {}
       }
 
       final id = existente?.id ??
@@ -855,25 +1307,33 @@ class ServicoNotificacoesLembretes {
             lembreteId: lembrete.id,
             criterio: CriterioNotificacao.data,
             estagio: estagio,
+            idsReservadosNoAgendador: estadoAgendador.agendadosPendentesIds,
           );
-      if (!aindaValido()) return;
+      if (!aindaValido()) return false;
 
       if (existente != null) {
         try {
           await _agendador.cancelar(id);
         } catch (_) {}
       }
-      if (!aindaValido()) return;
+      if (!aindaValido()) return false;
 
       try {
-        await _agendador.agendar(
+        final agendou = await _agendador.agendar(
           id: id,
-          titulo: desejado.titulo,
-          corpo: desejado.corpo,
+          escopoConta: escopoConta,
+          geracaoSessao: geracaoSessao,
+          lembreteId: lembrete.id,
+          estagio: estagio,
           quando: desejado.quando,
           fusoIana: fusoIana,
-          payload: lembrete.id,
+          titulo: tituloNotificacaoGenerica,
+          corpo: corpoNotificacaoGenerica,
         );
+        if (!agendou) {
+          tudoOk = false;
+          continue;
+        }
         await (_banco.update(
           _banco.notificacoesLembretes,
         )..where((t) => t.id.equals(id))).write(
@@ -881,21 +1341,22 @@ class ServicoNotificacoesLembretes {
             agendadaPara: Value(_segundos(desejado.quando)),
             fusoHorario: Value(fusoIana),
             offsetMinutos: Value(offsetMinutos),
-            titulo: Value(desejado.titulo),
-            corpo: Value(desejado.corpo),
+            titulo: const Value(tituloNotificacaoGenerica),
+            corpo: const Value(corpoNotificacaoGenerica),
             entregueEm: const Value(null),
           ),
         );
       } catch (_) {
-        // Tolerante a falhas de plataforma.
+        tudoOk = false;
       }
     }
+    return tudoOk;
   }
 
   Future<void> _reavaliarPorOdometroInterno(
     String veiculoId, {
-    String? nomeVeiculo,
     int? odometroPreCarregado,
+    required int geracaoSessao,
     required bool Function() aindaValido,
   }) async {
     try {
@@ -907,9 +1368,6 @@ class ServicoNotificacoesLembretes {
       if (ativos.isEmpty || !aindaValido()) return;
 
       final agora = _agora();
-      final prefixo = nomeVeiculo != null && nomeVeiculo.trim().isNotEmpty
-          ? '${nomeVeiculo.trim()}: '
-          : '';
 
       for (final lembrete in ativos) {
         if (!aindaValido()) return;
@@ -917,61 +1375,39 @@ class ServicoNotificacoesLembretes {
         if (alvoKm == null) continue;
         final kmRestantes = alvoKm - odometroAtual;
 
-        // Verifica se o critério de data já atingiu o estágio antes do odômetro.
-        final alvoData = lembrete.dataAlvo;
-        final hora = lembrete.horaNotificacaoMinutos ~/ 60;
-        final minuto = lembrete.horaNotificacaoMinutos % 60;
-        final dataVencimentoJaPassou =
-            alvoData != null &&
-            !DateTime(
-              alvoData.year,
-              alvoData.month,
-              alvoData.day,
-              hora,
-              minuto,
-            ).isAfter(agora);
-        final dataProximoJaPassou =
-            alvoData != null &&
-            lembrete.antecedenciaDias != null &&
-            !DateTime(
-              alvoData.year,
-              alvoData.month,
-              alvoData.day - lembrete.antecedenciaDias!,
-              hora,
-              minuto,
-            ).isAfter(agora);
-
+        // Não presume entrega por data pelo relógio! Usa apenas emissão
+        // persistida/confirmada (`notificadoVencidoEm` / `notificadoProximoEm`),
+        // previamente sincronizada com a camada nativa.
         if (kmRestantes <= 0) {
-          if (lembrete.notificadoVencidoEm == null && !dataVencimentoJaPassou) {
-            final corpo = kmRestantes == 0
-                ? 'Odômetro atingiu ${formatarDecimal(alvoKm, 0)} km.'
-                : 'Ultrapassou ${formatarDecimal(alvoKm, 0)} km '
-                      '(atual: ${formatarDecimal(odometroAtual, 0)} km).';
-            final titulo = '$prefixo${lembrete.titulo}';
+          if (lembrete.notificadoVencidoEm == null) {
             final id = await _obterOuAlocarId(
               lembreteId: lembrete.id,
               criterio: CriterioNotificacao.odometro,
               estagio: EstagioNotificacao.vencido,
             );
             if (!aindaValido()) return;
-            await _agendador.exibirAgora(
+            final exibiu = await _agendador.exibirAgora(
               id: id,
-              titulo: titulo,
-              corpo: corpo,
-              payload: lembrete.id,
+              escopoConta: escopoConta,
+              geracaoSessao: geracaoSessao,
+              lembreteId: lembrete.id,
+              estagio: EstagioNotificacao.vencido,
+              titulo: tituloNotificacaoGenerica,
+              corpo: corpoNotificacaoGenerica,
             );
+            if (!exibiu || !aindaValido()) continue;
             await (_banco.update(
               _banco.notificacoesLembretes,
             )..where((t) => t.id.equals(id))).write(
               NotificacoesLembretesCompanion(
-                titulo: Value(titulo),
-                corpo: Value(corpo),
+                titulo: const Value(tituloNotificacaoGenerica),
+                corpo: const Value(corpoNotificacaoGenerica),
                 entregueEm: Value(_segundos(agora)),
               ),
             );
             await _lembretes.marcarNotificado(lembrete.id, vencidoEm: agora);
-            // Primeiro critério atingido prevalece: cancela agendamentos futuros
-            // por data para ambos os estágios (próximo e vencido).
+            // Cancela eventuais alarmes futuros ou atrasados por data para
+            // evitar duplicata caso o alarme inexato dispare depois.
             await _cancelarAlocacaoEspecifica(
               lembrete.id,
               CriterioNotificacao.data,
@@ -986,38 +1422,35 @@ class ServicoNotificacoesLembretes {
         } else if (lembrete.antecedenciaKm != null &&
             kmRestantes <= lembrete.antecedenciaKm! &&
             lembrete.notificadoProximoEm == null &&
-            lembrete.notificadoVencidoEm == null &&
-            !dataProximoJaPassou &&
-            !dataVencimentoJaPassou) {
-          final titulo = '$prefixo${lembrete.titulo}';
-          final corpo =
-              'Faltam ${formatarDecimal(kmRestantes, 0)} km '
-              '(meta: ${formatarDecimal(alvoKm, 0)} km).';
+            lembrete.notificadoVencidoEm == null) {
           final id = await _obterOuAlocarId(
             lembreteId: lembrete.id,
             criterio: CriterioNotificacao.odometro,
             estagio: EstagioNotificacao.proximo,
           );
           if (!aindaValido()) return;
-          await _agendador.exibirAgora(
+          final exibiu = await _agendador.exibirAgora(
             id: id,
-            titulo: titulo,
-            corpo: corpo,
-            payload: lembrete.id,
+            escopoConta: escopoConta,
+            geracaoSessao: geracaoSessao,
+            lembreteId: lembrete.id,
+            estagio: EstagioNotificacao.proximo,
+            titulo: tituloNotificacaoGenerica,
+            corpo: corpoNotificacaoGenerica,
           );
+          if (!exibiu || !aindaValido()) continue;
           await (_banco.update(
             _banco.notificacoesLembretes,
           )..where((t) => t.id.equals(id))).write(
             NotificacoesLembretesCompanion(
-              titulo: Value(titulo),
-              corpo: Value(corpo),
+              titulo: const Value(tituloNotificacaoGenerica),
+              corpo: const Value(corpoNotificacaoGenerica),
               entregueEm: Value(_segundos(agora)),
             ),
           );
           await _lembretes.marcarNotificado(lembrete.id, proximoEm: agora);
-          // Primeiro critério atingido prevalece para o estágio 'proximo':
-          // cancela agendamento futuro de antecedência por data, preservando
-          // o agendamento futuro de vencimento por data.
+          // Cancela apenas o alarme pendente/atrasado de antecedência por data,
+          // preservando o agendamento futuro de vencimento por data.
           await _cancelarAlocacaoEspecifica(
             lembrete.id,
             CriterioNotificacao.data,
@@ -1058,7 +1491,14 @@ class ServicoNotificacoesLembretes {
                   t.estagio.equals(estagio.name),
             ))
             .getSingleOrNull();
-    if (existente != null) return existente.id;
+    if (existente != null && idNotificacaoAndroidValido(existente.id)) {
+      return existente.id;
+    }
+    if (existente != null) {
+      await (_banco.delete(
+        _banco.notificacoesLembretes,
+      )..where((t) => t.id.equals(existente.id))).go();
+    }
     return _alocarIdPersistente(
       lembreteId: lembreteId,
       criterio: criterio,
@@ -1066,20 +1506,64 @@ class ServicoNotificacoesLembretes {
     );
   }
 
+  /// Aloca um identificador único, persistente e garantidamente dentro do
+  /// intervalo positivo de 31 bits do Android (`1..2147483647`), sem colisões
+  /// nem truncamento inseguro.
   Future<int> _alocarIdPersistente({
     required String lembreteId,
     required CriterioNotificacao criterio,
     required EstagioNotificacao estagio,
-  }) => _banco
-      .into(_banco.notificacoesLembretes)
-      .insert(
-        NotificacoesLembretesCompanion.insert(
-          escopoConta: escopoConta,
-          lembreteId: lembreteId,
-          criterio: criterio.name,
-          estagio: estagio.name,
-        ),
+    Set<int> idsReservadosNoAgendador = const {},
+  }) async {
+    final idGerado = await _banco
+        .into(_banco.notificacoesLembretes)
+        .insert(
+          NotificacoesLembretesCompanion.insert(
+            escopoConta: escopoConta,
+            lembreteId: lembreteId,
+            criterio: criterio.name,
+            estagio: estagio.name,
+          ),
+        );
+    if (idNotificacaoAndroidValido(idGerado) &&
+        !idsReservadosNoAgendador.contains(idGerado)) {
+      return idGerado;
+    }
+
+    // Sequência excedeu 31 bits (ou conflita com ID reservado no agendador):
+    // remove a linha fora do limite e busca um slot livre seguro sem truncar.
+    await (_banco.delete(
+      _banco.notificacoesLembretes,
+    )..where((t) => t.id.equals(idGerado))).go();
+
+    final linhas = await _banco.select(_banco.notificacoesLembretes).get();
+    final usados = <int>{
+      for (final l in linhas) l.id,
+      ...idsReservadosNoAgendador,
+    };
+
+    var candidato = 1;
+    while (candidato <= maxIdNotificacaoAndroid && usados.contains(candidato)) {
+      candidato++;
+    }
+    if (candidato > maxIdNotificacaoAndroid) {
+      throw StateError(
+        'Espaço de identificadores positivos de 31 bits esgotado.',
       );
+    }
+    await _banco
+        .into(_banco.notificacoesLembretes)
+        .insert(
+          NotificacoesLembretesCompanion(
+            id: Value(candidato),
+            escopoConta: Value(escopoConta),
+            lembreteId: Value(lembreteId),
+            criterio: Value(criterio.name),
+            estagio: Value(estagio.name),
+          ),
+        );
+    return candidato;
+  }
 
   Future<void> _cancelarAlocacoesDoLembrete(String lembreteId) async {
     final linhas =

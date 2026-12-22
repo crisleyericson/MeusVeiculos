@@ -161,7 +161,7 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
           servico: widget.perfil,
           aoSair: () async {
             try {
-              await _notificacoes.encerrarSessao(proximoEscopo: '');
+              await _notificacoes.encerrarSessao(proximoEscopo: null);
             } catch (_) {
               // Falha na limpeza de notificações nunca mantém a sessão autenticada.
             }
@@ -189,7 +189,7 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
         builder: (_) => BackupPage(
           backup: BackupLocal(
             _repositorio,
-            aoRestaurar: _notificacoes.reconciliarTodas,
+            aoRestaurar: _notificacoes.reconstruirAposRestauracao,
           ),
         ),
       ),

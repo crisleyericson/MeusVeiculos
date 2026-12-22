@@ -86,7 +86,7 @@ class _AreaLocalState extends State<AreaLocal> {
         builder: (_) => BackupPage(
           backup: BackupLocal(
             _repositorio,
-            aoRestaurar: _notificacoes.reconciliarTodas,
+            aoRestaurar: _notificacoes.reconstruirAposRestauracao,
           ),
         ),
       ),

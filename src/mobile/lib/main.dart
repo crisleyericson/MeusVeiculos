@@ -182,13 +182,12 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
         anterior?.issuer,
         anterior?.subject,
       );
-      final escopoNovo = escopoContaNotificacao(nova?.issuer, nova?.subject);
       unawaited(
         _coordenadorNotificacoes.encerrarEscopo(
           _bancoLocal,
           _agendadorNotificacoes,
           escopoAnterior,
-          proximoEscopo: escopoNovo,
+          proximoEscopo: null,
         ),
       );
       _navegador.currentState?.popUntil((rota) => rota.isFirst);
@@ -203,7 +202,7 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
         _bancoLocal,
         _agendadorNotificacoes,
         escopoContaNotificacao(anterior?.issuer, anterior?.subject),
-        proximoEscopo: '',
+        proximoEscopo: null,
       );
     } catch (_) {}
     await _sessao.sair();

@@ -34,16 +34,23 @@
         <!-- Sem domínio verificado, não expor o receptor genérico da biblioteca. -->
         <activity android:name="net.openid.appauth.RedirectUriReceiverActivity"
             tools:node="remove" />
-        <!-- Notificações locais de lembretes (agendamento inexato, sem SCHEDULE_EXACT_ALARM). -->
+        <!-- Notificações locais de lembretes (implementação Android própria,
+             agendamento inexato sem SCHEDULE_EXACT_ALARM e validação persistente de sessão). -->
         <receiver
             android:exported="false"
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+            android:name=".LembreteAlarmeReceiver">
+            <intent-filter>
+                <action android:name="com.meusveiculos.meus_veiculos.DISPARAR_LEMBRETE" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:exported="false"
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            android:name=".LembreteBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
