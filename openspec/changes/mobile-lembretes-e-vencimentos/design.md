@@ -40,7 +40,7 @@ Novo módulo `src/mobile/lib/funcionalidades/lembretes/`:
 
 *Alternativa rejeitada:* colocar lembretes dentro de `funcionalidades/veiculos/`. Rejeitada para respeitar a separação de contextos de `docs/modelo-de-dominio.md` e a divisão de propriedade em `docs/coordenacao.md`.
 
-### 2. Modelo de dados — Tabela `lembretes` (Schema 7)
+### 2. Modelo de dados — Tabelas `lembretes` e `notificacoes_lembretes` (Schema 7)
 
 Colunas (PT-BR sem acentuação, seguindo `_Registro`):
 - `id` (TEXT PK), `issuer` (TEXT NULL), `subject` (TEXT NULL), `criado_em` (DATETIME), `atualizado_em` (DATETIME), `excluido_em` (DATETIME NULL).
@@ -73,12 +73,24 @@ Colunas (PT-BR sem acentuação, seguindo `_Registro`):
 - `CREATE INDEX lembretes_veiculo_idx ON lembretes (veiculo_id, excluido_em, concluido_em)`
 - `CREATE UNIQUE INDEX lembretes_origem_unica ON lembretes (lembrete_origem_id) WHERE lembrete_origem_id IS NOT NULL AND excluido_em IS NULL` (garantia em banco contra geração duplicada de sucessor recorrente).
 
-*Alternativa rejeitada:* persistir o campo `status` na tabela. Rejeitada porque o status muda com a passagem do tempo e com novos lançamentos de odômetro; calcular dinamicamente elimina estado obsoleto e inconsistências.
+Tabela auxiliar local `notificacoes_lembretes` (Schema 7 — estado estritamente local do dispositivo, **não exportado em backup**):
+- `id` (`INTEGER PRIMARY KEY AUTOINCREMENT`): alocação persistente com garantia de unicidade de identificador 31-bit no Android (substituindo derivação exclusiva por hash).
+- `escopo_conta` (TEXT NOT NULL — `''` para garagem local ou `issuer\u001fsubject` para conta autenticada).
+- `lembrete_id` (TEXT NOT NULL).
+- `criterio` (TEXT NOT NULL — `'data'` ou `'odometro'`).
+- `estagio` (TEXT NOT NULL — `'proximo'` ou `'vencido'`).
+- `agendada_para` (DATETIME NULL), `fuso_horario` (TEXT NULL — identificador IANA real), `offset_minutos` (INT NULL), `titulo` (TEXT NULL), `corpo` (TEXT NULL), `entregue_em` (DATETIME NULL).
+- Índices:
+  - `CREATE UNIQUE INDEX notificacoes_lembretes_chave_unica ON notificacoes_lembretes (escopo_conta, lembrete_id, criterio, estagio)`
+  - `CREATE INDEX notificacoes_lembretes_escopo_idx ON notificacoes_lembretes (escopo_conta)`
+- Ao restaurar backup em outro dispositivo, os identificadores locais são reconstruídos do zero durante a reconciliação pós-restauração, evitando qualquer colisão com o estado local do aparelho destino.
+
+*Alternativa rejeitada:* persistir o campo `status` na tabela ou derivar IDs de notificação exclusivamente por hash. Rejeitadas porque o status muda dinamicamente e hashes 31-bit podem colidir entre contas/critérios/lembretes.
 
 ### 3. Regras puras de avaliação, urgência e recorrência
 
-- **Comparação por data civil:** comparar `DateTime(hoje.year, hoje.month, hoje.day)` com `DateTime(dataAlvo.year, dataAlvo.month, dataAlvo.day)`:
-  - `diasRestantes = dataAlvoCivil.difference(hojeCivil).inDays`.
+- **Comparação por data civil (imune a DST):** usar `diferencaDiasCivis(alvo, hoje)` calculada via `DateTime.utc(ano, mes, dia).difference(...).inDays`, sem depender de duração de 24 horas entre meias-noites locais (imune a dias de 23h ou 25h em transições de horário de verão):
+  - `diasRestantes = diferencaDiasCivis(dataAlvo, hoje)`.
   - Se `diasRestantes <= 0` → critério de data **vencido**.
   - Senão, se `antecedenciaDias != null && diasRestantes <= antecedenciaDias` → critério de data **próximo**.
   - Senão → **em dia**.
@@ -98,33 +110,34 @@ Colunas (PT-BR sem acentuação, seguindo `_Registro`):
   - O novo lembrete herda `titulo`, `observacao`, `horaNotificacaoMinutos`, `antecedenciaDias`, `antecedenciaKm`, `recorrenciaDias`, `recorrenciaMeses`, `recorrenciaKm`, `categoriaManutencao`, e grava `lembreteOrigemId = original.id`, com `notificadoProximoEm = null` e `notificadoVencidoEm = null`.
   - Tudo ocorre dentro de `_banco.transaction(...)`: marca `concluidoEm` / `odometroConclusaoKm` no original e insere o sucessor. Se já estiver concluído ou já existir sucessor ativo para `lembreteOrigemId`, não cria duplicata.
 
-### 4. Notificações locais no Android (L3)
+### 4. Notificações locais no Android (L3), fuso horário IANA e segurança de sessão
 
-- **Dependências (pendentes de coordenação em `pubspec.yaml` conforme `docs/coordenacao.md`):** `flutter_local_notifications` e `timezone` (+ `flutter_timezone` ou fuso local `DateTime.now().timeZoneOffset` / `tz.local` com fallback seguro para `America/Sao_Paulo` em pt-BR, evitando dependência extra desnecessária). Preferência KISS: `flutter_local_notifications` + `timezone` inicializado com fuso brasileiro/local.
+- **Dependências e compatibilidade de `timezone`:** `flutter_local_notifications: 19.5.0` e `timezone: 0.10.1`. Avaliação técnica: `flutter_local_notifications 19.5.0` restringe `timezone: ^0.10.0` (`<0.11.0`), sendo `0.10.1` a última versão compatível sem salto major do plugin de notificações (`23.x`). Para obter o identificador IANA real do dispositivo (`java.util.TimeZone.getDefault().id`) sem adicionar dependência nativa de terceiros, o app expõe o `MethodChannel('meusveiculos/fuso_horario')` em `MainActivity.kt`, que também escuta `ACTION_TIMEZONE_CHANGED` e `ACTION_TIME_CHANGED` enquanto ativo.
 - **Android Gradle e Manifest:**
   - `android/app/build.gradle.kts`: `compileOptions { isCoreLibraryDesugaringEnabled = true }` e `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:...")`.
   - `AndroidManifest.xml`: `android.permission.POST_NOTIFICATIONS` e `android.permission.RECEIVE_BOOT_COMPLETED`, além dos receivers do `flutter_local_notifications` (`ScheduledNotificationReceiver` e `ScheduledNotificationBootReceiver`). **Sem** `SCHEDULE_EXACT_ALARM`.
-- **Agendamento determinístico e anti-duplicata:**
-  - Cada lembrete possui até 2 IDs numéricos estáveis derivados por hash positivo de 31 bits de `'${lembrete.id}:proximo'` e `'${lembrete.id}:vencido'` (com tratamento simples de faixa 32-bit assinada do Android).
-  - Para **critério por data**: agenda via `AndroidScheduleMode.inexactAllowWhileIdle` no horário `horaNotificacaoMinutos` (padrão `08:00`) para a data de antecedência (se ativa e futura) e para a data de vencimento (se futura). Ao editar, concluir ou excluir, cancela ambos os IDs antes de reagendar.
-  - Para **critério por odômetro**: ao salvar/editar/excluir/desfazer qualquer leitura de odômetro (abastecimento, manutenção ou leitura avulsa), o serviço reavalia os lembretes ativos do veículo. Se um lembrete atingir `vencido` e `notificadoVencidoEm == null`, exibe notificação imediata e grava `notificadoVencidoEm`; se atingir `proximo` e `notificadoProximoEm == null` e `notificadoVencidoEm == null`, exibe notificação imediata e grava `notificadoProximoEm`. Editar `odometroAlvoKm` ou `antecedenciaKm` limpa os marcadores para reavaliar no novo alvo.
-  - **Resiliência:** qualquer erro do plugin de notificação ou permissão negada é capturado em `try/catch` no `ServicoNotificacoesLembretes`; nunca reverte escrita no SQLite nem trava a navegação.
+- **Alocação persistente, reconciliação individual e precedência do primeiro critério:**
+  - Cada notificação recebe um ID numérico único persistente na tabela local `notificacoes_lembretes`, diferenciando `(escopo_conta, lembrete_id, criterio, estagio)`.
+  - **Primeiro critério atingido prevalece por estágio:** se o odômetro atingir `proximo` ou `vencido` antes da data, dispara imediatamente pelo critério `odometro`, grava o marcador no lembrete e cancela o agendamento futuro pendente por `data` do estágio atingido (e de `proximo` quando atingir `vencido`). Se a data atingir o estágio primeiro, marca o estágio como atingido para evitar disparo duplicado posterior por odômetro.
+  - **Reconciliação individual (sem `cancelAll` indiscriminado):** compara o estado desejado com `notificacoes_lembretes`; preserva agendamentos idênticos sem cancelar/reagendar, preserva notificações já entregues quando ainda pertinentes ao lembrete ativo, reagenda individualmente quando fuso IANA, offset ou dados mudam, e cancela apenas notificações obsoletas ao editar, concluir ou excluir.
+  - **Desempenho na reavaliação por odômetro:** consulta somente a leitura mais recente necessária via `RegistrosLocais.odometroAtual(veiculoId)` com `ordemLeituras()` e `LIMIT 1`, preservando o isolamento por conta e veículo.
+  - **Segurança de sessão e concorrência:** `CoordenadorSessaoNotificacoes` serializa operações e invalida sincronamente (`_geracao++`) qualquer agendamento em andamento durante logout, expiração ou troca de conta, impedindo recriação após a saída. Todas as notificações agendadas e entregues da conta anterior são canceladas; se o cancelamento individual falhar, executa fallback `cancelarTodas()` para impedir exposição de informações privadas (complementado por `NotificationVisibility.private` na tela de bloqueio). Se a limpeza falhar completamente, registra `limpezaPendente` para nova tentativa futura e **nunca** mantém a sessão autenticada indevidamente.
+  - **Limitações do agendamento inexato:** `AndroidScheduleMode.inexactAllowWhileIdle` sujeita os disparos a atrasos de Doze/App Standby e restrições do fabricante; além disso, o Android não permite garantia absoluta de entrega *exactly-once* após reinicializações, ajustes de relógio ou falhas do plugin — o app implementa deduplicação *best-effort* persistente.
+  - **Resiliência:** qualquer erro do plugin de notificação ou permissão negada é capturado em `try/catch`; nunca reverte escrita no SQLite, trava navegação ou bloqueia logout.
 
 ### 5. Backup formato 4 e política D-R1
 
 - `versaoBackup` passa de `3` para `4` em `backup_local.dart`.
 - Exportação inclui `'lembretes': [...]` filtrado pelos veículos do escopo (sem `issuer`/`subject`, seguindo o padrão atual).
 - Leitura aceita versões `1`, `2`, `3` e `4`; versão `> 4` lança `BackupInvalido` com mensagem de versão não suportada. Formatos `1–3` produzem `lembretes = const []`.
-- Validação D-R1 (antes de gravar qualquer linha):
-  - `veiculoId` existe no conjunto combinado (arquivo + banco do escopo).
-  - `titulo` não vazio.
-  - Ao menos `dataAlvo` ou `odometroAlvoKm` informado.
-  - `odometroAlvoKm`, `odometroConclusaoKm` >= 0 quando presentes; `antecedenciaDias`, `antecedenciaKm`, `recorrenciaDias`, `recorrenciaMeses`, `recorrenciaKm` >= 1 quando presentes; `horaNotificacaoMinutos` em `0..1439`.
-  - `categoriaManutencao`, se presente, existe em `CategoriaManutencao`.
-  - `manutencaoOrigemId` e `manutencaoConclusaoId`, se presentes, existem no escopo e pertencem ao **mesmo `veiculoId`**.
-  - `lembreteOrigemId`, se presente, existe no conjunto combinado, pertence ao mesmo `veiculoId` e não viola unicidade de sucessor ativo.
-  - Lembrete com `id` já pertencente a outra conta é recusado (origem `"Lembrete"`), sem vazar dados da outra conta.
-- Pós-restauração: se a restauração confirmar gravação, acionar `reconciliarNotificacoes()` para reagendar todos os lembretes ativos do escopo.
+- Validação D-R1 contra o **estado final efetivo** da restauração (antes de gravar qualquer linha, considerando registros locais mantidos, substituídos e importados):
+  - `ler()` valida apenas estrutura e tipos para que registros identificáveis com erros de regra ou vínculo sejam apresentados na prévia D-R1 com motivo claro (`RegistroRecusado`).
+  - `veiculoId` existe no conjunto final aceito do escopo; conflitos de ID com outra conta ou com registro local de outro veículo são recusados.
+  - `titulo` não vazio; ao menos `dataAlvo` ou `odometroAlvoKm` informado; valores numéricos/horário/categoria válidos.
+  - `manutencaoOrigemId` e `manutencaoConclusaoId`, se presentes, existem no estado final efetivo de manutenções do escopo e pertencem ao **mesmo `veiculoId` e mesma conta**.
+  - `lembreteOrigemId`, se presente, difere do próprio `id`, existe no estado final efetivo de lembretes do escopo, pertence ao mesmo `veiculoId` e mesma conta, e não viola unicidade de sucessor ativo no estado final.
+  - Qualquer recusa bloqueia integralmente a restauração na transação atômica.
+- Pós-restauração: se a restauração confirmar gravação, acionar `reconciliarTodas()` para reconstruir os IDs locais em `notificacoes_lembretes` e reconciliar individualmente as notificações válidas do escopo.
 
 ### 6. Pontos de entrada mínimos em telas compartilhadas
 
@@ -135,16 +148,16 @@ Colunas (PT-BR sem acentuação, seguindo `_Registro`):
 ## Risks / Trade-offs
 
 - **[Dependências nativas em `pubspec.yaml` e Gradle]** → Conforme `docs/coordenacao.md`, alterações em `pubspec.yaml` exigem coordenação; mitigar registrando explicitamente `flutter_local_notifications` e `timezone` para aprovação junto ao plano e mantendo a versão `1.4.0+6` intocada até a integração.
-- **[Agendamento inexato no Android (Doze mode)]** → Notificações podem atrasar alguns minutos conforme economia de bateria do Android; trade-off aceito explicitamente em L3 para evitar permissão restrita `SCHEDULE_EXACT_ALARM`.
-- **[Colisão de IDs de notificação 32-bit]** → Mitigado usando hash estável de 31 bits com separação de namespace (`:proximo` / `:vencido`) e reconciliação completa após restauração/boot.
+- **[Agendamento inexato no Android (Doze mode)]** → Notificações podem atrasar conforme economia de bateria do Android e não possuem garantia absoluta de entrega *exactly-once* em cenários extremos de sistema; trade-off aceito explicitamente em L3 para evitar permissão restrita `SCHEDULE_EXACT_ALARM`, mitigado com deduplicação *best-effort* persistente.
+- **[Colisão de IDs de notificação 32-bit]** → Eliminado via alocação persistente `AUTOINCREMENT` na tabela local `notificacoes_lembretes`, diferenciando conta, lembrete, critério e estágio, e reconstruída localmente em restaurações.
 - **[Conflito de merge em `inicio_page.dart` e `detalhes_veiculo_page.dart` com branch do Claude]** → Mitigado mantendo as edições nessas telas estritamente isoladas em pontos de entrada mínimos e em commit dedicado, conforme `docs/coordenacao.md`.
 
 ## Migration Plan
 
 1. **Banco (`schemaVersion` 6 → 7):**
-   - Em `BancoLocal.onUpgrade`: dentro da transação existente, `if (from < 7)` executa `await m.createTable(lembretes);` e cria os índices `lembretes_veiculo_idx` e `lembretes_origem_unica`.
-   - Em `onCreate`: `m.createAll()` cria `lembretes` e chama `_indicesLembretes()`.
-   - Migração estritamente aditiva e idempotente; nenhuma tabela existente (`veiculos`, `veiculo_combustiveis`, `leituras_odometro`, `abastecimentos`, `postos`, `manutencoes`) é modificada.
+   - Em `BancoLocal.onUpgrade`: dentro da transação existente, `if (from < 7)` executa `await m.createTable(lembretes);`, `await m.createTable(notificacoesLembretes);` e cria os índices `lembretes_veiculo_idx`, `lembretes_origem_unica`, `notificacoes_lembretes_chave_unica` e `notificacoes_lembretes_escopo_idx`.
+   - Em `onCreate`: `m.createAll()` cria `lembretes` e `notificacoes_lembretes` e chama `_indicesLembretes()`.
+   - Migração estritamente aditiva e idempotente; nenhuma tabela existente (`veiculos`, `veiculo_combustiveis`, `leituras_odometro`, `abastecimentos`, `postos`, `manutencoes`) é modificada. Como o schema 7 ainda não foi publicado, a tabela auxiliar entra diretamente no schema 7 sem introduzir schema 8.
 2. **Backup (`versaoBackup` 3 → 4):**
    - Formatos `1`, `2` e `3` continuam restauráveis sem alteração.
 3. **Rollback:**

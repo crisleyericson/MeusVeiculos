@@ -78,26 +78,26 @@ O aplicativo SHALL permitir concluir lembretes preservando o registro no histór
 - **THEN** a transação é revertida e o lembrete original permanece ativo
 
 ### Requirement: Notificações locais no Android (L3)
-O aplicativo SHALL agendar notificações locais offline no Android (agendamento inexato, sem permissão de alarme exato) para antecedência e vencimento, com horário padrão `08:00` editável por lembrete para data, evitando duplicatas, reavaliando critérios por km ao atualizar odômetro e degradando graciosamente sem permissão ou em falha de agendamento.
+O aplicativo SHALL agendar notificações locais inexatas no Android com IDs persistentes únicos por `(conta, lembrete, critério, estágio)` e fuso IANA real, fazendo prevalecer o primeiro critério atingido (deduplicação *best-effort*, sem garantia *exactly-once* do Android), reconciliando individualmente sem `cancelAll` indiscriminado, limpando notificações da conta anterior em logout/troca de conta sem recriação concorrente e degradando com segurança sem manter sessão ativa em falhas.
 
-#### Scenario: Notificação na antecedência e no vencimento sem duplicata
-- **GIVEN** um lembrete por data com antecedência de 7 dias e horário `08:00`
-- **WHEN** o lembrete é salvo
-- **THEN** são agendadas notificações locais inexatas para a data de antecedência às `08:00` e para a data de vencimento às `08:00`, sem duplicar eventos já notificados
+#### Scenario: Notificação na antecedência e no vencimento sem duplicata entre critérios
+- **GIVEN** um lembrete por data e odômetro com antecedência configurada e horário `08:00`
+- **WHEN** o lembrete é salvo e, posteriormente, o odômetro atinge a antecedência ou o vencimento antes da data
+- **THEN** o primeiro critério atingido prevalece para aquele estágio, cancelando o agendamento futuro equivalente do outro critério e usando IDs persistentes únicos por `(conta, lembrete, critério, estágio)`
 
-#### Scenario: Reavaliação por odômetro dispara notificação imediata
+#### Scenario: Reavaliação por odômetro dispara notificação imediata com consulta otimizada
 - **GIVEN** um lembrete ativo por km com alvo 30.000 km e antecedência 200 km ainda não notificado
 - **WHEN** um lançamento de odômetro eleva o veículo para 29.850 km
-- **THEN** o aplicativo emite uma única notificação local de lembrete próximo e registra o evento como notificado para não repetir
+- **THEN** o aplicativo consulta apenas a leitura mais recente do veículo no escopo da conta (`LIMIT 1`), emite a notificação local de lembrete próximo e registra o evento como notificado
 
 #### Scenario: Permissão negada não bloqueia o aplicativo
 - **GIVEN** que a pessoa negou a permissão `POST_NOTIFICATIONS` no Android
 - **WHEN** ela cria, edita, consulta ou conclui lembretes
 - **THEN** todas as operações na interface e a persistência local funcionam normalmente sem erro bloqueante
 
-#### Scenario: Ciclo de vida e falha de agendamento
-- **WHEN** um lembrete é editado, concluído, excluído, restaurado via backup ou o dispositivo é reiniciado
-- **THEN** notificações obsoletas são canceladas e as válidas são reagendadas; se o agendador falhar, os dados persistidos permanecem intactos
+#### Scenario: Ciclo de vida, fuso horário, logout e falha de agendamento
+- **WHEN** um lembrete é editado, concluído, excluído, restaurado via backup, o fuso horário ou relógio muda, o dispositivo é reiniciado ou a pessoa faz logout ou troca de conta
+- **THEN** agendamentos obsoletos são cancelados individualmente, notificações entregues ainda pertinentes são preservadas durante reconciliação, notificações agendadas e entregues da conta anterior são canceladas no logout/troca de conta sem recriação por operações concorrentes em andamento, e falhas do plugin acionam fallback seguro sem reverter dados persistidos nem manter a sessão autenticada
 
 ### Requirement: Integração opcional com manutenções (L4)
 O lembrete SHALL aceitar categoria de manutenção e vínculo opcional com manutenção do mesmo veículo e da mesma conta, oferecendo a ação "Registrar manutenção" ao concluir lembrete relacionado sem concluir lembretes automaticamente nem inventar datas ou intervalos.
@@ -117,12 +117,12 @@ O lembrete SHALL aceitar categoria de manutenção e vínculo opcional com manut
 - **THEN** o lembrete permanece ativo até que a pessoa o conclua explicitamente
 
 ### Requirement: Migração não destrutiva para schema 7
-A migração do banco local do schema 6 para o schema 7 (e de versões anteriores até 7) SHALL apenas acrescentar a tabela de lembretes, preservando integralmente veículos, combustíveis, leituras de odômetro, abastecimentos, postos e manutenções.
+A migração do banco local do schema 6 para o schema 7 (e de versões anteriores até 7) SHALL apenas acrescentar as tabelas `lembretes` e `notificacoes_lembretes` com seus índices, preservando integralmente veículos, combustíveis, leituras de odômetro, abastecimentos, postos e manutenções.
 
 #### Scenario: Atualização a partir da 1.4.0 (schema 6)
-- **GIVEN** um banco no schema 6 com veículos, leituras, abastecimentos, postos e manutenções
+- **GIVEN** um banco no schema 6 populado com veículos, combustíveis, leituras, abastecimentos, postos e manutenções
 - **WHEN** o aplicativo abre o banco na versão de schema 7
-- **THEN** todos os registros preexistentes permanecem idênticos e a tabela `lembretes` é criada vazia
+- **THEN** todos os registros preexistentes permanecem idênticos e as tabelas `lembretes` e `notificacoes_lembretes` são criadas vazias
 
 ### Requirement: Estimativa por média de uso fora de escopo (L5)
 Esta versão SHALL avaliar vencimentos exclusivamente por datas civis e quilometragens reais registradas, sem estimar datas futuras por média de km/dia.

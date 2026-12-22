@@ -26,6 +26,7 @@ class _AgendadorMudo implements AgendadorNotificacoes {
     required String titulo,
     required String corpo,
     required DateTime quando,
+    String? fusoIana,
     String? payload,
   }) async {}
 
@@ -75,13 +76,13 @@ void main() {
     veiculos = VeiculoRepositorioLocal(banco);
     registros = RegistrosLocais(
       veiculos,
-      agora: () => DateTime(2026, 12, 22, 12),
+      agora: () => DateTime(2026, 12, 22, 23, 59),
     );
     lembretes = LembretesLocais(registros);
     notificacoes = ServicoNotificacoesLembretes(
       lembretes,
       _AgendadorMudo(),
-      agora: () => DateTime(2026, 12, 22, 12),
+      agora: () => DateTime(2026, 12, 22, 23, 59),
     );
     await veiculos.cadastrar(
       CadastroVeiculo(

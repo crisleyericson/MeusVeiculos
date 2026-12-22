@@ -114,28 +114,65 @@ void main() {
     expect(concluidos.single.manutencaoConclusaoId, manutencaoId);
   });
 
-  test('aceita backup formato 3 retrocompatível e recusa versão 5', () async {
+  test('aceita backups v1, v2 e v3 retrocompatíveis e recusa versão 5', () async {
     final veiculos = VeiculoRepositorioLocal(bancoOrigem);
     await cadastrarCarro(veiculos);
     final exportado = await BackupLocal(veiculos).exportar();
-    final mapa = jsonDecode(utf8.decode(exportado.bytes)) as Map<String, dynamic>;
-    mapa['versao'] = 3;
-    mapa.remove('lembretes');
-    final bytesV3 = Uint8List.fromList(utf8.encode(jsonEncode(mapa)));
+    final mapaBase =
+        jsonDecode(utf8.decode(exportado.bytes)) as Map<String, dynamic>;
 
+    // Formato 1 (somente veículos).
+    final mapaV1 = {
+      'formato': mapaBase['formato'],
+      'versao': 1,
+      'geradoEm': mapaBase['geradoEm'],
+      'veiculos': mapaBase['veiculos'],
+    };
+    final bancoV1 = BancoLocal.comExecutor(NativeDatabase.memory());
+    addTearDown(bancoV1.close);
+    final backupV1 = BackupLocal(VeiculoRepositorioLocal(bancoV1));
+    final conteudoV1 = backupV1.ler(
+      Uint8List.fromList(utf8.encode(jsonEncode(mapaV1))),
+    );
+    expect(conteudoV1.versao, 1);
+    expect(conteudoV1.lembretes, isEmpty);
+    expect((await backupV1.restaurar(conteudoV1)).adicionados, 1);
+
+    // Formato 2 (sem manutenções e sem lembretes).
+    final mapaV2 = Map<String, dynamic>.from(mapaBase)
+      ..['versao'] = 2
+      ..remove('manutencoes')
+      ..remove('lembretes');
+    final bancoV2 = BancoLocal.comExecutor(NativeDatabase.memory());
+    addTearDown(bancoV2.close);
+    final backupV2 = BackupLocal(VeiculoRepositorioLocal(bancoV2));
+    final conteudoV2 = backupV2.ler(
+      Uint8List.fromList(utf8.encode(jsonEncode(mapaV2))),
+    );
+    expect(conteudoV2.versao, 2);
+    expect(conteudoV2.lembretes, isEmpty);
+    expect((await backupV2.restaurar(conteudoV2)).adicionados, 1);
+
+    // Formato 3 (sem lembretes).
+    final mapaV3 = Map<String, dynamic>.from(mapaBase)
+      ..['versao'] = 3
+      ..remove('lembretes');
     final backupDestino = BackupLocal(VeiculoRepositorioLocal(bancoDestino));
-    final conteudoV3 = backupDestino.ler(bytesV3);
+    final conteudoV3 = backupDestino.ler(
+      Uint8List.fromList(utf8.encode(jsonEncode(mapaV3))),
+    );
     expect(conteudoV3.versao, 3);
     expect(conteudoV3.lembretes, isEmpty);
     final resumo = await backupDestino.restaurar(conteudoV3);
     expect(resumo.adicionados, 1);
 
-    mapa['versao'] = 5;
-    final bytesV5 = Uint8List.fromList(utf8.encode(jsonEncode(mapa)));
+    // Versão futura 5 recusada.
+    mapaV3['versao'] = 5;
+    final bytesV5 = Uint8List.fromList(utf8.encode(jsonEncode(mapaV3)));
     expect(() => backupDestino.ler(bytesV5), throwsA(isA<BackupInvalido>()));
   });
 
-  test('política D-R1 recusa arquivo com lembrete inválido', () async {
+  test('política D-R1 apresenta lembretes inválidos e motivos na prévia e bloqueia integralmente', () async {
     final veiculos = VeiculoRepositorioLocal(bancoOrigem);
     final registros = RegistrosLocais(
       veiculos,
@@ -167,58 +204,242 @@ void main() {
     final baseBytes = (await BackupLocal(veiculos).exportar()).bytes;
     final backupDestino = BackupLocal(VeiculoRepositorioLocal(bancoDestino));
 
-    Uint8List alterarLembrete(void Function(Map<String, dynamic> l, List lembretes) mutar) {
+    Uint8List alterarLembrete(
+      void Function(Map<String, dynamic> l, List lembretes) mutar,
+    ) {
       final mapa = jsonDecode(utf8.decode(baseBytes)) as Map<String, dynamic>;
       final lista = mapa['lembretes'] as List;
       mutar(lista.first as Map<String, dynamic>, lista);
       return Uint8List.fromList(utf8.encode(jsonEncode(mapa)));
     }
 
+    Future<void> exigirRecusaDR1(
+      Uint8List bytes,
+      String trechoMotivo,
+    ) async {
+      final conteudo = backupDestino.ler(bytes);
+      final previa = await backupDestino.prever(conteudo);
+      expect(previa.bloqueada, isTrue);
+      expect(
+        previa.recusados.any(
+          (r) => r.origem == 'Lembrete' && r.motivo.contains(trechoMotivo),
+        ),
+        isTrue,
+        reason: 'Esperava motivo contendo "$trechoMotivo", obteve: '
+            '${previa.recusados.map((r) => r.motivo).toList()}',
+      );
+      await expectLater(
+        () => backupDestino.restaurar(conteudo),
+        throwsA(isA<RestauracaoBloqueada>()),
+      );
+      expect(
+        await VeiculoRepositorioLocal(bancoDestino).listarAtivos(),
+        isEmpty,
+      );
+    }
+
     // Veículo inexistente.
-    expect(
-      () => backupDestino.ler(alterarLembrete((l, _) => l['veiculoId'] = 'inexistente')),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) => l['veiculoId'] = 'inexistente'),
+      'Veículo vinculado',
     );
     // Sem critério de data nem odômetro.
-    expect(
-      () => backupDestino.ler(
-        alterarLembrete((l, _) {
-          l['dataAlvo'] = null;
-          l['odometroAlvoKm'] = null;
-        }),
-      ),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) {
+        l['dataAlvo'] = null;
+        l['odometroAlvoKm'] = null;
+      }),
+      'sem data-alvo',
     );
     // Horário fora da faixa 0..1439.
-    expect(
-      () => backupDestino.ler(alterarLembrete((l, _) => l['horaNotificacaoMinutos'] = 1440)),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) => l['horaNotificacaoMinutos'] = 1440),
+      'Horário de notificação',
     );
     // Antecedência negativa/zero.
-    expect(
-      () => backupDestino.ler(alterarLembrete((l, _) => l['antecedenciaDias'] = 0)),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) => l['antecedenciaDias'] = 0),
+      'Antecedência inválida',
     );
     // Manutenção vinculada de outro veículo.
-    expect(
-      () => backupDestino.ler(alterarLembrete((l, _) => l['manutencaoOrigemId'] = m2)),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) => l['manutencaoOrigemId'] = m2),
+      'manutenção de origem',
+    );
+    // Auto-referência em lembreteOrigemId.
+    await exigirRecusaDR1(
+      alterarLembrete((l, _) => l['lembreteOrigemId'] = l['id']),
+      'referenciar a si mesmo',
     );
     // Sucessor duplicado no arquivo.
-    expect(
-      () => backupDestino.ler(
-        alterarLembrete((l, lista) {
-          final copia1 = Map<String, dynamic>.from(l)
-            ..['id'] = 'suc-1'
-            ..['lembreteOrigemId'] = l['id'];
-          final copia2 = Map<String, dynamic>.from(l)
-            ..['id'] = 'suc-2'
-            ..['lembreteOrigemId'] = l['id'];
-          lista.addAll([copia1, copia2]);
-        }),
-      ),
-      throwsA(isA<BackupInvalido>()),
+    await exigirRecusaDR1(
+      alterarLembrete((l, lista) {
+        final copia1 = Map<String, dynamic>.from(l)
+          ..['id'] = 'suc-1'
+          ..['lembreteOrigemId'] = l['id'];
+        final copia2 = Map<String, dynamic>.from(l)
+          ..['id'] = 'suc-2'
+          ..['lembreteOrigemId'] = l['id'];
+        lista.addAll([copia1, copia2]);
+      }),
+      'sucessor ativo',
     );
+  });
+
+  test('valida vínculos contra estado final efetivo (locais mantidos, conflitos de ID e veículos diferentes)', () async {
+    final repoDestino = VeiculoRepositorioLocal(bancoDestino);
+    final regDestino = RegistrosLocais(
+      repoDestino,
+      agora: () => DateTime(2026, 12, 22, 12),
+    );
+    final manDestino = ManutencoesLocais(regDestino);
+    final lembDestino = LembretesLocais(regDestino);
+
+    // No banco local existem V1 e V2, com manutenção M1 em V1 e lembrete L1 em V1.
+    final v1 = await cadastrarCarro(repoDestino, apelido: 'V1', placa: 'ABC1D23');
+    final v2 = await cadastrarCarro(repoDestino, apelido: 'V2', placa: 'DEF4G56');
+    final m1 = await manDestino.salvar(
+      v1,
+      DadosManutencao(
+        dataHora: DateTime(2026, 12, 22, 10),
+        km: 10500,
+        tipo: TipoManutencao.preventiva,
+        categoria: CategoriaManutencao.oleo,
+        totalCentavos: 15000,
+      ),
+    );
+    final l1 = await lembDestino.salvar(
+      v1,
+      DadosLembrete(titulo: 'L1 Local', dataAlvo: DateTime(2027, 2, 1)),
+    );
+
+    final backupDestino = BackupLocal(repoDestino);
+    final exportadoBase = (await backupDestino.exportar()).bytes;
+
+    // Caso 1: Arquivo com lembrete de V2 apontando para manutenção local M1 (de V1),
+    // mesmo sem incluir M1 no arquivo -> recusado na prévia D-R1!
+    final mapaCross =
+        jsonDecode(utf8.decode(exportadoBase)) as Map<String, dynamic>;
+    mapaCross['manutencoes'] = [];
+    mapaCross['leituras'] = [];
+    mapaCross['lembretes'] = [
+      {
+        'id': 'lem-cross-v2',
+        'criadoEm': 1797940800,
+        'atualizadoEm': 1797940800,
+        'excluidoEm': null,
+        'veiculoId': v2,
+        'titulo': 'Cruzado',
+        'observacao': null,
+        'dataAlvo': 1801440000,
+        'horaNotificacaoMinutos': 480,
+        'odometroAlvoKm': null,
+        'antecedenciaDias': 7,
+        'antecedenciaKm': null,
+        'recorrenciaDias': null,
+        'recorrenciaMeses': null,
+        'recorrenciaKm': null,
+        'categoriaManutencao': null,
+        'manutencaoOrigemId': m1,
+        'manutencaoConclusaoId': null,
+        'lembreteOrigemId': null,
+        'concluidoEm': null,
+        'odometroConclusaoKm': null,
+        'notificadoProximoEm': null,
+        'notificadoVencidoEm': null,
+      },
+    ];
+    final bytesCross = Uint8List.fromList(utf8.encode(jsonEncode(mapaCross)));
+    final previaCross = await backupDestino.prever(backupDestino.ler(bytesCross));
+    expect(previaCross.bloqueada, isTrue);
+    expect(
+      previaCross.recusados.any((r) => r.motivo.contains('manutenção de origem')),
+      isTrue,
+    );
+
+    // Caso 2: Mesmo ID de lembrete L1 local (de V1) vindo no arquivo para V2 -> conflito de veículo!
+    final mapaConflitoId =
+        jsonDecode(utf8.decode(exportadoBase)) as Map<String, dynamic>;
+    mapaConflitoId['manutencoes'] = [];
+    mapaConflitoId['leituras'] = [];
+    mapaConflitoId['lembretes'] = [
+      {
+        'id': l1,
+        'criadoEm': 1797940800,
+        'atualizadoEm': 1797940800,
+        'excluidoEm': null,
+        'veiculoId': v2,
+        'titulo': 'Conflito ID',
+        'observacao': null,
+        'dataAlvo': 1801440000,
+        'horaNotificacaoMinutos': 480,
+        'odometroAlvoKm': null,
+        'antecedenciaDias': 7,
+        'antecedenciaKm': null,
+        'recorrenciaDias': null,
+        'recorrenciaMeses': null,
+        'recorrenciaKm': null,
+        'categoriaManutencao': null,
+        'manutencaoOrigemId': null,
+        'manutencaoConclusaoId': null,
+        'lembreteOrigemId': null,
+        'concluidoEm': null,
+        'odometroConclusaoKm': null,
+        'notificadoProximoEm': null,
+        'notificadoVencidoEm': null,
+      },
+    ];
+    final bytesConflito = Uint8List.fromList(
+      utf8.encode(jsonEncode(mapaConflitoId)),
+    );
+    final previaConflito = await backupDestino.prever(
+      backupDestino.ler(bytesConflito),
+      substituir: true,
+    );
+    expect(previaConflito.bloqueada, isTrue);
+    expect(
+      previaConflito.recusados.any((r) => r.motivo.contains('outro veículo')),
+      isTrue,
+    );
+
+    // Caso 3: Lembrete novo de V1 apontando para manutenção local M1 mantida (mesmo veículo) -> aceito!
+    final mapaValido =
+        jsonDecode(utf8.decode(exportadoBase)) as Map<String, dynamic>;
+    mapaValido['manutencoes'] = [];
+    mapaValido['leituras'] = [];
+    mapaValido['lembretes'] = [
+      {
+        'id': 'lem-valido-v1',
+        'criadoEm': 1797940800,
+        'atualizadoEm': 1797940800,
+        'excluidoEm': null,
+        'veiculoId': v1,
+        'titulo': 'Válido com M1 local',
+        'observacao': null,
+        'dataAlvo': 1801440000,
+        'horaNotificacaoMinutos': 480,
+        'odometroAlvoKm': null,
+        'antecedenciaDias': 7,
+        'antecedenciaKm': null,
+        'recorrenciaDias': null,
+        'recorrenciaMeses': null,
+        'recorrenciaKm': null,
+        'categoriaManutencao': null,
+        'manutencaoOrigemId': m1,
+        'manutencaoConclusaoId': null,
+        'lembreteOrigemId': l1,
+        'concluidoEm': null,
+        'odometroConclusaoKm': null,
+        'notificadoProximoEm': null,
+        'notificadoVencidoEm': null,
+      },
+    ];
+    final bytesValido = Uint8List.fromList(utf8.encode(jsonEncode(mapaValido)));
+    final resumoValido = await backupDestino.restaurar(
+      backupDestino.ler(bytesValido),
+    );
+    expect(resumoValido.bloqueada, isFalse);
+    expect((await lembDestino.buscarPorId('lem-valido-v1'))?.manutencaoOrigemId, m1);
   });
 
   test('política D-R1 bloqueia conflito de conta e sucessor duplicado local sem gravar nada', () async {

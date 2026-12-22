@@ -17,5 +17,5 @@ O backup SHALL exportar os lembretes (ativos, concluídos e excluídos logicamen
 - **THEN** a restauração é recusada com mensagem de versão não suportada e o banco permanece intacto
 
 #### Scenario: Integridade e D-R1 para lembretes na restauração
-- **WHEN** um lembrete do arquivo referencia veículo inexistente, não possui data-alvo nem odômetro-alvo, tem valores inválidos (odômetro/antecedência/recorrência negativos ou horário inválido) ou aponta para manutenção de outro veículo, outra conta ou inexistente
-- **THEN** o registro é listado como recusado com veículo, origem "Lembrete" e motivo, a restauração inteira é bloqueada (sem restauração parcial) e o banco atual permanece intacto
+- **WHEN** um lembrete identificável do arquivo referencia veículo indisponível, não possui data-alvo nem odômetro-alvo, tem valores inválidos (odômetro/antecedência/recorrência negativos ou horário inválido), entra em conflito de identificador com outra conta ou outro veículo no banco local, ou aponta para manutenção/lembrete de origem incompatível no estado final efetivo (considerando registros locais mantidos, substituídos e importados)
+- **THEN** o registro é apresentado na prévia D-R1 como recusado com veículo, origem "Lembrete" e motivo, a restauração inteira é bloqueada atomicamente (sem restauração parcial) e o banco atual permanece intacto

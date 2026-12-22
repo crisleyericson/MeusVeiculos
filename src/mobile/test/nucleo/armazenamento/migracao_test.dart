@@ -9,6 +9,7 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dados/manutencoes_locais.
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/registros_locais.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/manutencoes.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/registros.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
@@ -68,6 +69,21 @@ void main() {
             placaNormalizada: 'ABC1D23',
             odometroInicialKm: 10000,
             dataLeituraInicial: DateTime(2026, 12, 20),
+            combustiveis: {Combustivel.gasolinaComum, Combustivel.etanol},
+          ),
+        );
+        final postoId = await r.salvarPosto(nome: 'Posto Central');
+        await r.salvarAbastecimento(
+          veiculoId,
+          DadosAbastecimento(
+            dataHora: DateTime(2026, 12, 21, 9),
+            km: 10300,
+            combustivel: Combustivel.gasolinaComum,
+            quantidadeMilesimos: 30000,
+            precoMilesimos: 6000,
+            totalCentavos: 18000,
+            tanqueCheio: true,
+            postoId: postoId,
           ),
         );
         await m.salvar(
@@ -102,6 +118,13 @@ void main() {
         }
 
         final antes = await despejo(b);
+        expect(antes['veiculos'], hasLength(1));
+        expect(antes['veiculo_combustiveis'], hasLength(2));
+        expect(antes['leituras_odometro'], hasLength(3));
+        expect(antes['abastecimentos'], hasLength(1));
+        expect(antes['postos'], hasLength(1));
+        expect(antes['manutencoes'], hasLength(1));
+        await b.customStatement('DROP TABLE notificacoes_lembretes');
         await b.customStatement('DROP TABLE lembretes');
         await b.customStatement('PRAGMA user_version = 6');
         await b.close();
@@ -109,6 +132,7 @@ void main() {
         b = BancoLocal.comExecutor(NativeDatabase(arquivo));
         final depois = await despejo(b);
         final lembretesLinhas = await b.select(b.lembretes).get();
+        final notifLinhas = await b.select(b.notificacoesLembretes).get();
         final versao = (await b.customSelect('PRAGMA user_version').getSingle())
             .data
             .values
@@ -117,6 +141,7 @@ void main() {
         expect(versao, 7);
         expect(depois, antes);
         expect(lembretesLinhas, isEmpty);
+        expect(notifLinhas, isEmpty);
       } finally {
         await b.close();
       }
@@ -125,6 +150,7 @@ void main() {
     test('DeveMigrarDoSchema1Para7PreservandoVeiculoExistente', () async {
       final arquivo = File('${diretorioTemporario.path}/mig_1_7.sqlite');
       var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      await b.customStatement('DROP TABLE notificacoes_lembretes');
       await b.customStatement('DROP TABLE lembretes');
       await b.customStatement('DROP TABLE manutencoes');
       await b.customStatement('DROP TABLE postos');

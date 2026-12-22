@@ -29,6 +29,7 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     required String titulo,
     required String corpo,
     required DateTime quando,
+    String? fusoIana,
     String? payload,
   }) async {
     agendadas[id] = quando;
@@ -202,7 +203,56 @@ void main() {
     );
 
     await backupDestino.restaurar(backupDestino.ler(exportado.bytes));
-    expect(agDestino.reconciliacoes, 1);
+    // Reconciliação individual sem cancelAll indiscriminado.
+    expect(agDestino.reconciliacoes, 0);
     expect(agDestino.agendadas, hasLength(2));
+  });
+
+  test('odometroAtual (LIMIT 1) respeita ordenação canônica e isolamento por conta e veículo', () async {
+    final outroVeiculo = await veiculos.cadastrar(
+      CadastroVeiculo(
+        apelido: 'Outro',
+        marca: 'Fiat',
+        modelo: 'Cronos',
+        ano: 2023,
+        placaNormalizada: 'ZZZ9Z99',
+        odometroInicialKm: 50000,
+        dataLeituraInicial: DateTime(2026, 12, 20),
+      ),
+    );
+    await registros.registrarLeitura(
+      veiculoId,
+      km: 12000,
+      dataHora: DateTime(2026, 12, 21, 10),
+    );
+    await registros.registrarLeitura(
+      veiculoId,
+      km: 12500,
+      dataHora: DateTime(2026, 12, 22, 9),
+    );
+    // Outra conta no mesmo banco com odômetro maior não interfere.
+    final outraConta = VeiculoRepositorioLocal(
+      banco,
+      issuer: 'https://id.exemplo',
+      subject: 'outra',
+    );
+    final regOutra = RegistrosLocais(outraConta, agora: () => agora);
+    final vOutra = await outraConta.cadastrar(
+      CadastroVeiculo(
+        apelido: 'Alheio',
+        marca: 'VW',
+        modelo: 'Polo',
+        ano: 2022,
+        placaNormalizada: 'YYY8Y88',
+        odometroInicialKm: 99000,
+        dataLeituraInicial: DateTime(2026, 12, 22),
+      ),
+    );
+
+    expect(await registros.odometroAtual(veiculoId), 12500);
+    expect(await registros.odometroAtual(outroVeiculo), 50000);
+    expect(await registros.odometroAtual(vOutra), isNull);
+    expect(await regOutra.odometroAtual(vOutra), 99000);
+    expect(await regOutra.odometroAtual(veiculoId), isNull);
   });
 }
