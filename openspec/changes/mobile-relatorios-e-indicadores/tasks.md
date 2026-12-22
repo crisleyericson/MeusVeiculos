@@ -34,7 +34,5 @@
 
 ## 6. Qualidade e conclusão
 - [x] 6.1 `flutter analyze` sem avisos; suíte completa; build.
-- [ ] 6.2 Revisão de código e de segurança por revisor independente (autorrevisão feita: sem rede, sem escrita, sem logs).
-- [x] 6.3 `openspec validate mobile-relatorios-e-indicadores --strict`.
-- [x] 6.4 Verificar que `banco_local.dart`, `tabelas/*`, `backup/**`, lembretes e `pubspec.yaml` (exceto R2) não foram tocados.
-- [ ] 6.5 Commits locais feitos (sem merge/push); aguardar autorização para integração; integração (rebase após os lembretes, versão e build) fica com o responsável.
+- [x] 6.2 Revisão de código e de segurança por revisor independente (Codex): três rodadas; achados funcionais resolvidos (período personalizado, seletor a partir de Tudo, atípicos e comparativo, série completa, limite de 1990, desempenho mensal, motivo da correção) e nenhuma vulnerabilidade nova no diff incremental. Ressalva final do benchmark resolvida: a suíte tem só testes determinísticos de equivalência; o desempenho é medido em `benchmark/resumos_mensais_benchmark.dart`, não bloqueante e fora do `flutter test`. Medição indicativa contra o commit 990eaa8 (que já ordenava uma vez), mesma máquina e dados, mediana de 15 execuções: 5 anos ≈ 2,1x, 25 anos ≈ 6,3x, 60 anos ≈ 20,8x. Os números dependem do ambiente e não são resultado definitivo.
+- [x] 6.5 Integração autorizada pelo responsável após a aprovação da revisão (merge na `main`, arquivamento e push). Versão do app mantida em 1.4.0+6 até a decisão de publicar a próxima.

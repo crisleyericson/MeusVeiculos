@@ -115,9 +115,9 @@ List<_ResumoRef> _resumosIngenuos(
   ];
 }
 
-/// Histórico fictício extenso: leituras com repetições, regressões e
+/// Histórico fictício extenso (também usado por `benchmark/`): leituras com repetições, regressões e
 /// correções; abastecimentos tanque cheio a cada ~3 dias.
-({List<Abastecimento> abast, List<Leitura> leituras}) _historicoExtenso(
+({List<Abastecimento> abast, List<Leitura> leituras}) historicoExtenso(
   int anos,
   int semente,
 ) {
@@ -337,9 +337,11 @@ void main() {
     });
   });
 
-  group('4. desempenho do cálculo mensal', () {
+  // O ganho de desempenho é medido em benchmark separado e não bloqueante
+  // (`benchmark/resumos_mensais_benchmark.dart`); aqui só há equivalência.
+  group('4. cálculo mensal equivalente à implementação anterior', () {
     test('distância equivalente à implementação anterior (aleatório)', () {
-      final h = _historicoExtenso(3, 7);
+      final h = historicoExtenso(3, 7);
       final r = Random(3);
       for (var i = 0; i < 300; i++) {
         final ini = DateTime(2023, 1, 1 + r.nextInt(1000), r.nextInt(24));
@@ -367,7 +369,7 @@ void main() {
     test(
       'resumosMensais igual à implementação anterior em histórico extenso',
       () {
-        final h = _historicoExtenso(8, 11);
+        final h = historicoExtenso(8, 11);
         final novo = resumosMensais(h.abast, h.leituras);
         final ref = _resumosIngenuos(h.abast, h.leituras);
         expect(novo, hasLength(ref.length));
@@ -389,31 +391,6 @@ void main() {
         }
       },
     );
-
-    test('benchmark: sem varredura completa por mês', () {
-      final h = _historicoExtenso(25, 5); // ~9 mil dias, ~300 meses
-      // Aquecimento.
-      resumosMensais(h.abast, h.leituras);
-      _resumosIngenuos(h.abast, h.leituras);
-      final cn = Stopwatch()..start();
-      for (var i = 0; i < 3; i++) {
-        resumosMensais(h.abast, h.leituras);
-      }
-      cn.stop();
-      final ci = Stopwatch()..start();
-      for (var i = 0; i < 3; i++) {
-        _resumosIngenuos(h.abast, h.leituras);
-      }
-      ci.stop();
-      // ignore: avoid_print
-      print(
-        'BENCHMARK ${h.leituras.length} leituras, ${h.abast.length} '
-        'abastecimentos: anterior ${ci.elapsedMilliseconds / 3} ms, '
-        'novo ${cn.elapsedMilliseconds / 3} ms '
-        '(${(ci.elapsedMicroseconds / cn.elapsedMicroseconds).toStringAsFixed(1)}x)',
-      );
-      expect(cn.elapsedMicroseconds, lessThan(ci.elapsedMicroseconds));
-    });
   });
 
   testWidgets('sanidade: DateRangePicker aceita 1990', (tester) async {
