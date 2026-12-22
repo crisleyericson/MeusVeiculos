@@ -1240,12 +1240,15 @@ class BackupLocal {
         recusar(c.chave, c.veiculo, c.origem, c.data, c.km, motivo);
       }
     }
-    // Estado final efetivo de manutenções (locais mantidas + substituídas + importadas)
-    // no escopo atual, excluindo registros de outras contas.
-    final manutencoesFinais = <String, ({String veiculoId})>{
-      for (final m in existentes.values)
-        if (doEscopo(m.issuer, m.subject)) m.id: (veiculoId: m.veiculoId),
-    };
+    // Estado final efetivo de manutenções no escopo atual, diferenciando
+    // registros mantidos, substituídos e importados (excluindo outras contas e
+    // registros já recusados).
+    final manutencoesFinais =
+        <String, ({String veiculoId, _DestinoRegistro destino})>{
+          for (final m in existentes.values)
+            if (doEscopo(m.issuer, m.subject))
+              m.id: (veiculoId: m.veiculoId, destino: _DestinoRegistro.mantido),
+        };
     for (final item in conteudo.manutencoes) {
       final id = item.id.value;
       final veiculo = item.veiculoId.value;
@@ -1254,48 +1257,24 @@ class BackupLocal {
       }
       final atual = existentes[id];
       if (atual != null && !doEscopo(atual.issuer, atual.subject)) continue;
-      if (atual == null || substituir) {
-        manutencoesFinais[id] = (veiculoId: veiculo);
-      }
-    }
-
-    // Estado final efetivo de lembretes (locais mantidos + substituídos + importados)
-    // no escopo atual, excluindo registros de outras contas.
-    final lembretesFinais =
-        <String, ({String veiculoId, DateTime? excluidoEm, String? origemId})>{
-          for (final l in lembretesExistentes.values)
-            if (doEscopo(l.issuer, l.subject))
-              l.id: (
-                veiculoId: l.veiculoId,
-                excluidoEm: l.excluidoEm,
-                origemId: l.lembreteOrigemId,
-              ),
-        };
-    for (final item in conteudo.lembretes) {
-      final id = item.id.value;
-      final veiculo = item.veiculoId.value;
-      final atual = lembretesExistentes[id];
-      final outraConta = atual != null && !doEscopo(atual.issuer, atual.subject);
-      final outroVeiculo =
-          atual != null && !outraConta && atual.veiculoId != veiculo;
-      if (outraConta || outroVeiculo || !veiculos.contains(veiculo)) continue;
-      if (atual == null || substituir) {
-        lembretesFinais[id] = (
+      if (atual == null) {
+        manutencoesFinais[id] = (
           veiculoId: veiculo,
-          excluidoEm: item.excluidoEm.value,
-          origemId: item.lembreteOrigemId.value,
+          destino: _DestinoRegistro.importado,
+        );
+      } else if (substituir) {
+        manutencoesFinais[id] = (
+          veiculoId: veiculo,
+          destino: _DestinoRegistro.substituido,
         );
       }
     }
 
-    // Mapeia origens com múltiplos sucessores ativos no estado final efetivo.
-    final ativosPorOrigem = <String, List<String>>{};
-    for (final entry in lembretesFinais.entries) {
-      final l = entry.value;
-      if (l.excluidoEm != null || l.origemId == null) continue;
-      (ativosPorOrigem[l.origemId!] ??= []).add(entry.key);
-    }
-
+    // Fase 1 de lembretes: valida escopo, veículo e regras semânticas de cada
+    // item do backup ANTES de compor o estado final efetivo, evitando que um
+    // registro recusado polua vínculos ou conflitos de unicidade.
+    final lembretesValidosSemanticamente =
+        <String, ({LembretesCompanion item, _DestinoRegistro destino})>{};
     for (final item in conteudo.lembretes) {
       final id = item.id.value;
       final veiculo = item.veiculoId.value;
@@ -1364,7 +1343,70 @@ class BackupLocal {
         continue;
       }
 
-      // Validação de vínculos contra o estado final efetivo (mantidos + substituídos + importados).
+      final destino = atual == null
+          ? _DestinoRegistro.importado
+          : (substituir
+                ? _DestinoRegistro.substituido
+                : _DestinoRegistro.mantido);
+      lembretesValidosSemanticamente[id] = (item: item, destino: destino);
+    }
+
+    // Fase 2: compõe o estado final efetivo de lembretes diferenciando
+    // registros locais mantidos, substituídos e importados.
+    final lembretesFinais =
+        <
+          String,
+          ({
+            String veiculoId,
+            DateTime? excluidoEm,
+            String? origemId,
+            _DestinoRegistro destino,
+          })
+        >{
+          for (final l in lembretesExistentes.values)
+            if (doEscopo(l.issuer, l.subject))
+              l.id: (
+                veiculoId: l.veiculoId,
+                excluidoEm: l.excluidoEm,
+                origemId: l.lembreteOrigemId,
+                destino: _DestinoRegistro.mantido,
+              ),
+        };
+    for (final entry in lembretesValidosSemanticamente.entries) {
+      final id = entry.key;
+      final item = entry.value.item;
+      final destino = entry.value.destino;
+      if (destino == _DestinoRegistro.importado ||
+          destino == _DestinoRegistro.substituido) {
+        lembretesFinais[id] = (
+          veiculoId: item.veiculoId.value,
+          excluidoEm: item.excluidoEm.value,
+          origemId: item.lembreteOrigemId.value,
+          destino: destino,
+        );
+      }
+    }
+
+    // Mapeia origens com múltiplos sucessores ativos no estado final efetivo.
+    final ativosPorOrigem = <String, List<String>>{};
+    for (final entry in lembretesFinais.entries) {
+      final l = entry.value;
+      if (l.excluidoEm != null || l.origemId == null) continue;
+      (ativosPorOrigem[l.origemId!] ??= []).add(entry.key);
+    }
+
+    // Fase 3: valida vínculos e unicidade de sucessor ativo contra o estado
+    // final efetivo (preservando integralmente a política D-R1).
+    for (final entry in lembretesValidosSemanticamente.entries) {
+      final id = entry.key;
+      final item = entry.value.item;
+      final destino = entry.value.destino;
+      final veiculo = item.veiculoId.value;
+      final data = item.dataAlvo.value;
+      final km = item.odometroAlvoKm.value;
+      void recusarLembrete(String motivo) =>
+          recusar('lem:$id', veiculo, 'Lembrete', data, km, motivo);
+
       final manutencaoOrigem = item.manutencaoOrigemId.value;
       if (manutencaoOrigem != null) {
         final alvo = manutencoesFinais[manutencaoOrigem];
@@ -1401,7 +1443,11 @@ class BackupLocal {
           continue;
         }
         final sucessores = ativosPorOrigem[origem];
-        if (item.excluidoEm.value == null &&
+        final participaComoAtivoNoFinal = destino == _DestinoRegistro.mantido
+            ? (lembretesFinais[id]?.excluidoEm == null &&
+                  lembretesFinais[id]?.origemId == origem)
+            : item.excluidoEm.value == null;
+        if (participaComoAtivoNoFinal &&
             sucessores != null &&
             sucessores.length > 1) {
           recusarLembrete(
@@ -1531,3 +1577,5 @@ class _Registro {
     return DateTime.fromMillisecondsSinceEpoch(segundos * 1000);
   }
 }
+
+enum _DestinoRegistro { mantido, substituido, importado }
