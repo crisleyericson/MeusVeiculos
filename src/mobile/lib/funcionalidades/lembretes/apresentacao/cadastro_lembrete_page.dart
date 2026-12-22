@@ -14,6 +14,7 @@ import '../dados/lembretes_locais.dart';
 import '../dados/notificacoes_lembretes.dart';
 import '../dominio/lembretes.dart';
 import 'escopo_notificacoes.dart';
+import 'mensagens_falha.dart';
 
 /// Formulário de criação e edição de lembrete/vencimento (L1, L2, L3, L4).
 class CadastroLembretePage extends StatefulWidget {
@@ -79,8 +80,8 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
         _odometroAlvo.text = formatarDecimal(l.odometroAlvoKm!, 0);
       }
       _usarAntecedenciaDias = l.antecedenciaDias != null;
-      _antecedenciaDias.text =
-          (l.antecedenciaDias ?? antecedenciaPadraoDias).toString();
+      _antecedenciaDias.text = (l.antecedenciaDias ?? antecedenciaPadraoDias)
+          .toString();
       _usarAntecedenciaKm = l.antecedenciaKm != null;
       _antecedenciaKm.text = formatarDecimal(
         l.antecedenciaKm ?? antecedenciaPadraoKm,
@@ -129,7 +130,13 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
       lastDate: DateTime(hoje.year + 25),
     );
     if (escolhida != null && mounted) {
-      setState(() => _dataAlvo = DateTime(escolhida.year, escolhida.month, escolhida.day));
+      setState(
+        () => _dataAlvo = DateTime(
+          escolhida.year,
+          escolhida.month,
+          escolhida.day,
+        ),
+      );
     }
   }
 
@@ -201,7 +208,14 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
         ServicoNotificacoesLembretes(locais, AgendadorNotificacoesAndroid());
 
     try {
-      final id = await locais.salvar(
+      final nome =
+          widget.veiculo.apelido ??
+          widget.veiculo.modelo ??
+          widget.veiculo.placaNormalizada;
+      await notificacoes.inicializar(solicitarPermissao: true);
+      // Protocolo central (N1 → D → N2): revisão, autorização nativa e
+      // reagendamento passam sempre pelo serviço de notificações.
+      await notificacoes.salvarLembrete(
         widget.veiculo.id,
         DadosLembrete(
           titulo: _titulo.text,
@@ -221,22 +235,8 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
               widget.manutencaoOrigemIdInicial,
         ),
         id: widget.lembrete?.id,
+        nomeVeiculo: nome,
       );
-      final salvo = await locais.buscarPorId(id);
-      if (salvo != null) {
-        final nome =
-            widget.veiculo.apelido ??
-            widget.veiculo.modelo ??
-            widget.veiculo.placaNormalizada;
-        await notificacoes.inicializar(solicitarPermissao: true);
-        await notificacoes.agendarParaLembrete(salvo, nomeVeiculo: nome);
-        if (salvo.odometroAlvoKm != null) {
-          await notificacoes.reavaliarPorOdometro(
-            widget.veiculo.id,
-            nomeVeiculo: nome,
-          );
-        }
-      }
       if (mounted) {
         if (Navigator.canPop(context)) {
           Navigator.pop(context, true);
@@ -247,8 +247,8 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
       return;
     } on RegistroInvalido catch (e) {
       _erro = e.mensagem;
-    } catch (_) {
-      _erro = 'Não foi possível salvar o lembrete.';
+    } catch (e) {
+      _erro = mensagemFalhaLembrete(e, 'Não foi possível salvar o lembrete.');
     }
     if (mounted) setState(() => _salvando = false);
   }
@@ -283,10 +283,7 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
           if (_erro != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _erro!,
-                style: const TextStyle(color: Visual.erro),
-              ),
+              child: Text(_erro!, style: const TextStyle(color: Visual.erro)),
             ),
           CampoTexto(
             key: const Key('campo_titulo_lembrete'),

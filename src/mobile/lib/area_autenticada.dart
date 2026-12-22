@@ -187,10 +187,7 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
       context,
       MaterialPageRoute(
         builder: (_) => BackupPage(
-          backup: BackupLocal(
-            _repositorio,
-            aoRestaurar: _notificacoes.reconstruirAposRestauracao,
-          ),
+          backup: BackupLocal(_repositorio, protocolo: _notificacoes),
         ),
       ),
     );

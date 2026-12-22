@@ -84,10 +84,7 @@ class _AreaLocalState extends State<AreaLocal> {
       context,
       MaterialPageRoute(
         builder: (_) => BackupPage(
-          backup: BackupLocal(
-            _repositorio,
-            aoRestaurar: _notificacoes.reconstruirAposRestauracao,
-          ),
+          backup: BackupLocal(_repositorio, protocolo: _notificacoes),
         ),
       ),
     );

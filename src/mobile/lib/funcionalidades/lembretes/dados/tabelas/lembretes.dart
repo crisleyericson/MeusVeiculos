@@ -63,6 +63,13 @@ class Lembretes extends Table {
 
   DateTimeColumn get notificadoVencidoEm => dateTime().nullable()();
 
+  /// Revisão persistente de vigência do lembrete (metadado técnico local, não
+  /// exportado em backup). Monotônica e nunca reutilizada: incrementa a cada
+  /// mudança efetiva de critérios (data, hora, km, antecedências), conclusão,
+  /// exclusão ou reativação. Entregas, agendamentos e marcações `notificado*`
+  /// só valem para a revisão em que foram criados (A → B → A gera 3 revisões).
+  IntColumn get revisaoCriterios => integer().withDefault(const Constant(1))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -96,10 +103,9 @@ class NotificacoesLembretes extends Table {
   /// Offset UTC em minutos no momento do agendamento (detecta mudança de relógio/DST).
   IntColumn get offsetMinutos => integer().nullable()();
 
-  /// Assinatura estável dos critérios (data, hora, km alvo e antecedências) vigente
-  /// quando a alocação foi criada. Nula em linhas legadas (tratadas como compatíveis).
-  /// Distingue publicações de critérios antigos da revisão atual do lembrete.
-  TextColumn get assinaturaCriterios => text().nullable()();
+  /// Revisão dos critérios (`lembretes.revisao_criterios`) vigente quando a
+  /// alocação foi criada. Nula ou diferente da revisão vigente = obsoleta.
+  IntColumn get revisaoCriterios => integer().nullable()();
 
   /// Título e corpo agendados para detectar edição sem reagendar o que não mudou.
   TextColumn get titulo => text().nullable()();

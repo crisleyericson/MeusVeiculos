@@ -6,7 +6,7 @@ import 'package:drift/drift.dart' show Insertable, Table, TableInfo, Value;
 import '../../../nucleo/armazenamento/banco_local.dart';
 import '../../../nucleo/formatacao/numeros.dart';
 import '../../lembretes/dados/notificacoes_lembretes.dart'
-    show escopoContaNotificacao;
+    show escopoContaNotificacao, ProtocoloRestauracaoNotificacoes;
 import '../../veiculos/dados/veiculo_repositorio_local.dart';
 import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
@@ -53,6 +53,15 @@ class RestauracaoBloqueada implements Exception {
   const RestauracaoBloqueada(this.recusados, this.validos);
   final List<RegistroRecusado> recusados;
   final int validos;
+}
+
+/// O contador de restauração mudou entre o bloqueio e a transação (estado
+/// inesperado): a transação foi desfeita e o banco não mudou.
+class RestauracaoInconsistente implements Exception {
+  const RestauracaoInconsistente();
+
+  @override
+  String toString() => 'RestauracaoInconsistente';
 }
 
 /// Contagens de uma restauração (prévia ou efetivada).
@@ -111,10 +120,14 @@ class ConteudoBackup {
 /// Exporta e restaura somente a garagem do escopo do repositório. O arquivo
 /// não leva identificadores de conta.
 class BackupLocal {
-  BackupLocal(this._repositorio, {this.aoRestaurar});
+  BackupLocal(this._repositorio, {this.protocolo});
 
   final VeiculoRepositorioLocal _repositorio;
-  final Future<void> Function()? aoRestaurar;
+
+  /// Coordena a restauração com o bloqueio durável de notificações (Android).
+  /// Sem ele (testes/plataformas sem notificações) a restauração apenas grava
+  /// o marcador `geracao_restauracao` na mesma transação.
+  final ProtocoloRestauracaoNotificacoes? protocolo;
 
   BancoLocal get _banco => _repositorio.banco;
 
@@ -267,18 +280,20 @@ class BackupLocal {
               'recorrenciaMeses': l.recorrenciaMeses,
               'recorrenciaKm': l.recorrenciaKm,
               'categoriaManutencao': l.categoriaManutencao,
-              'manutencaoOrigemId': idsManutencoes.contains(l.manutencaoOrigemId)
+              'manutencaoOrigemId':
+                  idsManutencoes.contains(l.manutencaoOrigemId)
                   ? l.manutencaoOrigemId
                   : null,
               'manutencaoConclusaoId':
                   idsManutencoes.contains(l.manutencaoConclusaoId)
-                      ? l.manutencaoConclusaoId
-                      : null,
+                  ? l.manutencaoConclusaoId
+                  : null,
               'lembreteOrigemId': idsLembretes.contains(l.lembreteOrigemId)
                   ? l.lembreteOrigemId
                   : null,
-              'concluidoEm':
-                  l.concluidoEm == null ? null : _segundos(l.concluidoEm!),
+              'concluidoEm': l.concluidoEm == null
+                  ? null
+                  : _segundos(l.concluidoEm!),
               'odometroConclusaoKm': l.odometroConclusaoKm,
               'notificadoProximoEm': l.notificadoProximoEm == null
                   ? null
@@ -626,34 +641,49 @@ class BackupLocal {
     ConteudoBackup conteudo, {
     bool substituir = false,
   }) async {
-    final resumo = await _banco.transaction(() async {
-      final previa = await _aplicar(
-        conteudo,
-        substituir: substituir,
-        gravar: false,
-      );
-      if (previa.bloqueada) {
-        throw RestauracaoBloqueada(previa.recusados, previa.validos);
-      }
-      final aplicado = await _aplicar(
-        conteudo,
-        substituir: substituir,
-        gravar: true,
-      );
-      // Registra a necessidade de reconstrução de notificações na mesma
-      // transação que confirma a restauração, eliminando qualquer janela entre
-      // o commit do backup e a chamada do callback.
-      await _banco.registrarRestauracaoPendenteNotificacoes(
-        escopoContaNotificacao(_repositorio.issuer, _repositorio.subject),
-      );
-      return aplicado;
-    });
-    try {
-      await aoRestaurar?.call();
-    } catch (_) {
-      // Falha na reconciliação pós-restauração não desfaz o backup restaurado.
+    final escopoNotificacao = escopoContaNotificacao(
+      _repositorio.issuer,
+      _repositorio.subject,
+    );
+    Future<ResumoRestauracao> transacao(int? geracaoEsperada) =>
+        _banco.transaction(() async {
+          final previa = await _aplicar(
+            conteudo,
+            substituir: substituir,
+            gravar: false,
+          );
+          if (previa.bloqueada) {
+            throw RestauracaoBloqueada(previa.recusados, previa.validos);
+          }
+          final aplicado = await _aplicar(
+            conteudo,
+            substituir: substituir,
+            gravar: true,
+          );
+          // Marcador de reconstrução na MESMA transação (compare-and-set contra
+          // a geração lida antes do bloqueio nativo): divergência aborta e
+          // desfaz tudo.
+          final registrou = await _banco
+              .registrarRestauracaoPendenteNotificacoes(
+                escopoNotificacao,
+                esperada: geracaoEsperada,
+              );
+          if (!registrou) throw const RestauracaoInconsistente();
+          return aplicado;
+        });
+
+    final protocolo = this.protocolo;
+    if (protocolo == null) return transacao(null);
+    // Validação integral ANTES de bloquear o nativo ou alterar qualquer dado.
+    final previa = await _aplicar(
+      conteudo,
+      substituir: substituir,
+      gravar: false,
+    );
+    if (previa.bloqueada) {
+      throw RestauracaoBloqueada(previa.recusados, previa.validos);
     }
-    return resumo;
+    return protocolo.executarRestauracao(transacao);
   }
 
   Future<ResumoRestauracao> _aplicar(
@@ -1530,11 +1560,39 @@ class BackupLocal {
     for (final item in conteudo.lembretes) {
       final id = item.id.value;
       if (!veiculos.contains(item.veiculoId.value)) continue;
+      final local = lembretesExistentes[id];
+      // Revisão é metadado técnico local, fora do formato 4. Lembrete novo
+      // nasce na revisão 1 (nunca existiu neste aparelho: lembretes não são
+      // apagados fisicamente, logo não há autorização nativa prévia). Lembrete
+      // local preservado não muda. Substituição só abre revisão nova se a
+      // vigência (critérios, conclusão ou exclusão) realmente mudou.
+      final mudouVigencia =
+          local != null &&
+          (local.dataAlvo != item.dataAlvo.value ||
+              local.horaNotificacaoMinutos !=
+                  item.horaNotificacaoMinutos.value ||
+              local.odometroAlvoKm != item.odometroAlvoKm.value ||
+              local.antecedenciaDias != item.antecedenciaDias.value ||
+              local.antecedenciaKm != item.antecedenciaKm.value ||
+              (local.excluidoEm == null) != (item.excluidoEm.value == null) ||
+              (local.concluidoEm == null) != (item.concluidoEm.value == null));
       await gravarEm(
         _banco.lembretes,
         conta: true,
-        item.copyWith(issuer: issuer, subject: subject),
-        atualizar: lembretesExistentes[id],
+        item.copyWith(
+          issuer: issuer,
+          subject: subject,
+          // `replace` regrava coluna ausente com o padrão (1): preservar a
+          // revisão exige valor explícito. Só lembrete novo usa o padrão.
+          revisaoCriterios: local == null
+              ? const Value.absent()
+              : Value(
+                  mudouVigencia
+                      ? local.revisaoCriterios + 1
+                      : local.revisaoCriterios,
+                ),
+        ),
+        atualizar: local,
       );
     }
     return (novos: novos, recusados: lista, validos: total);

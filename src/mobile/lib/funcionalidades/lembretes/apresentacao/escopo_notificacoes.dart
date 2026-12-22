@@ -13,10 +13,9 @@ class EscopoNotificacoesLembretes extends InheritedWidget {
 
   final ServicoNotificacoesLembretes servico;
 
-  static ServicoNotificacoesLembretes? talvezDe(BuildContext context) =>
-      context
-          .getInheritedWidgetOfExactType<EscopoNotificacoesLembretes>()
-          ?.servico;
+  static ServicoNotificacoesLembretes? talvezDe(BuildContext context) => context
+      .getInheritedWidgetOfExactType<EscopoNotificacoesLembretes>()
+      ?.servico;
 
   @override
   bool updateShouldNotify(EscopoNotificacoesLembretes oldWidget) =>

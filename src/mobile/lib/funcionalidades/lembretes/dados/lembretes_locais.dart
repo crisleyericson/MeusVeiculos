@@ -19,8 +19,9 @@ class LembretesLocais {
   BancoLocal get _banco => _registros.banco;
   RegistrosLocais get registros => _registros;
 
-  DateTime _segundos(DateTime d) =>
-      DateTime.fromMillisecondsSinceEpoch(d.millisecondsSinceEpoch ~/ 1000 * 1000);
+  DateTime _segundos(DateTime d) => DateTime.fromMillisecondsSinceEpoch(
+    d.millisecondsSinceEpoch ~/ 1000 * 1000,
+  );
 
   Lembrete _paraDominio(LembreteLinha l) => Lembrete(
     id: l.id,
@@ -45,6 +46,7 @@ class LembretesLocais {
     odometroConclusaoKm: l.odometroConclusaoKm,
     notificadoProximoEm: l.notificadoProximoEm,
     notificadoVencidoEm: l.notificadoVencidoEm,
+    revisaoCriterios: l.revisaoCriterios,
   );
 
   Future<void> _exigirManutencaoNoEscopo(
@@ -117,6 +119,19 @@ class LembretesLocais {
     return [for (final l in linhas) _paraDominio(l)];
   }
 
+  /// Lê o lembrete mesmo se excluído logicamente, informando a exclusão.
+  Future<({Lembrete lembrete, bool excluido})?> lerVigencia(String id) async {
+    final linha =
+        await (_banco.select(_banco.lembretes)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  _registros.veiculos.escopoDe(t.issuer, t.subject),
+            ))
+            .getSingleOrNull();
+    if (linha == null) return null;
+    return (lembrete: _paraDominio(linha), excluido: linha.excluidoEm != null);
+  }
+
   Future<Lembrete?> buscarPorId(String id) async {
     final linha =
         await (_banco.select(_banco.lembretes)..where(
@@ -130,10 +145,17 @@ class LembretesLocais {
   }
 
   /// Cria ou, com [id], edita um lembrete ativo.
+  ///
+  /// Qualquer mudança efetiva de critérios incrementa [Lembrete.revisaoCriterios]
+  /// na mesma transação (nunca reutiliza valores) e zera os marcadores
+  /// `notificado*`. Com [revisaoEsperada], a edição é compare-and-set: falha com
+  /// [ConflitoRevisaoLembrete] se a revisão persistida for outra.
   Future<String> salvar(
     String veiculoId,
     DadosLembrete dados, {
     String? id,
+    int? revisaoEsperada,
+    @visibleForTesting Future<void> Function()? entreLeituraEGravacao,
   }) => _banco.transaction(() async {
     await _registros.exigirVeiculo(veiculoId);
     validarDadosLembrete(dados);
@@ -159,6 +181,11 @@ class LembretesLocais {
         'Lembretes concluídos não podem ser editados.',
       );
     }
+    if (anterior != null &&
+        revisaoEsperada != null &&
+        anterior.revisaoCriterios != revisaoEsperada) {
+      throw const ConflitoRevisaoLembrete();
+    }
 
     final agora = _segundos(_registros.agora());
     final registro = id ?? gerarIdOpaco();
@@ -173,12 +200,7 @@ class LembretesLocais {
         ? dados.antecedenciaKm
         : null;
     final mudouCriterios =
-        anterior != null &&
-        (anterior.dataAlvo != dataAlvo ||
-            anterior.horaNotificacaoMinutos != dados.horaNotificacaoMinutos ||
-            anterior.antecedenciaDias != novaAntecedenciaDias ||
-            anterior.odometroAlvoKm != dados.odometroAlvoKm ||
-            anterior.antecedenciaKm != novaAntecedenciaKm);
+        anterior != null && criteriosMudam(_paraDominio(anterior), dados);
 
     final campos = LembretesCompanion(
       titulo: Value(titulo),
@@ -200,6 +222,9 @@ class LembretesLocais {
       notificadoVencidoEm: mudouCriterios
           ? const Value(null)
           : const Value.absent(),
+      revisaoCriterios: mudouCriterios
+          ? Value(anterior.revisaoCriterios + 1)
+          : const Value.absent(),
     );
 
     if (id == null) {
@@ -215,18 +240,35 @@ class LembretesLocais {
             ),
           );
     } else {
-      await (_banco.update(
-        _banco.lembretes,
-      )..where((t) => t.id.equals(id))).write(campos);
+      await entreLeituraEGravacao?.call();
+      // Compare-and-set: revisão, ativação (não excluído/concluído) e escopo.
+      final alteradas =
+          await (_banco.update(_banco.lembretes)..where(
+                (t) =>
+                    t.id.equals(id) &
+                    t.revisaoCriterios.equals(anterior!.revisaoCriterios) &
+                    t.excluidoEm.isNull() &
+                    t.concluidoEm.isNull() &
+                    _registros.veiculos.escopoDe(t.issuer, t.subject),
+              ))
+              .write(campos);
+      if (alteradas != 1) throw const ConflitoRevisaoLembrete();
     }
     return registro;
   });
 
   /// Conclui um lembrete e, se recorrente, cria o próximo atomicamente na
   /// mesma transação, prevenindo geração duplicada (L2).
+  ///
+  /// Com [revisaoEsperada], a conclusão é compare-and-set: a revisão persistida
+  /// precisa coincidir na leitura E no UPDATE (que também exige o lembrete ativo,
+  /// não concluído, e o escopo vigente); caso contrário lança
+  /// [ConflitoRevisaoLembrete] sem alterar nada nem criar sucessor.
   Future<({Lembrete concluido, Lembrete? proximo})> concluir(
     String id,
     DadosConclusaoLembrete dados, {
+    int? revisaoEsperada,
+    @visibleForTesting Future<void> Function()? entreLeituraEGravacao,
     @visibleForTesting void Function()? antesDeInserirProximo,
   }) => _banco.transaction(() async {
     final linha =
@@ -239,6 +281,9 @@ class LembretesLocais {
             .getSingleOrNull();
     if (linha == null) {
       throw const RegistroInvalido('Lembrete não encontrado.');
+    }
+    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+      throw const ConflitoRevisaoLembrete();
     }
 
     // Idempotência: se já foi concluído, não gera sucessor duplicado.
@@ -275,16 +320,28 @@ class LembretesLocais {
     final agora = _segundos(_registros.agora());
     final dataConclusao = _segundos(dados.dataConclusao);
 
-    await (_banco.update(_banco.lembretes)..where((t) => t.id.equals(id))).write(
-      LembretesCompanion(
-        concluidoEm: Value(dataConclusao),
-        odometroConclusaoKm: Value(dados.odometroConclusaoKm),
-        manutencaoConclusaoId: Value(
-          dados.manutencaoConclusaoId ?? linha.manutencaoConclusaoId,
-        ),
-        atualizadoEm: Value(agora),
-      ),
-    );
+    await entreLeituraEGravacao?.call();
+    final concluidas =
+        await (_banco.update(_banco.lembretes)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
+                  t.excluidoEm.isNull() &
+                  t.concluidoEm.isNull() &
+                  _registros.veiculos.escopoDe(t.issuer, t.subject),
+            ))
+            .write(
+              LembretesCompanion(
+                concluidoEm: Value(dataConclusao),
+                odometroConclusaoKm: Value(dados.odometroConclusaoKm),
+                manutencaoConclusaoId: Value(
+                  dados.manutencaoConclusaoId ?? linha.manutencaoConclusaoId,
+                ),
+                atualizadoEm: Value(agora),
+                revisaoCriterios: Value(linha.revisaoCriterios + 1),
+              ),
+            );
+    if (concluidas != 1) throw const ConflitoRevisaoLembrete();
 
     Lembrete? proximoCriado;
     if (proximoDados != null) {
@@ -362,17 +419,29 @@ class LembretesLocais {
       throw const RegistroInvalido('Lembrete não encontrado.');
     }
     await _exigirManutencaoNoEscopo(linha.veiculoId, manutencaoId);
-    await (_banco.update(
-      _banco.lembretes,
-    )..where((t) => t.id.equals(lembreteId))).write(
-      LembretesCompanion(
-        manutencaoConclusaoId: Value(manutencaoId),
-        atualizadoEm: Value(_segundos(_registros.agora())),
-      ),
-    );
+    // Metadado descritivo (não altera vigência/revisão); ainda assim só grava
+    // com o lembrete não excluído e no escopo vigente.
+    await (_banco.update(_banco.lembretes)..where(
+          (t) =>
+              t.id.equals(lembreteId) &
+              t.excluidoEm.isNull() &
+              _registros.veiculos.escopoDe(t.issuer, t.subject),
+        ))
+        .write(
+          LembretesCompanion(
+            manutencaoConclusaoId: Value(manutencaoId),
+            atualizadoEm: Value(_segundos(_registros.agora())),
+          ),
+        );
   });
 
-  Future<void> excluir(String id) => _banco.transaction(() async {
+  /// Exclusão lógica. Com [revisaoEsperada] é compare-and-set (revisão, estado
+  /// não excluído e escopo no UPDATE); divergência lança [ConflitoRevisaoLembrete].
+  Future<void> excluir(
+    String id, {
+    int? revisaoEsperada,
+    @visibleForTesting Future<void> Function()? entreLeituraEGravacao,
+  }) => _banco.transaction(() async {
     final linha =
         await (_banco.select(_banco.lembretes)..where(
               (t) =>
@@ -382,13 +451,36 @@ class LembretesLocais {
             ))
             .getSingleOrNull();
     if (linha == null) return;
+    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+      throw const ConflitoRevisaoLembrete();
+    }
     final agora = _segundos(_registros.agora());
-    await (_banco.update(_banco.lembretes)..where((t) => t.id.equals(id))).write(
-      LembretesCompanion(excluidoEm: Value(agora), atualizadoEm: Value(agora)),
-    );
+    await entreLeituraEGravacao?.call();
+    final excluidas =
+        await (_banco.update(_banco.lembretes)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
+                  t.excluidoEm.isNull() &
+                  _registros.veiculos.escopoDe(t.issuer, t.subject),
+            ))
+            .write(
+              LembretesCompanion(
+                excluidoEm: Value(agora),
+                atualizadoEm: Value(agora),
+                revisaoCriterios: Value(linha.revisaoCriterios + 1),
+              ),
+            );
+    if (excluidas != 1) throw const ConflitoRevisaoLembrete();
   });
 
-  Future<void> desfazerExclusao(String id) => _banco.transaction(() async {
+  /// Reativa um lembrete excluído (vigência nova). Com [revisaoEsperada] é
+  /// compare-and-set (revisão, estado excluído e escopo no UPDATE).
+  Future<void> desfazerExclusao(
+    String id, {
+    int? revisaoEsperada,
+    @visibleForTesting Future<void> Function()? entreLeituraEGravacao,
+  }) => _banco.transaction(() async {
     final linha =
         await (_banco.select(_banco.lembretes)..where(
               (t) =>
@@ -398,12 +490,16 @@ class LembretesLocais {
             ))
             .getSingleOrNull();
     if (linha == null) return;
+    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+      throw const ConflitoRevisaoLembrete();
+    }
     if (linha.lembreteOrigemId != null) {
       final duplicado =
           await (_banco.select(_banco.lembretes)..where(
                 (t) =>
                     t.lembreteOrigemId.equals(linha.lembreteOrigemId!) &
-                    t.excluidoEm.isNull(),
+                    t.excluidoEm.isNull() &
+                    _registros.veiculos.escopoDe(t.issuer, t.subject),
               ))
               .getSingleOrNull();
       if (duplicado != null) {
@@ -412,36 +508,82 @@ class LembretesLocais {
         );
       }
     }
-    await (_banco.update(_banco.lembretes)..where((t) => t.id.equals(id))).write(
-      LembretesCompanion(
-        excluidoEm: const Value(null),
-        atualizadoEm: Value(_segundos(_registros.agora())),
-      ),
-    );
+    await entreLeituraEGravacao?.call();
+    final reativadas =
+        await (_banco.update(_banco.lembretes)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
+                  t.excluidoEm.isNotNull() &
+                  _registros.veiculos.escopoDe(t.issuer, t.subject),
+            ))
+            .write(
+              LembretesCompanion(
+                excluidoEm: const Value(null),
+                atualizadoEm: Value(_segundos(_registros.agora())),
+                // Reativação abre uma vigência nova: entregas anteriores não
+                // revalidam.
+                revisaoCriterios: Value(linha.revisaoCriterios + 1),
+              ),
+            );
+    if (reativadas != 1) throw const ConflitoRevisaoLembrete();
   });
 
   /// Registra marcadores anti-duplicidade de notificações por odômetro (L3).
-  Future<void> marcarNotificado(
+  ///
+  /// Atualização condicional: só grava se o lembrete continuar ativo (não
+  /// excluído nem concluído), no escopo vigente e na [revisao] informada.
+  /// Retorna `false` (nada gravado) se qualquer condição deixou de valer.
+  Future<bool> marcarNotificado(
     String id, {
+    required int revisao,
     DateTime? proximoEm,
     DateTime? vencidoEm,
   }) async {
-    if (proximoEm == null && vencidoEm == null) return;
-    await (_banco.update(_banco.lembretes)..where(
-          (t) =>
-              t.id.equals(id) &
-              t.excluidoEm.isNull() &
-              _registros.veiculos.escopoDe(t.issuer, t.subject),
-        ))
-        .write(
-          LembretesCompanion(
-            notificadoProximoEm: proximoEm != null
-                ? Value(_segundos(proximoEm))
-                : const Value.absent(),
-            notificadoVencidoEm: vencidoEm != null
-                ? Value(_segundos(vencidoEm))
-                : const Value.absent(),
-          ),
-        );
+    if (proximoEm == null && vencidoEm == null) return false;
+    final alteradas =
+        await (_banco.update(_banco.lembretes)..where(
+              (t) =>
+                  t.id.equals(id) &
+                  t.revisaoCriterios.equals(revisao) &
+                  t.excluidoEm.isNull() &
+                  t.concluidoEm.isNull() &
+                  _registros.veiculos.escopoDe(t.issuer, t.subject),
+            ))
+            .write(
+              LembretesCompanion(
+                notificadoProximoEm: proximoEm != null
+                    ? Value(_segundos(proximoEm))
+                    : const Value.absent(),
+                notificadoVencidoEm: vencidoEm != null
+                    ? Value(_segundos(vencidoEm))
+                    : const Value.absent(),
+              ),
+            );
+    return alteradas == 1;
   }
+}
+
+/// Indica se [novos] altera os critérios de notificação (data, hora, km alvo e
+/// antecedências efetivas) de [anterior]. Fonte única usada pela persistência e
+/// pelo protocolo central: edições de título/observação não alteram critérios.
+bool criteriosMudam(Lembrete anterior, DadosLembrete novos) {
+  final dataAlvo = novos.dataAlvo == null ? null : dataCivil(novos.dataAlvo!);
+  final antecedenciaDias = dataAlvo != null ? novos.antecedenciaDias : null;
+  final antecedenciaKm = novos.odometroAlvoKm != null
+      ? novos.antecedenciaKm
+      : null;
+  return anterior.dataAlvo != dataAlvo ||
+      anterior.horaNotificacaoMinutos != novos.horaNotificacaoMinutos ||
+      anterior.antecedenciaDias != antecedenciaDias ||
+      anterior.odometroAlvoKm != novos.odometroAlvoKm ||
+      anterior.antecedenciaKm != antecedenciaKm;
+}
+
+/// A revisão persistida do lembrete (ou sua ativação) mudou entre a leitura e a
+/// gravação: a operação não foi aplicada e deve ser reavaliada.
+class ConflitoRevisaoLembrete implements Exception {
+  const ConflitoRevisaoLembrete();
+  @override
+  String toString() => 'ConflitoRevisaoLembrete';
 }

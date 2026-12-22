@@ -14,6 +14,7 @@ import '../dominio/lembretes_regras.dart';
 import 'cadastro_lembrete_page.dart';
 import 'conclusao_lembrete_dialog.dart';
 import 'escopo_notificacoes.dart';
+import 'mensagens_falha.dart';
 
 const corStatusProximo = Color(0xFFF59E0B);
 
@@ -122,14 +123,13 @@ class _LembretesPageState extends State<LembretesPage> {
     if (escolha == null || !mounted) return;
     final mensagens = ScaffoldMessenger.of(context);
     try {
-      final resultado = await _locais.concluir(lembrete.id, escolha.dados);
-      await _notificacoes.cancelarParaLembrete(lembrete.id);
-      if (resultado.proximo != null) {
-        await _notificacoes.agendarParaLembrete(
-          resultado.proximo!,
-          nomeVeiculo: _nomeVeiculo,
-        );
-      }
+      // Protocolo central: revisão, autorização nativa, cancelamento e agendamento
+      // do sucessor passam sempre pelo serviço de notificações.
+      final resultado = await _notificacoes.concluirLembrete(
+        lembrete.id,
+        escolha.dados,
+        nomeVeiculo: _nomeVeiculo,
+      );
       if (!mounted) return;
       await _carregar();
       if (!mounted) return;
@@ -154,9 +154,14 @@ class _LembretesPageState extends State<LembretesPage> {
         );
         if (mounted) await _carregar();
       }
-    } catch (_) {
+    } catch (e) {
+      if (e is ConflitoRevisaoLembrete && mounted) await _carregar();
       mensagens.showSnackBar(
-        const SnackBar(content: Text('Não foi possível concluir o lembrete.')),
+        SnackBar(
+          content: Text(
+            mensagemFalhaLembrete(e, 'Não foi possível concluir o lembrete.'),
+          ),
+        ),
       );
     }
   }
@@ -164,12 +169,16 @@ class _LembretesPageState extends State<LembretesPage> {
   Future<void> _excluir(Lembrete lembrete) async {
     final mensagens = ScaffoldMessenger.of(context);
     try {
-      await _locais.excluir(lembrete.id);
-      await _notificacoes.cancelarParaLembrete(lembrete.id);
+      await _notificacoes.excluirLembrete(lembrete.id);
       await _carregar();
-    } catch (_) {
+    } catch (e) {
+      if (e is ConflitoRevisaoLembrete && mounted) await _carregar();
       mensagens.showSnackBar(
-        const SnackBar(content: Text('Não foi possível excluir o lembrete.')),
+        SnackBar(
+          content: Text(
+            mensagemFalhaLembrete(e, 'Não foi possível excluir o lembrete.'),
+          ),
+        ),
       );
       return;
     }
@@ -185,18 +194,19 @@ class _LembretesPageState extends State<LembretesPage> {
           textColor: Visual.azulClaro,
           onPressed: () async {
             try {
-              await _locais.desfazerExclusao(lembrete.id);
-              final restaurado = await _locais.buscarPorId(lembrete.id);
-              if (restaurado != null && !restaurado.concluido) {
-                await _notificacoes.agendarParaLembrete(
-                  restaurado,
-                  nomeVeiculo: _nomeVeiculo,
-                );
-              }
+              await _notificacoes.desfazerExclusaoLembrete(
+                lembrete.id,
+                nomeVeiculo: _nomeVeiculo,
+              );
               if (mounted) await _carregar();
-            } catch (_) {
+            } catch (e) {
+              if (e is ConflitoRevisaoLembrete && mounted) await _carregar();
               mensagens.showSnackBar(
-                const SnackBar(content: Text('Não foi possível desfazer.')),
+                SnackBar(
+                  content: Text(
+                    mensagemFalhaLembrete(e, 'Não foi possível desfazer.'),
+                  ),
+                ),
               );
             }
           },
@@ -257,9 +267,7 @@ class _LembretesPageState extends State<LembretesPage> {
         : _ativos.where((a) => a.status == _filtroStatus).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Lembretes · ${_nomeVeiculo ?? 'Veículo'}'),
-      ),
+      appBar: AppBar(title: Text('Lembretes · ${_nomeVeiculo ?? 'Veículo'}')),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('fab_novo_lembrete'),
         onPressed: () => _abrirCadastro(),
@@ -315,9 +323,8 @@ class _LembretesPageState extends State<LembretesPage> {
                             label: Text(s.rotulo),
                             selected: _filtroStatus == s,
                             onSelected: (_) => setState(
-                              () => _filtroStatus = _filtroStatus == s
-                                  ? null
-                                  : s,
+                              () =>
+                                  _filtroStatus = _filtroStatus == s ? null : s,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -383,11 +390,7 @@ class _LembretesPageState extends State<LembretesPage> {
                 ),
                 if (l.recorrente) ...[
                   const SizedBox(width: 8),
-                  const Icon(
-                    Icons.repeat,
-                    size: 16,
-                    color: Visual.secundario,
-                  ),
+                  const Icon(Icons.repeat, size: 16, color: Visual.secundario),
                 ],
                 const Spacer(),
                 IconButton(
@@ -455,11 +458,7 @@ class _LembretesPageState extends State<LembretesPage> {
           filhos: [
             Row(
               children: [
-                const Icon(
-                  Icons.check_circle,
-                  size: 18,
-                  color: Visual.sucesso,
-                ),
+                const Icon(Icons.check_circle, size: 18, color: Visual.sucesso),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

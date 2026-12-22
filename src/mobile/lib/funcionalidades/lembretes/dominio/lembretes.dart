@@ -103,6 +103,7 @@ class Lembrete extends DadosLembrete {
     this.odometroConclusaoKm,
     this.notificadoProximoEm,
     this.notificadoVencidoEm,
+    this.revisaoCriterios = 1,
   });
 
   final String id;
@@ -115,6 +116,9 @@ class Lembrete extends DadosLembrete {
   final int? odometroConclusaoKm;
   final DateTime? notificadoProximoEm;
   final DateTime? notificadoVencidoEm;
+
+  /// Revisão persistente de vigência (metadado técnico local; ver tabela).
+  final int revisaoCriterios;
 
   bool get concluido => concluidoEm != null;
 }

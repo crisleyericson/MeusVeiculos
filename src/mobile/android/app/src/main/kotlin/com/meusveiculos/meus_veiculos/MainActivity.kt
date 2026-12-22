@@ -93,6 +93,7 @@ class MainActivity : ArquivosActivity() {
                         dataMes = dataMes,
                         dataDia = dataDia,
                         horaMinutos = horaMinutos,
+                        revisao = (call.argument<Number>("revisaoCriterios"))?.toLong() ?: 0L,
                     )
                     result.success(ok)
                 }
@@ -110,6 +111,7 @@ class MainActivity : ArquivosActivity() {
                         geracaoSessao = geracao,
                         lembreteId = lembreteId,
                         estagio = estagio,
+                        revisao = (call.argument<Number>("revisaoCriterios"))?.toLong() ?: 0L,
                     )
                     result.success(resultado.codigo)
                 }
@@ -121,21 +123,131 @@ class MainActivity : ArquivosActivity() {
                 }
 
                 "cancelarTodas" -> {
-                    NotificacoesLembretesManager.cancelarTodas(applicationContext)
-                    result.success(null)
+                    // Propaga o resultado: cancelamento parcial NUNCA é sucesso.
+                    val ok = try {
+                        NotificacoesLembretesManager.cancelarTodas(applicationContext)
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    result.success(ok)
                 }
 
                 "limparEmissao" -> {
                     val escopo = call.argument<String>("escopoConta") ?: ""
                     val lembreteId = call.argument<String>("lembreteId") ?: ""
                     val estagio = call.argument<String>("estagio")
+                    val revisao = (call.argument<Number>("revisaoCriterios"))?.toLong()
                     val ok = NotificacoesLembretesManager.limparEmissao(
                         applicationContext,
                         escopo,
                         lembreteId,
                         estagio,
+                        revisao,
                     )
                     result.success(ok)
+                }
+
+                "iniciarTransicao" -> {
+                    val ok = NotificacoesLembretesManager.iniciarTransicao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        call.argument<String>("lembreteId") ?: "",
+                        (call.argument<Number>("revisaoPendente"))?.toLong() ?: 0L,
+                    )
+                    result.success(ok)
+                }
+
+                "autorizarRevisao" -> {
+                    val ok = NotificacoesLembretesManager.autorizarRevisao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        call.argument<String>("lembreteId") ?: "",
+                        (call.argument<Number>("revisao"))?.toLong() ?: 0L,
+                    )
+                    result.success(ok)
+                }
+
+                "sincronizarAutorizacoes" -> {
+                    val bruto = call.argument<Map<String, Any?>>("vigentes") ?: emptyMap()
+                    val vigentes = bruto.mapNotNull { (k, v) ->
+                        (v as? Number)?.toLong()?.let { k to it }
+                    }.toMap()
+                    val ok = NotificacoesLembretesManager.sincronizarAutorizacoes(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        vigentes,
+                    )
+                    result.success(ok)
+                }
+
+                "resolverIntencao" -> {
+                    val codigo = NotificacoesLembretesManager.resolverIntencao(
+                        applicationContext,
+                        call.argument<Int>("id") ?: -1,
+                        call.argument<Boolean>("descartar") ?: false,
+                    )
+                    result.success(codigo)
+                }
+
+                "iniciarRestauracao" -> result.success(
+                    NotificacoesLembretesManager.iniciarRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        (call.argument<Number>("geracaoSessao"))?.toLong() ?: 0L,
+                        call.argument<String>("token") ?: "",
+                        (call.argument<Number>("geracaoDrift"))?.toLong() ?: -1L,
+                    ),
+                )
+
+                "confirmarRestauracao" -> result.success(
+                    NotificacoesLembretesManager.confirmarRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        (call.argument<Number>("geracaoSessao"))?.toLong() ?: 0L,
+                        call.argument<String>("token") ?: "",
+                    ),
+                )
+
+                "liberarRestauracao" -> result.success(
+                    NotificacoesLembretesManager.liberarRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        (call.argument<Number>("geracaoSessao"))?.toLong() ?: 0L,
+                        call.argument<String>("token") ?: "",
+                    ),
+                )
+
+                "finalizarRestauracao" -> result.success(
+                    NotificacoesLembretesManager.finalizarRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        (call.argument<Number>("geracaoSessao"))?.toLong() ?: 0L,
+                        call.argument<String>("token") ?: "",
+                    ),
+                )
+
+                "cancelarRestauracao" -> result.success(
+                    NotificacoesLembretesManager.cancelarRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                        (call.argument<Number>("geracaoSessao"))?.toLong() ?: 0L,
+                        call.argument<String>("token") ?: "",
+                    ),
+                )
+
+                "obterRestauracao" -> result.success(
+                    NotificacoesLembretesManager.obterRestauracao(
+                        applicationContext,
+                        call.argument<String>("escopoConta") ?: "",
+                    ),
+                )
+
+                "ressincronizarRestauracoes" -> result.success(
+                    NotificacoesLembretesManager.ressincronizarRestauracoes(applicationContext),
+                )
+
+                "retomarPendencias" -> {
+                    result.success(NotificacoesLembretesManager.retomarPendencias(applicationContext))
                 }
 
                 "obterEstado" -> {

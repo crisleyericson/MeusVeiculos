@@ -5036,6 +5036,18 @@ class $LembretesTable extends Lembretes
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _revisaoCriteriosMeta = const VerificationMeta(
+    'revisaoCriterios',
+  );
+  @override
+  late final GeneratedColumn<int> revisaoCriterios = GeneratedColumn<int>(
+    'revisao_criterios',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5063,6 +5075,7 @@ class $LembretesTable extends Lembretes
     odometroConclusaoKm,
     notificadoProximoEm,
     notificadoVencidoEm,
+    revisaoCriterios,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5277,6 +5290,15 @@ class $LembretesTable extends Lembretes
         ),
       );
     }
+    if (data.containsKey('revisao_criterios')) {
+      context.handle(
+        _revisaoCriteriosMeta,
+        revisaoCriterios.isAcceptableOrUnknown(
+          data['revisao_criterios']!,
+          _revisaoCriteriosMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -5386,6 +5408,10 @@ class $LembretesTable extends Lembretes
         DriftSqlType.dateTime,
         data['${effectivePrefix}notificado_vencido_em'],
       ),
+      revisaoCriterios: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revisao_criterios'],
+      )!,
     );
   }
 
@@ -5433,6 +5459,13 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
   /// Marcadores anti-duplicidade de notificações por odômetro (L3).
   final DateTime? notificadoProximoEm;
   final DateTime? notificadoVencidoEm;
+
+  /// Revisão persistente de vigência do lembrete (metadado técnico local, não
+  /// exportado em backup). Monotônica e nunca reutilizada: incrementa a cada
+  /// mudança efetiva de critérios (data, hora, km, antecedências), conclusão,
+  /// exclusão ou reativação. Entregas, agendamentos e marcações `notificado*`
+  /// só valem para a revisão em que foram criados (A → B → A gera 3 revisões).
+  final int revisaoCriterios;
   const LembreteLinha({
     required this.id,
     this.issuer,
@@ -5459,6 +5492,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
     this.odometroConclusaoKm,
     this.notificadoProximoEm,
     this.notificadoVencidoEm,
+    required this.revisaoCriterios,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5526,6 +5560,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
     if (!nullToAbsent || notificadoVencidoEm != null) {
       map['notificado_vencido_em'] = Variable<DateTime>(notificadoVencidoEm);
     }
+    map['revisao_criterios'] = Variable<int>(revisaoCriterios);
     return map;
   }
 
@@ -5594,6 +5629,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
       notificadoVencidoEm: notificadoVencidoEm == null && nullToAbsent
           ? const Value.absent()
           : Value(notificadoVencidoEm),
+      revisaoCriterios: Value(revisaoCriterios),
     );
   }
 
@@ -5642,6 +5678,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
       notificadoVencidoEm: serializer.fromJson<DateTime?>(
         json['notificadoVencidoEm'],
       ),
+      revisaoCriterios: serializer.fromJson<int>(json['revisaoCriterios']),
     );
   }
   @override
@@ -5675,6 +5712,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
       'odometroConclusaoKm': serializer.toJson<int?>(odometroConclusaoKm),
       'notificadoProximoEm': serializer.toJson<DateTime?>(notificadoProximoEm),
       'notificadoVencidoEm': serializer.toJson<DateTime?>(notificadoVencidoEm),
+      'revisaoCriterios': serializer.toJson<int>(revisaoCriterios),
     };
   }
 
@@ -5704,6 +5742,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
     Value<int?> odometroConclusaoKm = const Value.absent(),
     Value<DateTime?> notificadoProximoEm = const Value.absent(),
     Value<DateTime?> notificadoVencidoEm = const Value.absent(),
+    int? revisaoCriterios,
   }) => LembreteLinha(
     id: id ?? this.id,
     issuer: issuer.present ? issuer.value : this.issuer,
@@ -5757,6 +5796,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
     notificadoVencidoEm: notificadoVencidoEm.present
         ? notificadoVencidoEm.value
         : this.notificadoVencidoEm,
+    revisaoCriterios: revisaoCriterios ?? this.revisaoCriterios,
   );
   LembreteLinha copyWithCompanion(LembretesCompanion data) {
     return LembreteLinha(
@@ -5821,6 +5861,9 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
       notificadoVencidoEm: data.notificadoVencidoEm.present
           ? data.notificadoVencidoEm.value
           : this.notificadoVencidoEm,
+      revisaoCriterios: data.revisaoCriterios.present
+          ? data.revisaoCriterios.value
+          : this.revisaoCriterios,
     );
   }
 
@@ -5851,7 +5894,8 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
           ..write('concluidoEm: $concluidoEm, ')
           ..write('odometroConclusaoKm: $odometroConclusaoKm, ')
           ..write('notificadoProximoEm: $notificadoProximoEm, ')
-          ..write('notificadoVencidoEm: $notificadoVencidoEm')
+          ..write('notificadoVencidoEm: $notificadoVencidoEm, ')
+          ..write('revisaoCriterios: $revisaoCriterios')
           ..write(')'))
         .toString();
   }
@@ -5883,6 +5927,7 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
     odometroConclusaoKm,
     notificadoProximoEm,
     notificadoVencidoEm,
+    revisaoCriterios,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -5912,7 +5957,8 @@ class LembreteLinha extends DataClass implements Insertable<LembreteLinha> {
           other.concluidoEm == this.concluidoEm &&
           other.odometroConclusaoKm == this.odometroConclusaoKm &&
           other.notificadoProximoEm == this.notificadoProximoEm &&
-          other.notificadoVencidoEm == this.notificadoVencidoEm);
+          other.notificadoVencidoEm == this.notificadoVencidoEm &&
+          other.revisaoCriterios == this.revisaoCriterios);
 }
 
 class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
@@ -5941,6 +5987,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
   final Value<int?> odometroConclusaoKm;
   final Value<DateTime?> notificadoProximoEm;
   final Value<DateTime?> notificadoVencidoEm;
+  final Value<int> revisaoCriterios;
   final Value<int> rowid;
   const LembretesCompanion({
     this.id = const Value.absent(),
@@ -5968,6 +6015,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
     this.odometroConclusaoKm = const Value.absent(),
     this.notificadoProximoEm = const Value.absent(),
     this.notificadoVencidoEm = const Value.absent(),
+    this.revisaoCriterios = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LembretesCompanion.insert({
@@ -5996,6 +6044,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
     this.odometroConclusaoKm = const Value.absent(),
     this.notificadoProximoEm = const Value.absent(),
     this.notificadoVencidoEm = const Value.absent(),
+    this.revisaoCriterios = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        veiculoId = Value(veiculoId),
@@ -6026,6 +6075,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
     Expression<int>? odometroConclusaoKm,
     Expression<DateTime>? notificadoProximoEm,
     Expression<DateTime>? notificadoVencidoEm,
+    Expression<int>? revisaoCriterios,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6061,6 +6111,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
         'notificado_proximo_em': notificadoProximoEm,
       if (notificadoVencidoEm != null)
         'notificado_vencido_em': notificadoVencidoEm,
+      if (revisaoCriterios != null) 'revisao_criterios': revisaoCriterios,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6091,6 +6142,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
     Value<int?>? odometroConclusaoKm,
     Value<DateTime?>? notificadoProximoEm,
     Value<DateTime?>? notificadoVencidoEm,
+    Value<int>? revisaoCriterios,
     Value<int>? rowid,
   }) {
     return LembretesCompanion(
@@ -6121,6 +6173,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
       odometroConclusaoKm: odometroConclusaoKm ?? this.odometroConclusaoKm,
       notificadoProximoEm: notificadoProximoEm ?? this.notificadoProximoEm,
       notificadoVencidoEm: notificadoVencidoEm ?? this.notificadoVencidoEm,
+      revisaoCriterios: revisaoCriterios ?? this.revisaoCriterios,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6211,6 +6264,9 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
         notificadoVencidoEm.value,
       );
     }
+    if (revisaoCriterios.present) {
+      map['revisao_criterios'] = Variable<int>(revisaoCriterios.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6245,6 +6301,7 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
           ..write('odometroConclusaoKm: $odometroConclusaoKm, ')
           ..write('notificadoProximoEm: $notificadoProximoEm, ')
           ..write('notificadoVencidoEm: $notificadoVencidoEm, ')
+          ..write('revisaoCriterios: $revisaoCriterios, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6347,17 +6404,17 @@ class $NotificacoesLembretesTable extends NotificacoesLembretes
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _assinaturaCriteriosMeta =
-      const VerificationMeta('assinaturaCriterios');
+  static const VerificationMeta _revisaoCriteriosMeta = const VerificationMeta(
+    'revisaoCriterios',
+  );
   @override
-  late final GeneratedColumn<String> assinaturaCriterios =
-      GeneratedColumn<String>(
-        'assinatura_criterios',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
+  late final GeneratedColumn<int> revisaoCriterios = GeneratedColumn<int>(
+    'revisao_criterios',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _tituloMeta = const VerificationMeta('titulo');
   @override
   late final GeneratedColumn<String> titulo = GeneratedColumn<String>(
@@ -6397,7 +6454,7 @@ class $NotificacoesLembretesTable extends NotificacoesLembretes
     agendadaPara,
     fusoHorario,
     offsetMinutos,
-    assinaturaCriterios,
+    revisaoCriterios,
     titulo,
     corpo,
     entregueEm,
@@ -6479,12 +6536,12 @@ class $NotificacoesLembretesTable extends NotificacoesLembretes
         ),
       );
     }
-    if (data.containsKey('assinatura_criterios')) {
+    if (data.containsKey('revisao_criterios')) {
       context.handle(
-        _assinaturaCriteriosMeta,
-        assinaturaCriterios.isAcceptableOrUnknown(
-          data['assinatura_criterios']!,
-          _assinaturaCriteriosMeta,
+        _revisaoCriteriosMeta,
+        revisaoCriterios.isAcceptableOrUnknown(
+          data['revisao_criterios']!,
+          _revisaoCriteriosMeta,
         ),
       );
     }
@@ -6550,9 +6607,9 @@ class $NotificacoesLembretesTable extends NotificacoesLembretes
         DriftSqlType.int,
         data['${effectivePrefix}offset_minutos'],
       ),
-      assinaturaCriterios: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}assinatura_criterios'],
+      revisaoCriterios: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revisao_criterios'],
       ),
       titulo: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -6599,10 +6656,9 @@ class NotificacaoLembreteLinha extends DataClass
   /// Offset UTC em minutos no momento do agendamento (detecta mudança de relógio/DST).
   final int? offsetMinutos;
 
-  /// Assinatura estável dos critérios (data, hora, km alvo e antecedências) vigente
-  /// quando a alocação foi criada. Nula em linhas legadas (tratadas como compatíveis).
-  /// Distingue publicações de critérios antigos da revisão atual do lembrete.
-  final String? assinaturaCriterios;
+  /// Revisão dos critérios (`lembretes.revisao_criterios`) vigente quando a
+  /// alocação foi criada. Nula ou diferente da revisão vigente = obsoleta.
+  final int? revisaoCriterios;
 
   /// Título e corpo agendados para detectar edição sem reagendar o que não mudou.
   final String? titulo;
@@ -6619,7 +6675,7 @@ class NotificacaoLembreteLinha extends DataClass
     this.agendadaPara,
     this.fusoHorario,
     this.offsetMinutos,
-    this.assinaturaCriterios,
+    this.revisaoCriterios,
     this.titulo,
     this.corpo,
     this.entregueEm,
@@ -6641,8 +6697,8 @@ class NotificacaoLembreteLinha extends DataClass
     if (!nullToAbsent || offsetMinutos != null) {
       map['offset_minutos'] = Variable<int>(offsetMinutos);
     }
-    if (!nullToAbsent || assinaturaCriterios != null) {
-      map['assinatura_criterios'] = Variable<String>(assinaturaCriterios);
+    if (!nullToAbsent || revisaoCriterios != null) {
+      map['revisao_criterios'] = Variable<int>(revisaoCriterios);
     }
     if (!nullToAbsent || titulo != null) {
       map['titulo'] = Variable<String>(titulo);
@@ -6672,9 +6728,9 @@ class NotificacaoLembreteLinha extends DataClass
       offsetMinutos: offsetMinutos == null && nullToAbsent
           ? const Value.absent()
           : Value(offsetMinutos),
-      assinaturaCriterios: assinaturaCriterios == null && nullToAbsent
+      revisaoCriterios: revisaoCriterios == null && nullToAbsent
           ? const Value.absent()
-          : Value(assinaturaCriterios),
+          : Value(revisaoCriterios),
       titulo: titulo == null && nullToAbsent
           ? const Value.absent()
           : Value(titulo),
@@ -6701,9 +6757,7 @@ class NotificacaoLembreteLinha extends DataClass
       agendadaPara: serializer.fromJson<DateTime?>(json['agendadaPara']),
       fusoHorario: serializer.fromJson<String?>(json['fusoHorario']),
       offsetMinutos: serializer.fromJson<int?>(json['offsetMinutos']),
-      assinaturaCriterios: serializer.fromJson<String?>(
-        json['assinaturaCriterios'],
-      ),
+      revisaoCriterios: serializer.fromJson<int?>(json['revisaoCriterios']),
       titulo: serializer.fromJson<String?>(json['titulo']),
       corpo: serializer.fromJson<String?>(json['corpo']),
       entregueEm: serializer.fromJson<DateTime?>(json['entregueEm']),
@@ -6721,7 +6775,7 @@ class NotificacaoLembreteLinha extends DataClass
       'agendadaPara': serializer.toJson<DateTime?>(agendadaPara),
       'fusoHorario': serializer.toJson<String?>(fusoHorario),
       'offsetMinutos': serializer.toJson<int?>(offsetMinutos),
-      'assinaturaCriterios': serializer.toJson<String?>(assinaturaCriterios),
+      'revisaoCriterios': serializer.toJson<int?>(revisaoCriterios),
       'titulo': serializer.toJson<String?>(titulo),
       'corpo': serializer.toJson<String?>(corpo),
       'entregueEm': serializer.toJson<DateTime?>(entregueEm),
@@ -6737,7 +6791,7 @@ class NotificacaoLembreteLinha extends DataClass
     Value<DateTime?> agendadaPara = const Value.absent(),
     Value<String?> fusoHorario = const Value.absent(),
     Value<int?> offsetMinutos = const Value.absent(),
-    Value<String?> assinaturaCriterios = const Value.absent(),
+    Value<int?> revisaoCriterios = const Value.absent(),
     Value<String?> titulo = const Value.absent(),
     Value<String?> corpo = const Value.absent(),
     Value<DateTime?> entregueEm = const Value.absent(),
@@ -6752,9 +6806,9 @@ class NotificacaoLembreteLinha extends DataClass
     offsetMinutos: offsetMinutos.present
         ? offsetMinutos.value
         : this.offsetMinutos,
-    assinaturaCriterios: assinaturaCriterios.present
-        ? assinaturaCriterios.value
-        : this.assinaturaCriterios,
+    revisaoCriterios: revisaoCriterios.present
+        ? revisaoCriterios.value
+        : this.revisaoCriterios,
     titulo: titulo.present ? titulo.value : this.titulo,
     corpo: corpo.present ? corpo.value : this.corpo,
     entregueEm: entregueEm.present ? entregueEm.value : this.entregueEm,
@@ -6781,9 +6835,9 @@ class NotificacaoLembreteLinha extends DataClass
       offsetMinutos: data.offsetMinutos.present
           ? data.offsetMinutos.value
           : this.offsetMinutos,
-      assinaturaCriterios: data.assinaturaCriterios.present
-          ? data.assinaturaCriterios.value
-          : this.assinaturaCriterios,
+      revisaoCriterios: data.revisaoCriterios.present
+          ? data.revisaoCriterios.value
+          : this.revisaoCriterios,
       titulo: data.titulo.present ? data.titulo.value : this.titulo,
       corpo: data.corpo.present ? data.corpo.value : this.corpo,
       entregueEm: data.entregueEm.present
@@ -6803,7 +6857,7 @@ class NotificacaoLembreteLinha extends DataClass
           ..write('agendadaPara: $agendadaPara, ')
           ..write('fusoHorario: $fusoHorario, ')
           ..write('offsetMinutos: $offsetMinutos, ')
-          ..write('assinaturaCriterios: $assinaturaCriterios, ')
+          ..write('revisaoCriterios: $revisaoCriterios, ')
           ..write('titulo: $titulo, ')
           ..write('corpo: $corpo, ')
           ..write('entregueEm: $entregueEm')
@@ -6821,7 +6875,7 @@ class NotificacaoLembreteLinha extends DataClass
     agendadaPara,
     fusoHorario,
     offsetMinutos,
-    assinaturaCriterios,
+    revisaoCriterios,
     titulo,
     corpo,
     entregueEm,
@@ -6838,7 +6892,7 @@ class NotificacaoLembreteLinha extends DataClass
           other.agendadaPara == this.agendadaPara &&
           other.fusoHorario == this.fusoHorario &&
           other.offsetMinutos == this.offsetMinutos &&
-          other.assinaturaCriterios == this.assinaturaCriterios &&
+          other.revisaoCriterios == this.revisaoCriterios &&
           other.titulo == this.titulo &&
           other.corpo == this.corpo &&
           other.entregueEm == this.entregueEm);
@@ -6854,7 +6908,7 @@ class NotificacoesLembretesCompanion
   final Value<DateTime?> agendadaPara;
   final Value<String?> fusoHorario;
   final Value<int?> offsetMinutos;
-  final Value<String?> assinaturaCriterios;
+  final Value<int?> revisaoCriterios;
   final Value<String?> titulo;
   final Value<String?> corpo;
   final Value<DateTime?> entregueEm;
@@ -6867,7 +6921,7 @@ class NotificacoesLembretesCompanion
     this.agendadaPara = const Value.absent(),
     this.fusoHorario = const Value.absent(),
     this.offsetMinutos = const Value.absent(),
-    this.assinaturaCriterios = const Value.absent(),
+    this.revisaoCriterios = const Value.absent(),
     this.titulo = const Value.absent(),
     this.corpo = const Value.absent(),
     this.entregueEm = const Value.absent(),
@@ -6881,7 +6935,7 @@ class NotificacoesLembretesCompanion
     this.agendadaPara = const Value.absent(),
     this.fusoHorario = const Value.absent(),
     this.offsetMinutos = const Value.absent(),
-    this.assinaturaCriterios = const Value.absent(),
+    this.revisaoCriterios = const Value.absent(),
     this.titulo = const Value.absent(),
     this.corpo = const Value.absent(),
     this.entregueEm = const Value.absent(),
@@ -6898,7 +6952,7 @@ class NotificacoesLembretesCompanion
     Expression<DateTime>? agendadaPara,
     Expression<String>? fusoHorario,
     Expression<int>? offsetMinutos,
-    Expression<String>? assinaturaCriterios,
+    Expression<int>? revisaoCriterios,
     Expression<String>? titulo,
     Expression<String>? corpo,
     Expression<DateTime>? entregueEm,
@@ -6912,8 +6966,7 @@ class NotificacoesLembretesCompanion
       if (agendadaPara != null) 'agendada_para': agendadaPara,
       if (fusoHorario != null) 'fuso_horario': fusoHorario,
       if (offsetMinutos != null) 'offset_minutos': offsetMinutos,
-      if (assinaturaCriterios != null)
-        'assinatura_criterios': assinaturaCriterios,
+      if (revisaoCriterios != null) 'revisao_criterios': revisaoCriterios,
       if (titulo != null) 'titulo': titulo,
       if (corpo != null) 'corpo': corpo,
       if (entregueEm != null) 'entregue_em': entregueEm,
@@ -6929,7 +6982,7 @@ class NotificacoesLembretesCompanion
     Value<DateTime?>? agendadaPara,
     Value<String?>? fusoHorario,
     Value<int?>? offsetMinutos,
-    Value<String?>? assinaturaCriterios,
+    Value<int?>? revisaoCriterios,
     Value<String?>? titulo,
     Value<String?>? corpo,
     Value<DateTime?>? entregueEm,
@@ -6943,7 +6996,7 @@ class NotificacoesLembretesCompanion
       agendadaPara: agendadaPara ?? this.agendadaPara,
       fusoHorario: fusoHorario ?? this.fusoHorario,
       offsetMinutos: offsetMinutos ?? this.offsetMinutos,
-      assinaturaCriterios: assinaturaCriterios ?? this.assinaturaCriterios,
+      revisaoCriterios: revisaoCriterios ?? this.revisaoCriterios,
       titulo: titulo ?? this.titulo,
       corpo: corpo ?? this.corpo,
       entregueEm: entregueEm ?? this.entregueEm,
@@ -6977,8 +7030,8 @@ class NotificacoesLembretesCompanion
     if (offsetMinutos.present) {
       map['offset_minutos'] = Variable<int>(offsetMinutos.value);
     }
-    if (assinaturaCriterios.present) {
-      map['assinatura_criterios'] = Variable<String>(assinaturaCriterios.value);
+    if (revisaoCriterios.present) {
+      map['revisao_criterios'] = Variable<int>(revisaoCriterios.value);
     }
     if (titulo.present) {
       map['titulo'] = Variable<String>(titulo.value);
@@ -7003,7 +7056,7 @@ class NotificacoesLembretesCompanion
           ..write('agendadaPara: $agendadaPara, ')
           ..write('fusoHorario: $fusoHorario, ')
           ..write('offsetMinutos: $offsetMinutos, ')
-          ..write('assinaturaCriterios: $assinaturaCriterios, ')
+          ..write('revisaoCriterios: $revisaoCriterios, ')
           ..write('titulo: $titulo, ')
           ..write('corpo: $corpo, ')
           ..write('entregueEm: $entregueEm')
@@ -9698,6 +9751,7 @@ typedef $$LembretesTableCreateCompanionBuilder = LembretesCompanion Function({
   Value<int?> odometroConclusaoKm,
   Value<DateTime?> notificadoProximoEm,
   Value<DateTime?> notificadoVencidoEm,
+  Value<int> revisaoCriterios,
   Value<int> rowid,
 });
 typedef $$LembretesTableUpdateCompanionBuilder = LembretesCompanion Function({
@@ -9726,6 +9780,7 @@ typedef $$LembretesTableUpdateCompanionBuilder = LembretesCompanion Function({
   Value<int?> odometroConclusaoKm,
   Value<DateTime?> notificadoProximoEm,
   Value<DateTime?> notificadoVencidoEm,
+  Value<int> revisaoCriterios,
   Value<int> rowid,
 });
 
@@ -9860,6 +9915,11 @@ class $$LembretesTableFilterComposer
 
   ColumnFilters<DateTime> get notificadoVencidoEm => $composableBuilder(
     column: $table.notificadoVencidoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9997,6 +10057,11 @@ class $$LembretesTableOrderingComposer
     column: $table.notificadoVencidoEm,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LembretesTableAnnotationComposer
@@ -10118,6 +10183,11 @@ class $$LembretesTableAnnotationComposer
     column: $table.notificadoVencidoEm,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
+    builder: (column) => column,
+  );
 }
 
 class $$LembretesTableTableManager
@@ -10176,6 +10246,7 @@ class $$LembretesTableTableManager
                 Value<int?> odometroConclusaoKm = const Value.absent(),
                 Value<DateTime?> notificadoProximoEm = const Value.absent(),
                 Value<DateTime?> notificadoVencidoEm = const Value.absent(),
+                Value<int> revisaoCriterios = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LembretesCompanion(
                 id: id,
@@ -10203,6 +10274,7 @@ class $$LembretesTableTableManager
                 odometroConclusaoKm: odometroConclusaoKm,
                 notificadoProximoEm: notificadoProximoEm,
                 notificadoVencidoEm: notificadoVencidoEm,
+                revisaoCriterios: revisaoCriterios,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10232,6 +10304,7 @@ class $$LembretesTableTableManager
                 Value<int?> odometroConclusaoKm = const Value.absent(),
                 Value<DateTime?> notificadoProximoEm = const Value.absent(),
                 Value<DateTime?> notificadoVencidoEm = const Value.absent(),
+                Value<int> revisaoCriterios = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LembretesCompanion.insert(
                 id: id,
@@ -10259,6 +10332,7 @@ class $$LembretesTableTableManager
                 odometroConclusaoKm: odometroConclusaoKm,
                 notificadoProximoEm: notificadoProximoEm,
                 notificadoVencidoEm: notificadoVencidoEm,
+                revisaoCriterios: revisaoCriterios,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10305,7 +10379,7 @@ typedef $$NotificacoesLembretesTableCreateCompanionBuilder =
       Value<DateTime?> agendadaPara,
       Value<String?> fusoHorario,
       Value<int?> offsetMinutos,
-      Value<String?> assinaturaCriterios,
+      Value<int?> revisaoCriterios,
       Value<String?> titulo,
       Value<String?> corpo,
       Value<DateTime?> entregueEm,
@@ -10320,7 +10394,7 @@ typedef $$NotificacoesLembretesTableUpdateCompanionBuilder =
       Value<DateTime?> agendadaPara,
       Value<String?> fusoHorario,
       Value<int?> offsetMinutos,
-      Value<String?> assinaturaCriterios,
+      Value<int?> revisaoCriterios,
       Value<String?> titulo,
       Value<String?> corpo,
       Value<DateTime?> entregueEm,
@@ -10375,8 +10449,8 @@ class $$NotificacoesLembretesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get assinaturaCriterios => $composableBuilder(
-    column: $table.assinaturaCriterios,
+  ColumnFilters<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10445,8 +10519,8 @@ class $$NotificacoesLembretesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get assinaturaCriterios => $composableBuilder(
-    column: $table.assinaturaCriterios,
+  ColumnOrderings<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -10509,8 +10583,8 @@ class $$NotificacoesLembretesTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get assinaturaCriterios => $composableBuilder(
-    column: $table.assinaturaCriterios,
+  GeneratedColumn<int> get revisaoCriterios => $composableBuilder(
+    column: $table.revisaoCriterios,
     builder: (column) => column,
   );
 
@@ -10580,7 +10654,7 @@ class $$NotificacoesLembretesTableTableManager
                 Value<DateTime?> agendadaPara = const Value.absent(),
                 Value<String?> fusoHorario = const Value.absent(),
                 Value<int?> offsetMinutos = const Value.absent(),
-                Value<String?> assinaturaCriterios = const Value.absent(),
+                Value<int?> revisaoCriterios = const Value.absent(),
                 Value<String?> titulo = const Value.absent(),
                 Value<String?> corpo = const Value.absent(),
                 Value<DateTime?> entregueEm = const Value.absent(),
@@ -10593,7 +10667,7 @@ class $$NotificacoesLembretesTableTableManager
                 agendadaPara: agendadaPara,
                 fusoHorario: fusoHorario,
                 offsetMinutos: offsetMinutos,
-                assinaturaCriterios: assinaturaCriterios,
+                revisaoCriterios: revisaoCriterios,
                 titulo: titulo,
                 corpo: corpo,
                 entregueEm: entregueEm,
@@ -10608,7 +10682,7 @@ class $$NotificacoesLembretesTableTableManager
                 Value<DateTime?> agendadaPara = const Value.absent(),
                 Value<String?> fusoHorario = const Value.absent(),
                 Value<int?> offsetMinutos = const Value.absent(),
-                Value<String?> assinaturaCriterios = const Value.absent(),
+                Value<int?> revisaoCriterios = const Value.absent(),
                 Value<String?> titulo = const Value.absent(),
                 Value<String?> corpo = const Value.absent(),
                 Value<DateTime?> entregueEm = const Value.absent(),
@@ -10621,7 +10695,7 @@ class $$NotificacoesLembretesTableTableManager
                 agendadaPara: agendadaPara,
                 fusoHorario: fusoHorario,
                 offsetMinutos: offsetMinutos,
-                assinaturaCriterios: assinaturaCriterios,
+                revisaoCriterios: revisaoCriterios,
                 titulo: titulo,
                 corpo: corpo,
                 entregueEm: entregueEm,

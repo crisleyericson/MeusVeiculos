@@ -278,126 +278,130 @@ class RegistrosLocais {
     DadosAbastecimento dados, {
     String? id,
     bool confirmouDuplicidade = false,
-  }) => _banco.transaction(() async {
-    await exigirVeiculo(veiculoId);
-    final data = normalizarDataHora(dados.dataHora);
-    if (dados.quantidadeMilesimos <= 0 ||
-        dados.precoMilesimos <= 0 ||
-        dados.totalCentavos <= 0) {
-      throw const RegistroInvalido('Informe quantidade, preço e total.');
-    }
-    final tabela = _banco.abastecimentos;
-    final anterior = id == null
-        ? null
-        : await (_banco.select(tabela)..where(
-                (t) =>
-                    t.id.equals(id) &
-                    t.veiculoId.equals(veiculoId) &
-                    t.excluidoEm.isNull() &
-                    _veiculos.escopoDe(t.issuer, t.subject),
-              ))
-              .getSingleOrNull();
-    if (id != null && anterior == null) {
-      throw const RegistroInvalido('Abastecimento não encontrado.');
-    }
-    if (anterior?.combustivel != dados.combustivel.name) {
-      final compativeis =
-          await (_banco.select(_banco.veiculoCombustiveis)..where(
-                (t) =>
-                    t.veiculoId.equals(veiculoId) &
-                    t.combustivel.equals(dados.combustivel.name) &
-                    t.excluidoEm.isNull(),
-              ))
-              .get();
-      if (compativeis.isEmpty) {
-        throw const RegistroInvalido('Combustível não compatível.');
-      }
-    }
+  }) => _banco
+      .transaction(() async {
+        await exigirVeiculo(veiculoId);
+        final data = normalizarDataHora(dados.dataHora);
+        if (dados.quantidadeMilesimos <= 0 ||
+            dados.precoMilesimos <= 0 ||
+            dados.totalCentavos <= 0) {
+          throw const RegistroInvalido('Informe quantidade, preço e total.');
+        }
+        final tabela = _banco.abastecimentos;
+        final anterior = id == null
+            ? null
+            : await (_banco.select(tabela)..where(
+                    (t) =>
+                        t.id.equals(id) &
+                        t.veiculoId.equals(veiculoId) &
+                        t.excluidoEm.isNull() &
+                        _veiculos.escopoDe(t.issuer, t.subject),
+                  ))
+                  .getSingleOrNull();
+        if (id != null && anterior == null) {
+          throw const RegistroInvalido('Abastecimento não encontrado.');
+        }
+        if (anterior?.combustivel != dados.combustivel.name) {
+          final compativeis =
+              await (_banco.select(_banco.veiculoCombustiveis)..where(
+                    (t) =>
+                        t.veiculoId.equals(veiculoId) &
+                        t.combustivel.equals(dados.combustivel.name) &
+                        t.excluidoEm.isNull(),
+                  ))
+                  .get();
+          if (compativeis.isEmpty) {
+            throw const RegistroInvalido('Combustível não compatível.');
+          }
+        }
 
-    final leitura = id == null
-        ? null
-        : await (_banco.select(
-            _banco.leiturasOdometro,
-          )..where((t) => t.abastecimentoId.equals(id))).getSingleOrNull();
-    final motivo = textoOpcional(dados.motivoCorrecao);
+        final leitura = id == null
+            ? null
+            : await (_banco.select(
+                _banco.leiturasOdometro,
+              )..where((t) => t.abastecimentoId.equals(id))).getSingleOrNull();
+        final motivo = textoOpcional(dados.motivoCorrecao);
 
-    // Editar outro campo não reavalia a duplicidade de um registro já aceito.
-    final chaveMudou =
-        anterior == null ||
-        leitura?.km != dados.km ||
-        anterior.combustivel != dados.combustivel.name ||
-        anterior.totalCentavos != dados.totalCentavos ||
-        inicioDoDia(anterior.dataHora) != inicioDoDia(data);
-    if (!confirmouDuplicidade && chaveMudou) {
-      final igual = (await listarAbastecimentos(veiculoId))
-          .where(
-            (a) =>
-                a.id != id &&
-                a.km == dados.km &&
-                a.combustivel == dados.combustivel &&
-                a.totalCentavos == dados.totalCentavos &&
-                inicioDoDia(a.dataHora) == inicioDoDia(data),
-          )
-          .firstOrNull;
-      if (igual != null) throw PossivelDuplicidade(igual);
-    }
-    // Editar outro campo não reavalia uma leitura já aceita.
-    if (leitura == null || leitura.km != dados.km || leitura.dataHora != data) {
-      await validarLeitura(
-        veiculoId,
-        dados.km,
-        data,
-        motivoCorrecao: motivo,
-        ignorarId: leitura?.id,
-      );
-    }
-
-    final registro = id ?? gerarIdOpaco();
-    final agora = _agora();
-    final valores = AbastecimentosCompanion(
-      dataHora: Value(data),
-      combustivel: Value(dados.combustivel.name),
-      quantidadeMilesimos: Value(dados.quantidadeMilesimos),
-      precoMilesimos: Value(dados.precoMilesimos),
-      totalCentavos: Value(dados.totalCentavos),
-      tanqueCheio: Value(dados.tanqueCheio),
-      esqueceuAnterior: Value(dados.esqueceuAnterior),
-      postoId: Value(dados.postoId),
-      observacao: Value(textoOpcional(dados.observacao)),
-      atualizadoEm: Value(agora),
-    );
-    if (id == null) {
-      await _banco
-          .into(tabela)
-          .insert(
-            valores.copyWith(
-              id: Value(registro),
-              veiculoId: Value(veiculoId),
-              issuer: Value(_veiculos.issuer),
-              subject: Value(_veiculos.subject),
-            ),
+        // Editar outro campo não reavalia a duplicidade de um registro já aceito.
+        final chaveMudou =
+            anterior == null ||
+            leitura?.km != dados.km ||
+            anterior.combustivel != dados.combustivel.name ||
+            anterior.totalCentavos != dados.totalCentavos ||
+            inicioDoDia(anterior.dataHora) != inicioDoDia(data);
+        if (!confirmouDuplicidade && chaveMudou) {
+          final igual = (await listarAbastecimentos(veiculoId))
+              .where(
+                (a) =>
+                    a.id != id &&
+                    a.km == dados.km &&
+                    a.combustivel == dados.combustivel &&
+                    a.totalCentavos == dados.totalCentavos &&
+                    inicioDoDia(a.dataHora) == inicioDoDia(data),
+              )
+              .firstOrNull;
+          if (igual != null) throw PossivelDuplicidade(igual);
+        }
+        // Editar outro campo não reavalia uma leitura já aceita.
+        if (leitura == null ||
+            leitura.km != dados.km ||
+            leitura.dataHora != data) {
+          await validarLeitura(
+            veiculoId,
+            dados.km,
+            data,
+            motivoCorrecao: motivo,
+            ignorarId: leitura?.id,
           );
-    } else {
-      await (_banco.update(
-        tabela,
-      )..where((t) => t.id.equals(id))).write(valores);
-    }
+        }
 
-    await gravarLeituraVinculada(
-      leitura,
-      veiculoId: veiculoId,
-      data: data,
-      km: dados.km,
-      motivo: motivo,
-      agora: agora,
-      origem: OrigemLeitura.abastecimento,
-      abastecimentoId: registro,
-    );
-    return registro;
-  }).then((registro) async {
-    await notificarOdometroAlterado(veiculoId);
-    return registro;
-  });
+        final registro = id ?? gerarIdOpaco();
+        final agora = _agora();
+        final valores = AbastecimentosCompanion(
+          dataHora: Value(data),
+          combustivel: Value(dados.combustivel.name),
+          quantidadeMilesimos: Value(dados.quantidadeMilesimos),
+          precoMilesimos: Value(dados.precoMilesimos),
+          totalCentavos: Value(dados.totalCentavos),
+          tanqueCheio: Value(dados.tanqueCheio),
+          esqueceuAnterior: Value(dados.esqueceuAnterior),
+          postoId: Value(dados.postoId),
+          observacao: Value(textoOpcional(dados.observacao)),
+          atualizadoEm: Value(agora),
+        );
+        if (id == null) {
+          await _banco
+              .into(tabela)
+              .insert(
+                valores.copyWith(
+                  id: Value(registro),
+                  veiculoId: Value(veiculoId),
+                  issuer: Value(_veiculos.issuer),
+                  subject: Value(_veiculos.subject),
+                ),
+              );
+        } else {
+          await (_banco.update(
+            tabela,
+          )..where((t) => t.id.equals(id))).write(valores);
+        }
+
+        await gravarLeituraVinculada(
+          leitura,
+          veiculoId: veiculoId,
+          data: data,
+          km: dados.km,
+          motivo: motivo,
+          agora: agora,
+          origem: OrigemLeitura.abastecimento,
+          abastecimentoId: registro,
+        );
+        return registro;
+      })
+      .then((registro) async {
+        await notificarOdometroAlterado(veiculoId);
+        return registro;
+      });
 
   Future<void> excluirAbastecimento(String id) => _marcarExclusao(id, _agora());
 
