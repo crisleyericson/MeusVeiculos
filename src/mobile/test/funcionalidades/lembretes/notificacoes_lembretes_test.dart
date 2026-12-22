@@ -70,6 +70,7 @@ class _AgendadorFake implements AgendadorNotificacoes {
   int geracaoSessao = 0;
   bool autorizado = false;
   bool limpezaPendente = false;
+  bool reconstrucaoPendente = false;
 
   final agendadas = <int, _RegistroFake>{};
   final entregues = <int, _RegistroFake>{};
@@ -289,6 +290,11 @@ class _AgendadorFake implements AgendadorNotificacoes {
   }
 
   @override
+  Future<void> definirReconstrucaoPendente(bool pendente) async {
+    reconstrucaoPendente = pendente;
+  }
+
+  @override
   Future<EstadoAgendador> obterEstado() async {
     if (falhar) throw StateError('erro simulado');
     return EstadoAgendador(
@@ -296,6 +302,7 @@ class _AgendadorFake implements AgendadorNotificacoes {
       geracaoSessao: geracaoSessao,
       autorizado: autorizado,
       limpezaPendente: limpezaPendente,
+      reconstrucaoPendente: reconstrucaoPendente,
       agendadosPendentesIds: {
         for (final r in agendadas.values)
           if (r.entregueEm == null) r.id,
@@ -973,6 +980,73 @@ void main() {
         expect(idNotificacaoAndroidValido(novoId), isTrue);
         expect(idsAntes.contains(novoId), isFalse);
       }
+      expect(agendador.reconstrucaoPendente, isFalse);
+    },
+  );
+
+  test(
+    'pendência de reconstrução pós-restauração persiste entre reinicializações do serviço',
+    () async {
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Alinhamento',
+          dataAlvo: DateTime(2027, 6, 1),
+          antecedenciaDias: 7,
+        ),
+      );
+      await servico.reconciliarTodas();
+      final idsAntes = agendador.agendadas.keys.toSet();
+
+      agendador.falharAgendar = true;
+      await servico.reconstruirAposRestauracao();
+      expect(agendador.reconstrucaoPendente, isTrue);
+
+      // Simula reinicialização do app com nova instância de serviço e coordenador.
+      agendador.falharAgendar = false;
+      final novoServico = ServicoNotificacoesLembretes(
+        lembretes,
+        agendador,
+        agora: () => DateTime(2026, 12, 22, 12),
+        fusoHorario: _ProvedorFusoFake('America/Sao_Paulo'),
+        coordenador: CoordenadorSessaoNotificacoes(),
+      );
+      await novoServico.reconciliarTodas();
+      expect(agendador.reconstrucaoPendente, isFalse);
+      expect(agendador.agendadas, hasLength(2));
+      for (final id in agendador.agendadas.keys) {
+        expect(idsAntes.contains(id), isFalse);
+      }
+    },
+  );
+
+  test(
+    'coordenador não executa ação quando ativarSessao falha e não duplica ação em exceção',
+    () async {
+      final coord = CoordenadorSessaoNotificacoes();
+      coord.ativarEscopo('');
+
+      // 1. Falha de ativarSessao (exceção) -> fail-closed, ação NÃO executa.
+      agendador.falhar = true;
+      var execucoes = 0;
+      final resFalha = await coord.executar('', agendador, (_, _) async {
+        execucoes++;
+        return 'ok';
+      });
+      expect(resFalha, isNull);
+      expect(execucoes, 0);
+
+      // 2. Exceção lançada pela própria ação -> executa exatamente UMA vez.
+      agendador.falhar = false;
+      var tentativas = 0;
+      await expectLater(
+        () => coord.executar('', agendador, (_, _) async {
+          tentativas++;
+          throw StateError('erro interno da ação');
+        }),
+        throwsA(isA<StateError>()),
+      );
+      expect(tentativas, 1);
     },
   );
 }

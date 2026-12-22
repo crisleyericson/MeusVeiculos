@@ -108,6 +108,65 @@ void main() {
         return;
       }
 
+      if (modoReboot == 'preparar_ativo') {
+        // Agenda em conta autenticada e mantém a sessão ATIVA antes do reboot real.
+        await agendador.cancelarTodas();
+        final banco = BancoLocal.comExecutor(NativeDatabase.memory());
+        addTearDown(banco.close);
+        final coord = CoordenadorSessaoNotificacoes();
+        final repoA = VeiculoRepositorioLocal(
+          banco,
+          issuer: 'https://conta.exemplo',
+          subject: 'usuario-reboot-ativo',
+        );
+        final regA = RegistrosLocais(repoA, agora: () => DateTime(2026, 12, 22, 12));
+        final lembA = LembretesLocais(regA);
+        final servA = ServicoNotificacoesLembretes(
+          lembA,
+          agendador,
+          agora: () => DateTime(2026, 12, 22, 12),
+          fusoHorario: provedorFuso,
+          coordenador: coord,
+        );
+        final vId = await repoA.cadastrar(
+          CadastroVeiculo(
+            apelido: 'Carro Reboot Ativo',
+            marca: 'Fiat',
+            modelo: 'Pulse',
+            ano: 2024,
+            placaNormalizada: 'RBA1A23',
+            odometroInicialKm: 10000,
+          ),
+        );
+        await lembA.salvar(
+          vId,
+          DadosLembrete(
+            titulo: 'Lembrete sessao ativa',
+            dataAlvo: DateTime(2027, 6, 1),
+            antecedenciaDias: 7,
+          ),
+        );
+        coord.ativarEscopo(servA.escopoConta);
+        await servA.reconciliarTodas();
+        final antes = await agendador.obterEstado();
+        expect(antes.autorizado, isTrue);
+        expect(antes.limpezaPendente, isFalse);
+        expect(antes.agendadosPendentesIds, hasLength(2));
+        return;
+      }
+
+      if (modoReboot == 'verificar_pos_reboot_ativo') {
+        // Após reboot real com sessão ativa, o LembreteBootReceiver deve manter
+        // a sessão autorizada e os 2 agendamentos válidos preservados/reagendados.
+        final estado = await agendador.obterEstado();
+        expect(estado.autorizado, isTrue);
+        expect(estado.limpezaPendente, isFalse);
+        expect(estado.agendadosPendentesIds, hasLength(2));
+        // Limpa ao final para não deixar alarmes residuais no emulador.
+        await agendador.invalidarSessao(escopoAnterior: estado.escopoAtivo, proximoEscopo: null);
+        return;
+      }
+
       await agendador.cancelarTodas();
 
       // 1. Fuso horário IANA real obtido via canal nativo Android.

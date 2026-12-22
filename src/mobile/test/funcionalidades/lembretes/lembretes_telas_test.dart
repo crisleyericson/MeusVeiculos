@@ -69,6 +69,9 @@ class _AgendadorMudo implements AgendadorNotificacoes {
   }) async {}
 
   @override
+  Future<void> definirReconstrucaoPendente(bool pendente) async {}
+
+  @override
   Future<EstadoAgendador> obterEstado() async => const EstadoAgendador(
     escopoAtivo: '',
     geracaoSessao: 1,

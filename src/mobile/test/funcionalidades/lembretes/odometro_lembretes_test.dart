@@ -103,6 +103,9 @@ class _AgendadorGravador implements AgendadorNotificacoes {
   }) async {}
 
   @override
+  Future<void> definirReconstrucaoPendente(bool pendente) async {}
+
+  @override
   Future<EstadoAgendador> obterEstado() async => EstadoAgendador(
     escopoAtivo: _escopo,
     geracaoSessao: _geracao,
