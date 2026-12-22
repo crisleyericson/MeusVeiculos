@@ -114,6 +114,11 @@ List<GastoMensal> serieMensal(
 ) {
   late DateTime primeiro;
   late DateTime ultimo;
+  // No personalizado, meses parciais só contam os registros do intervalo.
+  if (periodo.tipo == TipoPeriodo.personalizado) {
+    abastecimentos = abastecimentos.where((a) => periodo.contem(a.dataHora));
+    manutencoes = manutencoes.where((m) => periodo.contem(m.dataHora));
+  }
   switch (periodo.tipo) {
     case TipoPeriodo.mensal:
       ultimo = periodo.inicio;
@@ -239,6 +244,7 @@ class Indicadores {
     required this.intervalos,
     required this.consumo,
     required this.consumoSemAtipicos,
+    required this.temAtipicos,
     required this.motivoConsumoIndisponivel,
     required this.custo,
   });
@@ -255,6 +261,10 @@ class Indicadores {
 
   /// Média alternativa (R8); nula sem atípicos ou sem intervalos restantes.
   final ResumoConsumo? consumoSemAtipicos;
+
+  /// Algum intervalo do período é possível atípico. Com todos atípicos, a
+  /// média alternativa não existe (não há intervalos restantes).
+  final bool temAtipicos;
   final String? motivoConsumoIndisponivel;
   final CustoPorKm custo;
 }
@@ -290,16 +300,16 @@ Indicadores calcularIndicadores(
         : 'Sem dois tanques cheios consecutivos válidos no período. '
               'Intervalos com GNV ou “esqueci o anterior” são ignorados.';
   }
-  final alternativa = atipicos.quantidade == 0
-      ? null
-      : atipicos.semAtipicos(intervalos);
+  final temAtipicos = intervalos.any(atipicos.atipico);
+  final alternativa = temAtipicos ? atipicos.semAtipicos(intervalos) : null;
   return Indicadores(
     periodo: periodo,
     gastos: gastos,
     distancia: distancia,
     intervalos: intervalos,
     consumo: consumo,
-    consumoSemAtipicos: intervalos.any(atipicos.atipico) ? alternativa : null,
+    consumoSemAtipicos: temAtipicos ? alternativa : null,
+    temAtipicos: temAtipicos,
     motivoConsumoIndisponivel: motivo,
     custo: CustoPorKm.de(gastos, distancia),
   );
@@ -346,8 +356,10 @@ class Relatorio {
   final bool ignoraAtipicos;
 
   /// Média exibida: a padrão ou, a pedido, a alternativa (R8).
-  ResumoConsumo? get consumoExibido =>
-      ignoraAtipicos && atual.consumoSemAtipicos != null
+  ///
+  /// Ignorando atípicos num período que os tem, nunca recai na média padrão:
+  /// sem intervalos restantes, o resultado é nulo (indisponível).
+  ResumoConsumo? get consumoExibido => ignoraAtipicos && atual.temAtipicos
       ? atual.consumoSemAtipicos
       : atual.consumo;
 }

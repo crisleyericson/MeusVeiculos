@@ -128,15 +128,24 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
   Future<void> _escolherIntervalo() async {
     final agora = _agora;
     final hoje = DateTime(agora.year, agora.month, agora.day);
+    final primeiro = DateTime(2000);
     final atual = _periodo;
+    // "Tudo" (1900–9999) e qualquer intervalo fora de [primeiro, hoje] são
+    // ajustados: o seletor falha se o intervalo inicial sair dos limites.
+    final tudo = atual.tipo == TipoPeriodo.tudo;
+    final inicio = tudo
+        ? DateTime(hoje.year, hoje.month)
+        : (atual.inicio.isBefore(primeiro)
+              ? primeiro
+              : (atual.inicio.isAfter(hoje) ? hoje : atual.inicio));
+    final fim = tudo || atual.fimExclusivo.isAfter(agora)
+        ? hoje
+        : (atual.ultimoDia.isBefore(inicio) ? inicio : atual.ultimoDia);
     final r = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2000),
+      firstDate: primeiro,
       lastDate: hoje,
-      initialDateRange: DateTimeRange(
-        start: atual.inicio.isAfter(hoje) ? hoje : atual.inicio,
-        end: atual.fimExclusivo.isAfter(agora) ? hoje : atual.ultimoDia,
-      ),
+      initialDateRange: DateTimeRange(start: inicio, end: fim),
       helpText: 'Período do relatório',
       saveText: 'Aplicar',
     );
@@ -380,17 +389,21 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
     final a = r.atual;
     final ref = r.referencia;
     final consumo = r.consumoExibido;
-    final alternativa = r.ignoraAtipicos && a.consumoSemAtipicos != null;
+    final alternativa = r.ignoraAtipicos && a.temAtipicos;
     String km(int d) => '${formatarDecimal(d, 1)} km/L';
     final refConsumo = ref == null
         ? null
-        : (alternativa ? ref.consumoSemAtipicos ?? ref.consumo : ref.consumo);
+        : (alternativa && ref.temAtipicos
+              ? ref.consumoSemAtipicos
+              : ref.consumo);
     return [
       ParDeCartoes(
         primeiro: consumo == null
             ? IndicadorIndisponivel(
                 titulo: 'Consumo médio',
-                motivo: a.motivoConsumoIndisponivel ?? 'Indisponível.',
+                motivo: alternativa
+                    ? 'Todos os intervalos do período são possíveis atípicos: sem média alternativa. Desative a opção para ver a média padrão.'
+                    : a.motivoConsumoIndisponivel ?? 'Indisponível.',
               )
             : Indicador(
                 titulo: alternativa
@@ -593,7 +606,7 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
               valores: [
                 for (final p in od)
                   (
-                    '${formatarData(p.leitura.dataHora)}${p.correcao ? ' · correção' : ''}',
+                    '${formatarData(p.leitura.dataHora)}${p.correcao ? ' · correção${p.leitura.motivoCorrecao!.trim().isEmpty ? '' : ': ${p.leitura.motivoCorrecao}'}' : ''}',
                     formatarOdometro(p.leitura.km),
                   ),
               ],

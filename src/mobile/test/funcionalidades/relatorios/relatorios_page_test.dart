@@ -233,6 +233,42 @@ void main() {
     semantica.dispose();
   });
 
+  testWidgets('"Personalizado" abre o seletor a partir de "Tudo"', (
+    tester,
+  ) async {
+    await popularVeiculoFicticio(registros, carro);
+    await abrir(tester);
+    await tester.tap(find.byKey(const Key('relatorios_periodo_tudo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('relatorios_periodo_personalizado')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Período do relatório'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(chaveRelatoriosPage), findsOneWidget);
+  });
+
+  testWidgets('"Ver valores" do odômetro traz o motivo da correção', (
+    tester,
+  ) async {
+    await popularVeiculoFicticio(registros, carro);
+    await registros.registrarLeitura(
+      carro,
+      km: 15000,
+      dataHora: DateTime(2026, 12, 20, 9),
+      motivoCorrecao: 'painel trocado',
+    );
+    await abrirCom(tester, const Size(800, 6000), 1.0);
+    final expansores = find.text('Ver valores');
+    for (var i = 0; i < expansores.evaluate().length; i++) {
+      await tester.ensureVisible(expansores.at(i));
+      await tester.tap(expansores.at(i));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('correção: painel trocado'), findsOneWidget);
+  });
+
   test('carregador é somente leitura: nada é gravado', () async {
     await popularVeiculoFicticio(registros, carro);
     Future<List<int>> contagens() async => [

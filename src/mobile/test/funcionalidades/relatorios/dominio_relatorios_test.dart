@@ -542,4 +542,102 @@ void main() {
       expect(r.atual.gastos.totalCentavos, 600);
     });
   });
+
+  group('regressões da revisão independente', () {
+    test('série mensal do personalizado só soma gastos do intervalo', () {
+      final a = [
+        abast(DateTime(2026, 1, 5), 1, 1, centavos: 1000), // antes
+        abast(DateTime(2026, 1, 15), 2, 1, centavos: 2000),
+        abast(DateTime(2026, 2, 25), 3, 1, centavos: 4000), // depois
+      ];
+      final m = [
+        manut(DateTime(2026, 1, 31), 300),
+        manut(DateTime(2026, 2, 12), 500), // depois
+      ];
+      final p = Periodo.personalizado(
+        DateTime(2026, 1, 10),
+        DateTime(2026, 2, 1),
+      );
+      final r = montarRelatorio(
+        DadosRelatorio(abastecimentos: a, manutencoes: m),
+        p,
+        DateTime(2026, 12, 22),
+      );
+      expect(r.atual.gastos.totalCentavos, 2300);
+      expect(
+        r.serie.fold<int>(0, (s, g) => s + g.totalCentavos),
+        r.atual.gastos.totalCentavos,
+      );
+      expect([for (final g in r.serie) g.totalCentavos], [2300]);
+    });
+
+    List<Abastecimento> seisTanques() => [
+      for (var i = 0; i < 6; i++)
+        abast(DateTime(2026, 6 + i, 5), 1000 + 120 * i, 10),
+    ];
+
+    test(
+      'todos os intervalos atípicos: ignorar atípicos não recai na padrão',
+      () {
+        final a = [...seisTanques(), abast(DateTime(2026, 12, 5), 2000, 10)];
+        final r = montarRelatorio(
+          DadosRelatorio(abastecimentos: a),
+          Periodo.mensal(2026, 12),
+          DateTime(2026, 12, 22),
+          ignorarAtipicos: true,
+        );
+        expect(r.atual.intervalos, hasLength(1));
+        expect(r.atual.temAtipicos, isTrue);
+        expect(r.atual.consumo, isNotNull);
+        expect(r.atual.consumoSemAtipicos, isNull);
+        expect(r.consumoExibido, isNull);
+      },
+    );
+
+    test('sem atípicos no período, ignorar não altera a média', () {
+      final r = montarRelatorio(
+        DadosRelatorio(abastecimentos: seisTanques()),
+        Periodo.mensal(2026, 8),
+        DateTime(2026, 12, 22),
+        ignorarAtipicos: true,
+      );
+      expect(r.atual.temAtipicos, isFalse);
+      expect(r.consumoExibido, same(r.atual.consumo));
+    });
+
+    test('distância pré-ordenada é igual à da função pública', () {
+      final ls = [
+        leitura(DateTime(2026, 3, 20), 1400),
+        leitura(DateTime(2026, 3, 1), 1000),
+        leitura(DateTime(2026, 2, 10), 900),
+        leitura(DateTime(2026, 3, 10), 800, correcao: 'erro'),
+      ];
+      final ordenadas = ordenarLeiturasCronologicamente(ls);
+      for (var m = 1; m <= 4; m++) {
+        final a = calcularDistancia(
+          ls,
+          DateTime(2026, m),
+          DateTime(2026, m + 1),
+        );
+        final b = calcularDistanciaOrdenada(
+          ordenadas,
+          DateTime(2026, m),
+          DateTime(2026, m + 1),
+        );
+        expect(b.km, a.km);
+        expect(b.ajustes, a.ajustes);
+      }
+    });
+
+    test('resumo mensal não reordena nem altera a lista de entrada', () {
+      final ls = [
+        leitura(DateTime(2026, 3, 20), 1400),
+        leitura(DateTime(2026, 3, 1), 1000),
+      ];
+      final ids = [for (final l in ls) l.id];
+      final r = resumosMensais(const [], ls);
+      expect(r.single.distanciaKm, 400);
+      expect([for (final l in ls) l.id], ids);
+    });
+  });
 }

@@ -175,6 +175,7 @@ List<ResumoMensal> resumosMensais(
     porMes.putIfAbsent(chave(l.dataHora), () => []);
   }
   final intervalos = intervalosDeConsumo(abastecimentos);
+  final leiturasOrdenadas = ordenarLeiturasCronologicamente(leituras);
   final chaves = porMes.keys.toList()..sort((a, b) => b.compareTo(a));
   return [
     for (final k in chaves)
@@ -182,8 +183,8 @@ List<ResumoMensal> resumosMensais(
         final ano = k ~/ 12;
         final mes = k % 12 + 1;
         final doMes = porMes[k]!;
-        final periodoDistancia = calcularDistancia(
-          leituras,
+        final periodoDistancia = calcularDistanciaOrdenada(
+          leiturasOrdenadas,
           DateTime(ano, mes),
           DateTime(ano, mes + 1),
         );

@@ -35,14 +35,33 @@ DistanciaPeriodo calcularDistancia(
   Iterable<Leitura> leituras,
   DateTime inicio,
   DateTime fimExclusivo,
-) {
+) => calcularDistanciaOrdenada(
+  ordenarLeiturasCronologicamente(leituras),
+  inicio,
+  fimExclusivo,
+);
+
+/// Ordena uma vez, do mais antigo ao mais recente. O empate de data respeita
+/// a ordem de entrada invertida (a lista do repositório vem do mais recente
+/// ao mais antigo). Use com [calcularDistanciaOrdenada] ao calcular vários
+/// períodos sobre as mesmas leituras.
+List<Leitura> ordenarLeiturasCronologicamente(Iterable<Leitura> leituras) {
   final entrada = leituras.toList().reversed.toList();
   final ordem = List<int>.generate(entrada.length, (i) => i)
     ..sort((a, b) {
       final c = entrada[a].dataHora.compareTo(entrada[b].dataHora);
       return c != 0 ? c : a.compareTo(b);
     });
-  final ordenadas = [for (final i in ordem) entrada[i]];
+  return [for (final i in ordem) entrada[i]];
+}
+
+/// Igual a [calcularDistancia], mas exige [ordenadas] já em ordem
+/// cronológica (ver [ordenarLeiturasCronologicamente]).
+DistanciaPeriodo calcularDistanciaOrdenada(
+  List<Leitura> ordenadas,
+  DateTime inicio,
+  DateTime fimExclusivo,
+) {
   final antes = [
     for (final l in ordenadas)
       if (l.dataHora.isBefore(inicio)) l,
