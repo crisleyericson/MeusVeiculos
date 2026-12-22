@@ -7,6 +7,13 @@ import '../../veiculos/dominio/registros.dart';
 import '../dominio/categorias.dart';
 import '../dominio/repositorio.dart';
 
+/// Ações em texto: o azul primário tem só 3,2:1 sobre o fundo de diálogos;
+/// o azul claro passa de 7:1 (WCAG 1.4.3).
+final acaoTexto = TextButton.styleFrom(foregroundColor: Visual.azulClaro);
+
+/// Vermelho de erro legível (≥ 4,5:1) sobre o fundo de diálogos.
+const erroLegivel = Color(0xFFFCA5A5);
+
 /// Pede o nome de uma categoria e a cria. Devolve a categoria criada ou nulo
 /// se a pessoa cancelou.
 Future<CategoriaPersonalizada?> mostrarNovaCategoria(
@@ -131,7 +138,7 @@ class _DialogoNomeCategoriaState extends State<_DialogoNomeCategoria> {
             child: Text(
               _erro!,
               key: const Key('erro_nome_categoria'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: const TextStyle(color: erroLegivel),
             ),
           ),
         const SizedBox(height: 8),
@@ -144,6 +151,7 @@ class _DialogoNomeCategoriaState extends State<_DialogoNomeCategoria> {
     ),
     actions: [
       TextButton(
+        style: acaoTexto,
         onPressed: _salvando ? null : () => Navigator.pop(context),
         child: const Text('Cancelar'),
       ),
@@ -310,6 +318,7 @@ class _GerenciarCategoriasPageState extends State<GerenciarCategoriasPage> {
                         spacing: 8,
                         children: [
                           TextButton(
+                            style: acaoTexto,
                             key: Key('renomear_${c.id}'),
                             onPressed: () async {
                               final r = await _renomear(
@@ -324,6 +333,7 @@ class _GerenciarCategoriasPageState extends State<GerenciarCategoriasPage> {
                           ),
                           if (c.arquivada)
                             TextButton(
+                              style: acaoTexto,
                               key: Key('reativar_${c.id}'),
                               onPressed: () => _executar(
                                 () =>
@@ -333,6 +343,7 @@ class _GerenciarCategoriasPageState extends State<GerenciarCategoriasPage> {
                             )
                           else
                             TextButton(
+                              style: acaoTexto,
                               key: Key('arquivar_${c.id}'),
                               onPressed: () => _executar(
                                 () =>

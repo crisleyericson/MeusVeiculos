@@ -161,7 +161,7 @@ void main() {
     tester,
   ) async {
     await abrir(tester);
-    await escolher(tester, 'campo_categoria', '＋ Nova categoria');
+    await tocar(tester, find.byKey(const Key('nova_categoria')));
     await tester.enterText(
       find.byKey(const Key('campo_nome_categoria')),
       'rastreador',
@@ -180,7 +180,7 @@ void main() {
     tester,
   ) async {
     await abrir(tester);
-    await escolher(tester, 'campo_categoria', '＋ Nova categoria');
+    await tocar(tester, find.byKey(const Key('nova_categoria')));
     await tester.enterText(
       find.byKey(const Key('campo_nome_categoria')),
       '  SEGURO ',
@@ -344,7 +344,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pedágios'), findsWidgets);
     expect(find.text('IPVA'), findsNothing);
-    expect(find.text('＋ Nova categoria'), findsOneWidget);
+    // O atalho fica fora da lista filtrada e sempre visível.
+    expect(find.byKey(const Key('nova_categoria')), findsOneWidget);
     await tester.tap(find.text('Pedágios').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('campo_valor')), '800');
@@ -357,7 +358,7 @@ void main() {
   ) async {
     await abrir(tester);
     await escolher(tester, 'campo_categoria', 'Seguro');
-    await escolher(tester, 'campo_categoria', '＋ Nova categoria');
+    await tocar(tester, find.byKey(const Key('nova_categoria')));
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(texto(tester, 'campo_categoria'), 'Seguro');

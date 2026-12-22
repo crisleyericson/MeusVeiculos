@@ -95,6 +95,7 @@ final completo = DadosFinanceiros(
 );
 
 void main() {
+  _distribuicaoAmpliada();
   testWidgets(
     'com receitas: totais, saldo e custos por km com rótulos distintos',
     (tester) async {
@@ -134,7 +135,8 @@ void main() {
       find.textContaining('Operacionais R\$ 2.100,00 · reembolsos R\$ 150,00'),
       findsOneWidget,
     );
-    expect(find.text('Reembolso (reembolso)'), findsOneWidget);
+    expect(find.text('Reembolso'), findsOneWidget);
+    expect(find.text('Reembolso (reembolso)'), findsNothing);
   });
 
   testWidgets(
@@ -252,4 +254,41 @@ void main() {
     expect(formatarReaisMilesimos(-500), '− R\$ 0,500');
     expect(formatarReaisMilesimos(1234), 'R\$ 1,234');
   });
+}
+
+void _distribuicaoAmpliada() {
+  testWidgets(
+    'regressão: fonte 200% em 360 dp não quebra valores nem palavras da distribuição',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 6000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PainelFinanceiro(relatorio: relatorio(completo)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final valores = find.byKey(const Key('valor_distribuicao'));
+      expect(valores, findsWidgets);
+      // Linha de 24 px de fonte ≈ 30 px: o valor ("R$ 1.420,00 · 90%") pode
+      // quebrar no espaço antes do percentual (2 linhas), nunca no meio do
+      // número (o que antes gerava 3 ou 4 linhas).
+      for (final e in valores.evaluate()) {
+        expect(tester.getSize(find.byWidget(e.widget)).height, lessThan(70));
+      }
+      expect(find.text('Reembolso'), findsOneWidget);
+      expect(tester.getSize(find.text('Reembolso')).height, lessThan(40));
+    },
+  );
 }

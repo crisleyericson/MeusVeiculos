@@ -319,6 +319,13 @@ class PainelFinanceiro extends StatelessWidget {
 }
 
 /// Barra horizontal com o percentual por extenso (sem depender de cor).
+/// Marca o que é reembolso sem depender de cor, sem repetir a palavra quando
+/// o próprio rótulo já a diz ("Reembolso").
+String _rotuloParte(ParteDistribuicao parte) =>
+    parte.reembolso && !parte.rotulo.toLowerCase().contains('reembolso')
+    ? '${parte.rotulo} (reembolso)'
+    : parte.rotulo;
+
 class BarraDistribuicao extends StatelessWidget {
   const BarraDistribuicao({required this.parte, required this.cor, super.key});
 
@@ -326,45 +333,57 @@ class BarraDistribuicao extends StatelessWidget {
   final Color cor;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label:
-        '${parte.rotulo}${parte.reembolso ? ' (reembolso)' : ''}: '
-        '${formatarReais(parte.centavos)}, ${parte.percentual} por cento',
-    excludeSemantics: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              parte.reembolso ? '${parte.rotulo} (reembolso)' : parte.rotulo,
-              style: const TextStyle(color: Visual.secundario, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: parte.percentual / 100,
-                minHeight: 14,
-                color: cor,
-                backgroundColor: Visual.elevada,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 92,
-            child: Text(
-              '${formatarReais(parte.centavos)} · ${parte.percentual}%',
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    // Com fonte ampliada as larguras fixas quebrariam palavras e números:
+    // empilha rótulo, barra e valor.
+    final ampliada = MediaQuery.textScalerOf(context).scale(12) / 12 > 1.3;
+    final rotulo = Text(
+      _rotuloParte(parte),
+      style: const TextStyle(color: Visual.secundario, fontSize: 12),
+    );
+    final valor = Text(
+      '${formatarReais(parte.centavos)} · ${parte.percentual}%',
+      key: const Key('valor_distribuicao'),
+      textAlign: TextAlign.right,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+    );
+    final barra = ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: LinearProgressIndicator(
+        value: parte.percentual / 100,
+        minHeight: 14,
+        color: cor,
+        backgroundColor: Visual.elevada,
       ),
-    ),
-  );
+    );
+    return Semantics(
+      label:
+          '${_rotuloParte(parte)}: '
+          '${formatarReais(parte.centavos)}, ${parte.percentual} por cento',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ampliada
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  rotulo,
+                  const SizedBox(height: 4),
+                  barra,
+                  const SizedBox(height: 4),
+                  valor,
+                ],
+              )
+            : Row(
+                children: [
+                  SizedBox(width: 120, child: rotulo),
+                  Expanded(child: barra),
+                  SizedBox(width: 92, child: valor),
+                ],
+              ),
+      ),
+    );
+  }
 }
 
 String _mesCurto(TotaisMensais m) {
@@ -548,9 +567,11 @@ class _Legenda extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 4),
-      Text(
-        texto,
-        style: const TextStyle(color: Visual.secundario, fontSize: 11),
+      Flexible(
+        child: Text(
+          texto,
+          style: const TextStyle(color: Visual.secundario, fontSize: 11),
+        ),
       ),
     ],
   );

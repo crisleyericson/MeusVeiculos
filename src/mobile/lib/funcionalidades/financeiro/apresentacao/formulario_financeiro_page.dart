@@ -15,8 +15,6 @@ import '../dominio/lancamentos.dart';
 import '../dominio/repositorio.dart';
 import 'categorias_ui.dart';
 
-const _novaCategoria = '__nova__';
-
 /// Registro e edição de despesa ou receita. Isolado: só conhece o
 /// [FinanceiroRepositorio]; a ligação com a persistência real é da Etapa B e a
 /// navegação a partir do Início, da Etapa C. Devolve verdadeiro se gravou.
@@ -95,6 +93,8 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
   late final _categoriaTexto = TextEditingController(
     text: _rotuloCategoria(_categoriaAnterior),
   );
+  late final _categoriaFoco = FocusNode()
+    ..addListener(_restaurarTextoCategoria);
   List<CategoriaPersonalizada> _personalizadas = const [];
   int? _ultimoKm;
   bool _salvando = false;
@@ -128,6 +128,7 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
     ]) {
       c.dispose();
     }
+    _categoriaFoco.dispose();
     super.dispose();
   }
 
@@ -163,28 +164,39 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
     mantida: _categoriaAnterior,
   );
 
-  Future<void> _escolherCategoria(String? chave) async {
-    if (chave == _novaCategoria) {
-      final criada = await mostrarNovaCategoria(
-        context,
-        repositorio: widget.repositorio,
-        tipo: widget.tipo,
-        existentes: _personalizadas,
-      );
-      if (!mounted) return;
-      if (criada != null) {
-        _mudar(() {
-          _personalizadas = [..._personalizadas, criada];
-          _categoria = criada;
-        });
-      }
-      // Cancelar a criação volta ao que estava escolhido.
-      _categoriaTexto.text = _rotuloCategoria(_categoria);
-      return;
-    }
+  void _escolherCategoria(String? chave) {
+    // Enter sem opção realçada chega como nulo: mantém a escolha anterior.
+    if (chave == null) return;
     _mudar(
       () => _categoria = _opcoes.where((c) => c.chave == chave).firstOrNull,
     );
+  }
+
+  /// Ao sair do campo, o texto volta a mostrar a categoria realmente
+  /// escolhida (nunca fica um texto digitado sem correspondência).
+  void _restaurarTextoCategoria() {
+    if (_categoriaFoco.hasFocus) return;
+    final rotulo = _rotuloCategoria(_categoria);
+    if (_categoriaTexto.text != rotulo) _categoriaTexto.text = rotulo;
+  }
+
+  /// Só é acionada pelo botão próprio: nunca por setas/Enter na lista.
+  Future<void> _novaCategoriaDialogo() async {
+    final criada = await mostrarNovaCategoria(
+      context,
+      repositorio: widget.repositorio,
+      tipo: widget.tipo,
+      existentes: _personalizadas,
+    );
+    if (!mounted) return;
+    if (criada != null) {
+      _mudar(() {
+        _personalizadas = [..._personalizadas, criada];
+        _categoria = criada;
+      });
+    }
+    // Cancelar a criação volta ao que estava escolhido.
+    _categoriaTexto.text = _rotuloCategoria(_categoria);
   }
 
   String _rotuloCategoria(CategoriaFinanceira? c) => c == null
@@ -194,39 +206,48 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
       : c.rotulo;
 
   /// Lista pesquisável (sem diferença de caixa nem de acento). "Nova
-  /// categoria" fica sempre disponível; categorias arquivadas só aparecem para
+  /// categoria" é um botão fora da lista, sempre visível, para que setas e
+  /// Enter nunca a acionem por engano; categorias arquivadas só aparecem para
   /// o lançamento que já as usa.
   Widget _campoCategoria() => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: DropdownMenu<String>(
-      key: const Key('campo_categoria'),
-      controller: _categoriaTexto,
-      initialSelection: _categoria?.chave,
-      expandedInsets: EdgeInsets.zero,
-      menuHeight: 320,
-      label: const Text('Categoria *'),
-      hintText: 'Toque para buscar',
-      enableFilter: true,
-      requestFocusOnTap: true,
-      filterCallback: (entradas, texto) {
-        final alvo = normalizarNomeCategoria(texto);
-        return [
-          for (final e in entradas)
-            if (e.value == _novaCategoria ||
-                alvo.isEmpty ||
-                normalizarNomeCategoria(e.label).contains(alvo))
-              e,
-        ];
-      },
-      dropdownMenuEntries: [
-        for (final c in _opcoes)
-          DropdownMenuEntry(value: c.chave, label: _rotuloCategoria(c)),
-        const DropdownMenuEntry(
-          value: _novaCategoria,
-          label: '＋ Nova categoria',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownMenu<String>(
+          key: const Key('campo_categoria'),
+          controller: _categoriaTexto,
+          focusNode: _categoriaFoco,
+          initialSelection: _categoria?.chave,
+          expandedInsets: EdgeInsets.zero,
+          menuHeight: 320,
+          label: const Text('Categoria *'),
+          hintText: 'Toque para buscar',
+          enableFilter: true,
+          requestFocusOnTap: true,
+          filterCallback: (entradas, texto) {
+            final alvo = normalizarNomeCategoria(texto);
+            return [
+              for (final e in entradas)
+                if (alvo.isEmpty ||
+                    normalizarNomeCategoria(e.label).contains(alvo))
+                  e,
+            ];
+          },
+          dropdownMenuEntries: [
+            for (final c in _opcoes)
+              DropdownMenuEntry(value: c.chave, label: _rotuloCategoria(c)),
+          ],
+          onSelected: _escolherCategoria,
+        ),
+        TextButton.icon(
+          style: acaoTexto,
+          key: const Key('nova_categoria'),
+          onPressed: _novaCategoriaDialogo,
+          icon: const Icon(Icons.add),
+          label: const Text('Nova categoria'),
         ),
       ],
-      onSelected: _escolherCategoria,
     ),
   );
 
@@ -238,10 +259,12 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
         content: const Text('Os dados preenchidos serão perdidos.'),
         actions: [
           TextButton(
+            style: acaoTexto,
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Continuar editando'),
           ),
           TextButton(
+            style: acaoTexto,
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Descartar'),
           ),

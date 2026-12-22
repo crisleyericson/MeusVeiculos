@@ -4,16 +4,20 @@
 A pessoa SHALL poder criar categorias personalizadas de despesa e de receita, no próprio formulário ou em "Gerenciar categorias", com nome de 2 a 30 caracteres, capitalizado e único por conta e tipo, comparado sem diferença de acento ou caixa e também contra as categorias iniciais. As categorias SHALL ser isoladas por conta, funcionar offline e valer para todos os veículos da conta.
 
 #### Scenario: Criar no formulário
-- **WHEN** a pessoa escolhe "+ Nova categoria" em despesa e informa "Rastreador"
+- **WHEN** a pessoa aciona o botão "Nova categoria" em despesa e informa "Rastreador"
 - **THEN** a categoria é criada, selecionada e passa a aparecer nos seletores de despesa
 
 #### Scenario: Seletor pesquisável
 - **WHEN** a pessoa digita parte do nome no campo Categoria (sem diferença de caixa ou acento, ex.: "pedagio")
-- **THEN** a lista mostra só as categorias correspondentes, mantendo "＋ Nova categoria" sempre disponível
+- **THEN** a lista mostra só as categorias correspondentes; o botão "Nova categoria" fica fora da lista, sempre visível abaixo do campo
 
 #### Scenario: Cancelar nova categoria
-- **WHEN** a pessoa escolhe "＋ Nova categoria" e cancela
+- **WHEN** a pessoa aciona "Nova categoria" e cancela
 - **THEN** a categoria anteriormente escolhida é mantida
+
+#### Scenario: Teclado nunca aciona Nova categoria
+- **WHEN** a pessoa navega o seletor com setas, Enter, Escape ou Tab, com ou sem texto de busca
+- **THEN** só categorias existentes são realçadas e escolhidas, a criação de categoria só abre pelo botão próprio, e o campo mostra sempre a categoria realmente escolhida (texto sem correspondência é descartado ao sair do campo)
 
 #### Scenario: Nome duplicado
 - **WHEN** a pessoa informa "seguro" ou "Rastreador " já existente

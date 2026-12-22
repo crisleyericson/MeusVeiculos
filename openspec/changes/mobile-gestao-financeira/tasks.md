@@ -24,7 +24,7 @@
 - [x] A2.5 Relatórios: cartões, comparativos, distribuição e gráficos (resumo textual e tabela). Widget tests, tema escuro atual, fonte 200%, semântica.
 - [x] A2.7 Ajustes das decisões: F11 (data futura, domínio + formulário), F13 (`CategoriaReceita.outras.exigeDescricao`), F2 aprovada, seletor `DropdownMenu` pesquisável com "Nova categoria" sempre visível e restauração ao cancelar.
 - [x] A2.8 Revisão crítica: aritmética de percentuais só com inteiros (`percentualInteiro`), desempate determinístico em `percentuaisQueFecham`, testes de regressão, tela 320 dp com fonte 200%.
-- [ ] A2.6 (**validação visual definitiva pendente**) Conferir as telas contra `proposta-visual.html` e no emulador; incluir navegação por teclado no seletor de categoria (não validada de forma automatizada).
+- [x] A2.6 Validação visual e de teclado no emulador `Pixel8` com ambiente de demonstração isolado (`tool/demo_financeiro.dart`, repositório em memória, dados fictícios): resolução normal, 360 dp e fonte 200%; teclado (setas, Enter, Escape, Tab, foco); contraste. Defeitos corrigidos com testes de regressão (ver `uat/README.md`).
 
 ## Etapa B — Persistência e backup (**somente após os lembretes na `main`**; rebase obrigatório)
 - [ ] B.1 Atualizar o worktree sobre a `main` com schema 7/formato 4; reler `registros_locais`, `banco_local`, `backup_local` e o hook `aoMudarOdometro`.
