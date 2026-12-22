@@ -280,9 +280,12 @@ class AvisoAtipicos extends StatelessWidget {
     required this.total,
     required this.ignorando,
     required this.aoAlternar,
+    this.doPeriodoAnterior = false,
     super.key,
   });
 
+  /// Os atípicos contados são do período de referência (o atual não tem).
+  final bool doPeriodoAnterior;
   final Key chave;
   final int quantidade;
   final int total;
@@ -304,7 +307,9 @@ class AvisoAtipicos extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$quantidade de $total intervalos pode ser um consumo atípico',
+              doPeriodoAnterior
+                  ? '$quantidade de $total intervalos do período anterior pode ser um consumo atípico'
+                  : '$quantidade de $total intervalos pode ser um consumo atípico',
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
             const SizedBox(height: 2),

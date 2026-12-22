@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/limites_data.dart';
 import '../../../nucleo/formatacao/numeros.dart';
 import '../../../nucleo/visual/tema.dart';
 import '../../inicio/apresentacao/categorias.dart';
@@ -128,24 +129,11 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
   Future<void> _escolherIntervalo() async {
     final agora = _agora;
     final hoje = DateTime(agora.year, agora.month, agora.day);
-    final primeiro = DateTime(2000);
-    final atual = _periodo;
-    // "Tudo" (1900–9999) e qualquer intervalo fora de [primeiro, hoje] são
-    // ajustados: o seletor falha se o intervalo inicial sair dos limites.
-    final tudo = atual.tipo == TipoPeriodo.tudo;
-    final inicio = tudo
-        ? DateTime(hoje.year, hoje.month)
-        : (atual.inicio.isBefore(primeiro)
-              ? primeiro
-              : (atual.inicio.isAfter(hoje) ? hoje : atual.inicio));
-    final fim = tudo || atual.fimExclusivo.isAfter(agora)
-        ? hoje
-        : (atual.ultimoDia.isBefore(inicio) ? inicio : atual.ultimoDia);
     final r = await showDateRangePicker(
       context: context,
-      firstDate: primeiro,
+      firstDate: primeiraDataPermitida,
       lastDate: hoje,
-      initialDateRange: DateTimeRange(start: inicio, end: fim),
+      initialDateRange: intervaloInicialSeletor(_periodo, agora),
       helpText: 'Período do relatório',
       saveText: 'Aplicar',
     );
@@ -391,11 +379,18 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
     final consumo = r.consumoExibido;
     final alternativa = r.ignoraAtipicos && a.temAtipicos;
     String km(int d) => '${formatarDecimal(d, 1)} km/L';
-    final refConsumo = ref == null
-        ? null
-        : (alternativa && ref.temAtipicos
-              ? ref.consumoSemAtipicos
-              : ref.consumo);
+    final refConsumo = r.consumoReferenciaExibido;
+    // O filtro vale para cada período por si: só a referência pode ter atípicos.
+    final refSoAtipicos =
+        r.ignoraAtipicos &&
+        ref != null &&
+        ref.temAtipicos &&
+        refConsumo == null;
+    final soReferenciaFiltrada =
+        r.ignoraAtipicos &&
+        !a.temAtipicos &&
+        (ref?.temAtipicos ?? false) &&
+        !refSoAtipicos;
     return [
       ParDeCartoes(
         primeiro: consumo == null
@@ -413,7 +408,9 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
                 cor: corConsumo,
                 nota: alternativa
                     ? 'Alternativo: difere da média do Início.'
-                    : null,
+                    : (soReferenciaFiltrada
+                          ? 'Sem atípicos no período; o anterior foi comparado sem os seus atípicos.'
+                          : null),
                 variacao: ref == null
                     ? null
                     : TextoVariacao(
@@ -422,16 +419,22 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
                           refConsumo?.kmPorLitroDecimos,
                         ),
                         formatar: km,
+                        semBase: refSoAtipicos
+                            ? 'Sem base: todos os intervalos do período anterior são possíveis atípicos'
+                            : 'Sem base para comparar',
                       ),
               ),
         segundo: _cartaoDistancia(a, ref),
       ),
       _cartaoCusto(a, ref),
-      if (a.intervalos.any(r.analise.atipico))
+      if (a.temAtipicos || (ref?.temAtipicos ?? false))
         AvisoAtipicos(
           chave: chaveRelatoriosIgnorarAtipicos,
-          quantidade: a.intervalos.where(r.analise.atipico).length,
-          total: a.intervalos.length,
+          quantidade: a.temAtipicos
+              ? a.intervalos.where(r.analise.atipico).length
+              : ref!.intervalos.where(r.analise.atipico).length,
+          total: a.temAtipicos ? a.intervalos.length : ref!.intervalos.length,
+          doPeriodoAnterior: !a.temAtipicos,
           ignorando: _ignorarAtipicos,
           aoAlternar: (v) => setState(() => _ignorarAtipicos = v),
         ),
@@ -520,6 +523,9 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
               resumo:
                   'Gastos registrados de ${r.serie.length} meses, combustível e manutenção.',
               grafico: GraficoGastos(serie: r.serie, destaque: destaque),
+              nota: r.serie.length > mesesSemRolagem
+                  ? 'Deslize o gráfico para os lados para ver todos os ${r.serie.length} meses.'
+                  : null,
               legenda: const Wrap(
                 children: [
                   LegendaItem(corGasto, 'Combustível'),
@@ -683,4 +689,25 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
       ),
     ];
   }
+}
+
+/// Intervalo inicial do seletor personalizado. "Tudo" (1900–9999) e qualquer
+/// intervalo fora de [primeiraDataPermitida]–hoje são ajustados: o seletor
+/// falha se o intervalo inicial sair dos limites.
+DateTimeRange intervaloInicialSeletor(Periodo atual, DateTime agora) {
+  final hoje = DateTime(agora.year, agora.month, agora.day);
+  final tudo = atual.tipo == TipoPeriodo.tudo;
+  final primeiro = primeiraDataPermitida;
+  final inicio = tudo
+      ? DateTime(hoje.year, hoje.month)
+      : (atual.inicio.isBefore(primeiro)
+            ? primeiro
+            : (atual.inicio.isAfter(hoje) ? hoje : atual.inicio));
+  final fimBruto = tudo || atual.fimExclusivo.isAfter(agora)
+      ? hoje
+      : atual.ultimoDia;
+  return DateTimeRange(
+    start: inicio,
+    end: fimBruto.isBefore(inicio) ? inicio : fimBruto,
+  );
 }

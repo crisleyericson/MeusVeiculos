@@ -174,7 +174,11 @@ List<ResumoMensal> resumosMensais(
   for (final l in leituras) {
     porMes.putIfAbsent(chave(l.dataHora), () => []);
   }
-  final intervalos = intervalosDeConsumo(abastecimentos);
+  // Intervalos agrupados por mês uma única vez (sem varrer a lista por mês).
+  final intervalosPorMes = <int, List<IntervaloConsumo>>{};
+  for (final i in intervalosDeConsumo(abastecimentos)) {
+    intervalosPorMes.putIfAbsent(chave(i.fim.dataHora), () => []).add(i);
+  }
   final leiturasOrdenadas = ordenarLeiturasCronologicamente(leituras);
   final chaves = porMes.keys.toList()..sort((a, b) => b.compareTo(a));
   return [
@@ -197,9 +201,7 @@ List<ResumoMensal> resumosMensais(
               : doMes.fold<int>(0, (s, a) => s + a.totalCentavos),
           distanciaKm: distancia != null && distancia > 0 ? distancia : null,
           distanciaEstimada: periodoDistancia.estimada,
-          consumo: ResumoConsumo.de(
-            intervalos.where((i) => chave(i.fim.dataHora) == k),
-          ),
+          consumo: ResumoConsumo.de(intervalosPorMes[k] ?? const []),
         );
       }(),
   ];

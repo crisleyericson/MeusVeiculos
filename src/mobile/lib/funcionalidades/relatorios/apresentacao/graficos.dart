@@ -292,6 +292,11 @@ class GraficoConsumo extends StatelessWidget {
 }
 
 /// Gastos por mês, empilhando combustível e manutenção.
+/// Até este número de meses o gráfico cabe na largura; acima, rola na
+/// horizontal (a série nunca é truncada).
+const mesesSemRolagem = 12;
+const _larguraPorMes = 56.0;
+
 class GraficoGastos extends StatelessWidget {
   const GraficoGastos({required this.serie, this.destaque, super.key});
   final List<GastoMensal> serie;
@@ -301,6 +306,22 @@ class GraficoGastos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (serie.length <= mesesSemRolagem) return _grafico();
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        // Começa no fim: os meses mais recentes primeiro.
+        reverse: true,
+        child: SizedBox(
+          width: (serie.length * _larguraPorMes).clamp(c.maxWidth, 1e6),
+          child: _grafico(),
+        ),
+      ),
+    );
+  }
+
+  Widget _grafico() {
+    final muitos = serie.length > mesesSemRolagem;
     final maxCent = serie
         .map((s) => s.totalCentavos)
         .fold<int>(0, (a, b) => a > b ? a : b);
@@ -314,7 +335,12 @@ class GraficoGastos extends StatelessWidget {
         titlesData: _titulos(
           baixo: (v, meta) => SideTitleWidget(
             meta: meta,
-            child: Text(mesAbreviado(serie[v.toInt()].mes), style: _estiloEixo),
+            child: Text(
+              muitos
+                  ? '${mesAbreviado(serie[v.toInt()].mes)}/${serie[v.toInt()].ano % 100}'
+                  : mesAbreviado(serie[v.toInt()].mes),
+              style: _estiloEixo,
+            ),
           ),
           intervaloBaixo: 1,
           formatoEsquerda: (v) => 'R\$ ${formatarDecimal(v.round(), 0)}',

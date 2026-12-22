@@ -106,65 +106,55 @@ class GastoMensal {
 }
 
 /// Gastos mês a mês para o gráfico: 6 meses até o mês escolhido (mensal), os
-/// 12 meses do ano (anual) ou até 12 meses do intervalo (demais).
+/// 12 meses do ano (anual) ou todos os meses do intervalo, do primeiro ao
+/// último com registro (personalizado e tudo), sem truncar: a soma da série
+/// de um período personalizado ou de "tudo" é o total do período.
 List<GastoMensal> serieMensal(
   Iterable<Abastecimento> abastecimentos,
   Iterable<Manutencao> manutencoes,
   Periodo periodo,
 ) {
-  late DateTime primeiro;
-  late DateTime ultimo;
   // No personalizado, meses parciais só contam os registros do intervalo.
-  if (periodo.tipo == TipoPeriodo.personalizado) {
-    abastecimentos = abastecimentos.where((a) => periodo.contem(a.dataHora));
-    manutencoes = manutencoes.where((m) => periodo.contem(m.dataHora));
+  final recorta =
+      periodo.tipo == TipoPeriodo.personalizado ||
+      periodo.tipo == TipoPeriodo.tudo;
+  int chave(DateTime d) => d.year * 12 + d.month - 1;
+  final abast = <int, int>{};
+  final manut = <int, int>{};
+  int? minimo;
+  int? maximo;
+  void acumula(Map<int, int> mapa, DateTime data, int centavos) {
+    if (recorta && !periodo.contem(data)) return;
+    final k = chave(data);
+    mapa[k] = (mapa[k] ?? 0) + centavos;
+    if (minimo == null || k < minimo!) minimo = k;
+    if (maximo == null || k > maximo!) maximo = k;
   }
+
+  for (final a in abastecimentos) {
+    acumula(abast, a.dataHora, a.totalCentavos);
+  }
+  for (final m in manutencoes) {
+    acumula(manut, m.dataHora, m.totalCentavos);
+  }
+  late int primeiro;
+  late int ultimo;
   switch (periodo.tipo) {
     case TipoPeriodo.mensal:
-      ultimo = periodo.inicio;
-      primeiro = DateTime(ultimo.year, ultimo.month - 5);
+      ultimo = chave(periodo.inicio);
+      primeiro = ultimo - 5;
     case TipoPeriodo.anual:
-      primeiro = periodo.inicio;
-      ultimo = DateTime(periodo.inicio.year, 12);
+      primeiro = chave(periodo.inicio);
+      ultimo = primeiro + 11;
     case TipoPeriodo.personalizado || TipoPeriodo.tudo:
-      final datas = [
-        for (final a in abastecimentos)
-          if (periodo.contem(a.dataHora)) a.dataHora,
-        for (final m in manutencoes)
-          if (periodo.contem(m.dataHora)) m.dataHora,
-      ];
-      if (datas.isEmpty) return const [];
-      datas.sort();
-      primeiro = DateTime(datas.first.year, datas.first.month);
-      ultimo = DateTime(datas.last.year, datas.last.month);
-      final meses =
-          (ultimo.year - primeiro.year) * 12 +
-          ultimo.month -
-          primeiro.month +
-          1;
-      if (meses > 12) primeiro = DateTime(ultimo.year, ultimo.month - 11);
+      if (minimo == null) return const [];
+      primeiro = minimo!;
+      ultimo = maximo!;
   }
-  final serie = <GastoMensal>[];
-  for (
-    var d = primeiro;
-    !d.isAfter(ultimo);
-    d = DateTime(d.year, d.month + 1)
-  ) {
-    final g = calcularGastos(
-      abastecimentos,
-      manutencoes,
-      Periodo.mensal(d.year, d.month),
-    );
-    serie.add(
-      GastoMensal(
-        d.year,
-        d.month,
-        g.abastecimentosCentavos,
-        g.manutencoesCentavos,
-      ),
-    );
-  }
-  return serie;
+  return [
+    for (var k = primeiro; k <= ultimo; k++)
+      GastoMensal(k ~/ 12, k % 12 + 1, abast[k] ?? 0, manut[k] ?? 0),
+  ];
 }
 
 /// Distância mínima, em km, para o custo por km deixar de ser amostra pequena.
@@ -265,6 +255,13 @@ class Indicadores {
   /// Algum intervalo do período é possível atípico. Com todos atípicos, a
   /// média alternativa não existe (não há intervalos restantes).
   final bool temAtipicos;
+
+  /// Consumo do período conforme o filtro "ignorar atípicos", aplicado a este
+  /// período isoladamente: só substitui a média padrão quando o próprio
+  /// período tem atípicos. Nulo quando só restariam atípicos.
+  ResumoConsumo? consumoPara({required bool ignorarAtipicos}) =>
+      ignorarAtipicos && temAtipicos ? consumoSemAtipicos : consumo;
+
   final String? motivoConsumoIndisponivel;
   final CustoPorKm custo;
 }
@@ -359,9 +356,13 @@ class Relatorio {
   ///
   /// Ignorando atípicos num período que os tem, nunca recai na média padrão:
   /// sem intervalos restantes, o resultado é nulo (indisponível).
-  ResumoConsumo? get consumoExibido => ignoraAtipicos && atual.temAtipicos
-      ? atual.consumoSemAtipicos
-      : atual.consumo;
+  ResumoConsumo? get consumoExibido =>
+      atual.consumoPara(ignorarAtipicos: ignoraAtipicos);
+
+  /// Consumo da referência sob o mesmo filtro, aplicado a ela
+  /// independentemente do período atual.
+  ResumoConsumo? get consumoReferenciaExibido =>
+      referencia?.consumoPara(ignorarAtipicos: ignoraAtipicos);
 }
 
 /// [dados] de um veículo (consumo, distância e odômetro) ou, em "todos os

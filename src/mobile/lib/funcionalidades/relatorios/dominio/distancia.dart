@@ -62,28 +62,26 @@ DistanciaPeriodo calcularDistanciaOrdenada(
   DateTime inicio,
   DateTime fimExclusivo,
 ) {
-  final antes = [
-    for (final l in ordenadas)
-      if (l.dataHora.isBefore(inicio)) l,
-  ];
-  final dentro = [
-    for (final l in ordenadas)
-      if (!l.dataHora.isBefore(inicio) && l.dataHora.isBefore(fimExclusivo)) l,
-  ];
+  // Busca binária: só as leituras do período são percorridas, não o histórico
+  // inteiro. [de, ate) é a fatia do período; de-1 é a última leitura anterior.
+  final de = _primeiroIndiceNaoAntes(ordenadas, inicio);
+  final ate = _primeiroIndiceNaoAntes(ordenadas, fimExclusivo);
+  final dentro = ate > de ? ate - de : 0;
   int anterior;
-  Iterable<Leitura> seguintes;
-  if (antes.isNotEmpty) {
-    if (dentro.isEmpty) return DistanciaPeriodo.indisponivel;
-    anterior = antes.last.km;
-    seguintes = dentro;
+  int primeiroSeguinte;
+  if (de > 0) {
+    if (dentro == 0) return DistanciaPeriodo.indisponivel;
+    anterior = ordenadas[de - 1].km;
+    primeiroSeguinte = de;
   } else {
-    if (dentro.length < 2) return DistanciaPeriodo.indisponivel;
-    anterior = dentro.first.km;
-    seguintes = dentro.skip(1);
+    if (dentro < 2) return DistanciaPeriodo.indisponivel;
+    anterior = ordenadas[de].km;
+    primeiroSeguinte = de + 1;
   }
   var soma = 0;
   var ajustes = 0;
-  for (final l in seguintes) {
+  for (var i = primeiroSeguinte; i < ate; i++) {
+    final l = ordenadas[i];
     final corrige = l.motivoCorrecao != null && l.km != anterior;
     if (corrige || l.km < anterior) {
       ajustes++;
@@ -93,4 +91,20 @@ DistanciaPeriodo calcularDistanciaOrdenada(
     anterior = l.km;
   }
   return DistanciaPeriodo(km: soma, ajustes: ajustes);
+}
+
+/// Primeiro índice cuja data não é anterior a [limite] ([ordenadas] em ordem
+/// cronológica); `length` quando todas são anteriores.
+int _primeiroIndiceNaoAntes(List<Leitura> ordenadas, DateTime limite) {
+  var lo = 0;
+  var hi = ordenadas.length;
+  while (lo < hi) {
+    final meio = (lo + hi) >> 1;
+    if (ordenadas[meio].dataHora.isBefore(limite)) {
+      lo = meio + 1;
+    } else {
+      hi = meio;
+    }
+  }
+  return lo;
 }

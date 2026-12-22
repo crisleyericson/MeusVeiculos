@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/inicio/apresentacao/inicio_page.dart';
 import 'package:meus_veiculos/funcionalidades/inicio/apresentacao/inicio_shell.dart';
+import 'package:meus_veiculos/funcionalidades/relatorios/apresentacao/graficos.dart';
 import 'package:meus_veiculos/funcionalidades/relatorios/apresentacao/relatorios_page.dart';
 import 'package:meus_veiculos/funcionalidades/relatorios/dados/carregador_relatorio.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/apresentacao/estado_garagem.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/registros_locais.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/registros.dart';
+import 'package:meus_veiculos/nucleo/formatacao/limites_data.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
     hide Veiculo;
 
@@ -267,6 +270,111 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.textContaining('correção: painel trocado'), findsOneWidget);
+  });
+
+  Future<void> abastecer(DateTime data, int km, {int centavos = 10000}) =>
+      registros.salvarAbastecimento(
+        carro,
+        DadosAbastecimento(
+          dataHora: data,
+          km: km,
+          combustivel: Combustivel.gasolinaComum,
+          quantidadeMilesimos: 10000,
+          precoMilesimos: 5000,
+          totalCentavos: centavos,
+          tanqueCheio: true,
+        ),
+      );
+
+  testWidgets('Tudo com 24 meses: série completa, rolagem e soma = total', (
+    tester,
+  ) async {
+    await registros.ajustarDataLeituraInicial(carro, DateTime(2025, 1, 1));
+    for (var i = 0; i < 24; i++) {
+      await abastecer(DateTime(2025, 1 + i, 10), 10100 + 120 * i);
+    }
+    await abrirCom(tester, const Size(800, 6000), 1.0);
+    expect(find.text('R\$ 2.400,00'), findsWidgets); // total = 24 × 100
+    expect(
+      find.descendant(
+        of: find.byType(GraficoGastos),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('todos os 24 meses'), findsOneWidget);
+    final ver = find.text('Ver valores').first;
+    await tester.ensureVisible(ver);
+    await tester.tap(ver);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('/2025'), findsNWidgets(12));
+    expect(find.textContaining('R\$ 100,00'), findsWidgets);
+  });
+
+  testWidgets('seletor aceita desde 1990 e Tudo enxerga registro de 1995', (
+    tester,
+  ) async {
+    await registros.ajustarDataLeituraInicial(carro, DateTime(1990, 1, 1));
+    await abastecer(DateTime(1995, 6, 10), 10100, centavos: 5000);
+    await abrir(tester);
+    await tester.tap(find.byKey(const Key('relatorios_periodo_tudo')));
+    await tester.pumpAndSettle();
+    expect(find.text('R\$ 50,00'), findsWidgets);
+    await tester.tap(find.byKey(const Key('relatorios_periodo_personalizado')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final dialogo = tester.widget<DateRangePickerDialog>(
+      find.byType(DateRangePickerDialog),
+    );
+    expect(dialogo.firstDate, primeiraDataPermitida);
+    expect(dialogo.firstDate, DateTime(1990));
+  });
+
+  testWidgets('filtro de atípicos vale para cada período ao navegar', (
+    tester,
+  ) async {
+    await registros.ajustarDataLeituraInicial(carro, DateTime(2026, 1, 1));
+    const kms = [10100, 10220, 10340, 10460, 10580, 11580, 11700, 11820];
+    for (var i = 0; i < kms.length; i++) {
+      await abastecer(DateTime(2026, 1 + i, 5), kms[i]);
+    }
+    await abrir(tester);
+    // Dezembro (sem consumo no mês): navega até julho, cuja referência
+    // (junho) só tem o atípico.
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.byKey(chaveRelatoriosAnterior));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Julho 2026'), findsOneWidget);
+    expect(
+      find.textContaining('do período anterior pode ser um consumo atípico'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('anterior R\$'), findsWidgets);
+    await tester.tap(find.byKey(chaveRelatoriosIgnorarAtipicos));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Sem base: todos os intervalos do período anterior'),
+      findsOneWidget,
+    );
+    // Junho: o atual só tem o atípico.
+    await tester.tap(find.byKey(chaveRelatoriosAnterior));
+    await tester.pumpAndSettle();
+    expect(find.text('Junho 2026'), findsOneWidget);
+    expect(
+      find.textContaining('Todos os intervalos do período'),
+      findsOneWidget,
+    );
+    // Agosto: sem atípicos em nenhum lado; filtro ativo não muda nada.
+    await tester.tap(find.byKey(chaveRelatoriosProximo));
+    await tester.tap(find.byKey(chaveRelatoriosProximo));
+    await tester.pumpAndSettle();
+    expect(find.text('Agosto 2026'), findsOneWidget);
+    expect(find.byKey(chaveRelatoriosIgnorarAtipicos), findsNothing);
+    expect(find.text('Consumo médio'), findsOneWidget);
+    expect(find.text('12,0 km/L'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('carregador é somente leitura: nada é gravado', () async {
