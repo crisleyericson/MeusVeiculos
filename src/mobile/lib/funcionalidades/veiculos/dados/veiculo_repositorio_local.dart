@@ -86,6 +86,8 @@ class VeiculoRepositorioLocal implements VeiculoRepositorio {
         _banco.leiturasOdometro,
         _banco.abastecimentos,
         _banco.postos,
+        _banco.manutencoes,
+        _banco.lembretes,
       ]) {
         await _banco.customUpdate(
           'UPDATE ${tabela.actualTableName} SET issuer = ?, subject = ? '

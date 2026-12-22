@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../funcionalidades/lembretes/dados/tabelas/lembretes.dart';
 import '../../funcionalidades/veiculos/dados/tabelas/registros.dart';
 import '../../funcionalidades/veiculos/dados/tabelas/veiculos.dart';
 
@@ -46,6 +47,7 @@ QueryExecutor _abrirConexaoLocal() {
     Abastecimentos,
     Postos,
     Manutencoes,
+    Lembretes,
   ],
 )
 class BancoLocal extends _$BancoLocal {
@@ -54,7 +56,19 @@ class BancoLocal extends _$BancoLocal {
   BancoLocal.comExecutor(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
+
+  Future<void> _indicesLembretes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS lembretes_veiculo_idx '
+      'ON lembretes (veiculo_id, excluido_em, concluido_em)',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS lembretes_origem_unica '
+      'ON lembretes (lembrete_origem_id) '
+      'WHERE lembrete_origem_id IS NOT NULL AND excluido_em IS NULL',
+    );
+  }
 
   Future<void> _indicesPorConta() async {
     await customStatement(
@@ -72,6 +86,7 @@ class BancoLocal extends _$BancoLocal {
     onCreate: (Migrator m) async {
       await m.createAll();
       await _indicesPorConta();
+      await _indicesLembretes();
     },
     onUpgrade: (Migrator m, int from, int to) async {
       await transaction(() async {
@@ -119,6 +134,10 @@ class BancoLocal extends _$BancoLocal {
           await m.addColumn(leiturasOdometro, leiturasOdometro.manutencaoId);
         }
         if (from < 6) await m.createTable(manutencoes);
+        if (from < 7) {
+          await m.createTable(lembretes);
+          await _indicesLembretes();
+        }
       });
     },
   );

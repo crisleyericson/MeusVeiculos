@@ -94,7 +94,7 @@ void main() {
       await registros.salvarAbastecimento(carro, dados(10400, esqueceu: true));
       final exportado = await BackupLocal(VeiculoRepositorioLocal(banco))
           .exportar();
-      expect(jsonDecode(utf8.decode(exportado.bytes))['versao'], 3);
+      expect(jsonDecode(utf8.decode(exportado.bytes))['versao'], versaoBackup);
 
       final destino = bancoVazio();
       addTearDown(destino.close);

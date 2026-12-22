@@ -53,7 +53,7 @@ void main() {
     final excluida = await manutencoes.salvar(carro, servico(10600));
     await manutencoes.excluir(excluida);
     final arquivo = (await backup.exportar()).bytes;
-    expect((await exportado())['versao'], 3);
+    expect((await exportado())['versao'], versaoBackup);
 
     final outro = bancoVazio();
     addTearDown(outro.close);
@@ -106,7 +106,7 @@ void main() {
           if ((l as Map)['origem'] == 'manutencao') l['manutencaoId'] = 'x';
         }
       },
-      'versão futura': (j) => j['versao'] = 4,
+      'versão futura': (j) => j['versao'] = versaoBackup + 1,
     };
     for (final MapEntry(:key, :value) in mudancas.entries) {
       final j = copia();

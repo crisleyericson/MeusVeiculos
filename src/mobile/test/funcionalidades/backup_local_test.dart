@@ -184,7 +184,7 @@ void main() {
       utf8.encode('{"formato":'),
       arquivo([]),
       arquivo({...valido, 'formato': 'outro'}),
-      arquivo({...valido, 'versao': 4}),
+      arquivo({...valido, 'versao': versaoBackup + 1}),
       arquivo({...valido, 'veiculos': null}),
       for (final troca in <Map<String, Object?>>[
         {'id': ''},

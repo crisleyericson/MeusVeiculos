@@ -1,9 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dados/manutencoes_locais.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dados/registros_locais.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/manutencoes.dart';
+import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
 import 'fixtures/base_fixture_migracao.dart';
@@ -31,7 +37,7 @@ void main() {
         final arquivo = File('${diretorioTemporario.path}/banco_teste.sqlite');
 
         final primeiro = BancoLocal.comExecutor(NativeDatabase(arquivo));
-        expect(primeiro.schemaVersion, 6);
+        expect(primeiro.schemaVersion, 7);
         final id = await primeiro.inserirVeiculo();
         await primeiro.close();
 
@@ -45,6 +51,114 @@ void main() {
         expect(veiculo.principal, isFalse);
       },
     );
+
+    test('DeveMigrarDoSchema6Para7PreservandoTodosOsRegistrosExistentes', () async {
+      final arquivo = File('${diretorioTemporario.path}/mig_6_7.sqlite');
+      var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      try {
+        final v = VeiculoRepositorioLocal(b);
+        final r = RegistrosLocais(v, agora: () => DateTime(2026, 12, 22, 12));
+        final m = ManutencoesLocais(r);
+        final veiculoId = await v.cadastrar(
+          CadastroVeiculo(
+            apelido: 'Carro',
+            marca: 'Fiat',
+            modelo: 'Pulse',
+            ano: 2024,
+            placaNormalizada: 'ABC1D23',
+            odometroInicialKm: 10000,
+            dataLeituraInicial: DateTime(2026, 12, 20),
+          ),
+        );
+        await m.salvar(
+          veiculoId,
+          DadosManutencao(
+            dataHora: DateTime(2026, 12, 22, 10),
+            km: 10500,
+            tipo: TipoManutencao.preventiva,
+            categoria: CategoriaManutencao.oleo,
+            totalCentavos: 20000,
+          ),
+        );
+
+        Future<Map<String, List<String>>> despejo(BancoLocal db) async {
+          const tabelas = [
+            'veiculos',
+            'veiculo_combustiveis',
+            'leituras_odometro',
+            'abastecimentos',
+            'postos',
+            'manutencoes',
+          ];
+          return {
+            for (final t in tabelas)
+              t: [
+                for (final row in await db
+                    .customSelect('SELECT * FROM $t ORDER BY id')
+                    .get())
+                  jsonEncode(row.data),
+              ],
+          };
+        }
+
+        final antes = await despejo(b);
+        await b.customStatement('DROP TABLE lembretes');
+        await b.customStatement('PRAGMA user_version = 6');
+        await b.close();
+
+        b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+        final depois = await despejo(b);
+        final lembretesLinhas = await b.select(b.lembretes).get();
+        final versao = (await b.customSelect('PRAGMA user_version').getSingle())
+            .data
+            .values
+            .first;
+
+        expect(versao, 7);
+        expect(depois, antes);
+        expect(lembretesLinhas, isEmpty);
+      } finally {
+        await b.close();
+      }
+    });
+
+    test('DeveMigrarDoSchema1Para7PreservandoVeiculoExistente', () async {
+      final arquivo = File('${diretorioTemporario.path}/mig_1_7.sqlite');
+      var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      await b.customStatement('DROP TABLE lembretes');
+      await b.customStatement('DROP TABLE manutencoes');
+      await b.customStatement('DROP TABLE postos');
+      await b.customStatement('DROP TABLE abastecimentos');
+      await b.customStatement('DROP TABLE leituras_odometro');
+      await b.customStatement('DROP TABLE veiculo_combustiveis');
+      await b.customStatement('DROP TABLE veiculos');
+      await b.customStatement(
+        'CREATE TABLE veiculos ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'ativo INTEGER NOT NULL DEFAULT 1, '
+        'principal INTEGER NOT NULL DEFAULT 0, '
+        'criado_em INTEGER NOT NULL DEFAULT (strftime(\'%s\', \'now\')), '
+        'atualizado_em INTEGER NOT NULL DEFAULT (strftime(\'%s\', \'now\'))'
+        ')',
+      );
+      await b.customStatement("INSERT INTO veiculos (id) VALUES ('legado-v1')");
+      await b.customStatement('PRAGMA user_version = 1');
+      await b.close();
+
+      b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      final veiculo = await b.buscarVeiculoPorId('legado-v1');
+      final lembretesLinhas = await b.select(b.lembretes).get();
+      final versao = (await b.customSelect('PRAGMA user_version').getSingle())
+          .data
+          .values
+          .first;
+      await b.close();
+
+      expect(versao, 7);
+      expect(veiculo, isNotNull);
+      expect(veiculo!.id, 'legado-v1');
+      expect(lembretesLinhas, isEmpty);
+    });
   });
 
   // ATENCAO (D-06): a fixture abaixo e SINTETICA e ISOLADA do schema real de

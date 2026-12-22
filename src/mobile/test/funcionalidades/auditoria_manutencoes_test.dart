@@ -74,6 +74,7 @@ void main() {
     expect(antes['leituras_odometro'], hasLength(greaterThan(5)));
 
     // Banco como gravado pela 1.3.1 (schema 5).
+    await b.customStatement('DROP TABLE lembretes');
     await b.customStatement('DROP TABLE manutencoes');
     await b.customStatement(
       'ALTER TABLE leituras_odometro DROP COLUMN manutencao_id',
@@ -94,7 +95,7 @@ void main() {
     expect(nulos.data['n'], 0);
     expect(await b.select(b.manutencoes).get(), isEmpty);
     final versao = await b.customSelect('PRAGMA user_version').getSingle();
-    expect(versao.data.values.first, 6);
+    expect(versao.data.values.first, b.schemaVersion);
   });
 
   group('odômetro e consumo', () {
@@ -352,7 +353,7 @@ void main() {
           'vínculo em leitura avulsa': (j) =>
               (j['leituras'] as List).first['manutencaoId'] =
                   (j['manutencoes'] as List).first['id'],
-          'versão futura': (j) => j['versao'] = 4,
+          'versão futura': (j) => j['versao'] = versaoBackup + 1,
         };
         for (final MapEntry(:key, :value) in casos.entries) {
           final j = jsonDecode(jsonEncode(cheio)) as Map<String, dynamic>;
@@ -418,7 +419,7 @@ void main() {
       final depois = (await mc.listar(va)).single;
       expect(depois.totalCentavos, antes.totalCentavos);
       expect(m, isNotEmpty);
-      expect(j['versao'], 3);
+      expect(j['versao'], versaoBackup);
     });
   });
 }
