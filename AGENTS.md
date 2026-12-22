@@ -32,3 +32,18 @@
 - Segurança desde a concepção, isolamento multiusuário, offline-first, baixo custo operacional e manutenção simples são restrições permanentes da API.
 - Não implemente sincronização, migração, backup, MFA ou biometria antes da mudança correspondente e aprovação.
 - Não altere o aplicativo Flutter em uma mudança exclusiva da API.
+
+## Testes no Samsung físico via USB
+
+- Antes de iniciar, salve a configuração original (`adb shell settings get global stay_on_while_plugged_in`).
+- Execute `adb shell svc power stayon usb` e mantenha a tela ligada durante toda a execução.
+- Ao finalizar, restaure o valor original (`adb shell settings put global stay_on_while_plugged_in <valor>`).
+- Nunca altere PIN, biometria ou bloqueio de segurança do aparelho.
+
+### Proteção de dados no aparelho (inclui builds debug)
+
+- Antes de qualquer desinstalação, limpeza de dados (`pm clear`, "limpar armazenamento") ou teste destrutivo, gere um backup atualizado do aplicativo afetado, inclusive do debug, e valide sua integridade.
+- Antes de prosseguir, verifique e registre as alterações feitas no aplicativo desde o último backup; se houver, gere novo backup antes de continuar.
+- Nunca desinstale um aplicativo com dados existentes sem autorização explícita do usuário para aquela operação; autorização anterior não vale para outras.
+- Prefira instalar por cima (`adb install -r`) a desinstalar. Se a assinatura impedir, pare e peça autorização.
+- Nunca reconstrua ou reaplique dados perdidos por estimativa; peça confirmação ao usuário.
