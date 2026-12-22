@@ -96,6 +96,11 @@ class NotificacoesLembretes extends Table {
   /// Offset UTC em minutos no momento do agendamento (detecta mudança de relógio/DST).
   IntColumn get offsetMinutos => integer().nullable()();
 
+  /// Assinatura estável dos critérios (data, hora, km alvo e antecedências) vigente
+  /// quando a alocação foi criada. Nula em linhas legadas (tratadas como compatíveis).
+  /// Distingue publicações de critérios antigos da revisão atual do lembrete.
+  TextColumn get assinaturaCriterios => text().nullable()();
+
   /// Título e corpo agendados para detectar edição sem reagendar o que não mudou.
   TextColumn get titulo => text().nullable()();
 

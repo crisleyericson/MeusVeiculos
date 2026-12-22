@@ -60,7 +60,7 @@ void main() {
           titulo: tituloNotificacaoGenerica,
           corpo: corpoNotificacaoGenerica,
         );
-        expect(exibiu, isTrue);
+        expect(exibiu, ResultadoExibicao.publicada);
         return;
       }
 

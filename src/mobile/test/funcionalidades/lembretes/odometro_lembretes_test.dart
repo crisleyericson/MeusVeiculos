@@ -71,7 +71,7 @@ class _AgendadorGravador implements AgendadorNotificacoes {
   }
 
   @override
-  Future<bool> exibirAgora({
+  Future<ResultadoExibicao> exibirAgora({
     required int id,
     required String escopoConta,
     required int geracaoSessao,
@@ -81,7 +81,7 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     required String corpo,
   }) async {
     exibidas.add((id: id, titulo: titulo, corpo: corpo, lembreteId: lembreteId));
-    return true;
+    return ResultadoExibicao.publicada;
   }
 
   @override

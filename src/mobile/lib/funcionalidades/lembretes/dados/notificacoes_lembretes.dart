@@ -194,6 +194,36 @@ tz.Location? _tentarLocation(String nome) {
   }
 }
 
+/// Resultado de uma tentativa de publicação imediata na camada nativa.
+enum ResultadoExibicao {
+  /// A notificação foi publicada e a emissão registrada.
+  publicada,
+
+  /// A emissão do estágio já estava registrada: nada foi publicado agora.
+  jaRegistrada,
+
+  /// Permissão de notificação indisponível (falha recuperável).
+  semPermissao,
+
+  /// Sessão/geração/escopo não autorizados.
+  sessaoInvalida,
+
+  /// Falha operacional recuperável.
+  falha,
+}
+
+/// Assinatura estável dos critérios de notificação de um lembrete (data, hora,
+/// quilometragem alvo e antecedências). Alterações meramente descritivas
+/// (título, observação, recorrência, categoria) não a modificam.
+String assinaturaCriterios(Lembrete lembrete) {
+  final alvo = lembrete.dataAlvo;
+  final data = alvo == null ? '-' : '${alvo.year}-${alvo.month}-${alvo.day}';
+  return 'd=$data|h=${lembrete.horaNotificacaoMinutos}'
+      '|k=${lembrete.odometroAlvoKm ?? '-'}'
+      '|ad=${lembrete.antecedenciaDias ?? '-'}'
+      '|ak=${lembrete.antecedenciaKm ?? '-'}';
+}
+
 /// Porta abstrata para agendamento, autorização persistente e entrega de
 /// notificações locais. Permite testes determinísticos sem plugin nativo (RNF-08).
 abstract interface class AgendadorNotificacoes {
@@ -231,8 +261,9 @@ abstract interface class AgendadorNotificacoes {
   });
 
   /// Exibe notificação genérica imediatamente se a sessão/geração ainda estiver
-  /// autorizada e o estágio ainda não tiver emissão confirmada.
-  Future<bool> exibirAgora({
+  /// autorizada e o estágio ainda não tiver emissão confirmada, informando o
+  /// motivo quando não publica.
+  Future<ResultadoExibicao> exibirAgora({
     required int id,
     required String escopoConta,
     required int geracaoSessao,
@@ -392,7 +423,7 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
   }
 
   @override
-  Future<bool> exibirAgora({
+  Future<ResultadoExibicao> exibirAgora({
     required int id,
     required String escopoConta,
     required int geracaoSessao,
@@ -401,16 +432,24 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
     required String titulo,
     required String corpo,
   }) async {
-    if (!_suportado || !idNotificacaoAndroidValido(id)) return false;
+    if (!_suportado || !idNotificacaoAndroidValido(id)) {
+      return ResultadoExibicao.falha;
+    }
     await inicializar();
-    final ok = await _canal.invokeMethod<bool>('exibirAgora', {
+    final codigo = await _canal.invokeMethod<String>('exibirAgora', {
       'id': id,
       'escopoConta': escopoConta,
       'geracaoSessao': geracaoSessao,
       'lembreteId': lembreteId,
       'estagio': estagio.name,
     });
-    return ok ?? false;
+    return switch (codigo) {
+      'publicada' => ResultadoExibicao.publicada,
+      'jaRegistrada' => ResultadoExibicao.jaRegistrada,
+      'semPermissao' => ResultadoExibicao.semPermissao,
+      'sessaoInvalida' => ResultadoExibicao.sessaoInvalida,
+      _ => ResultadoExibicao.falha,
+    };
   }
 
   @override
@@ -1196,6 +1235,15 @@ class ServicoNotificacoesLembretes {
           await (_banco.select(_banco.notificacoesLembretes)
                 ..where((t) => t.id.equals(entrega.id)))
               .getSingleOrNull();
+      final lembrete = await _lembretes.buscarPorId(entrega.lembreteId);
+      // Publicação de critérios antigos (revisão anterior do lembrete): não
+      // pertence à revisão atual e não pode marcá-la como notificada. A alocação
+      // obsoleta é descartada (cancelar + limpar) pela reconciliação.
+      if (linha != null &&
+          lembrete != null &&
+          _obsoleta(linha, assinaturaCriterios(lembrete))) {
+        continue;
+      }
       if (linha != null && linha.entregueEm == null) {
         await (_banco.update(_banco.notificacoesLembretes)
               ..where((t) => t.id.equals(entrega.id)))
@@ -1207,7 +1255,6 @@ class ServicoNotificacoesLembretes {
       }
 
       // Persiste controle de emissão no lembrete para o estágio confirmado.
-      final lembrete = await _lembretes.buscarPorId(entrega.lembreteId);
       if (lembrete == null || lembrete.concluido) continue;
       if (entrega.estagio == EstagioNotificacao.vencido &&
           lembrete.notificadoVencidoEm == null) {
@@ -1237,6 +1284,12 @@ class ServicoNotificacoesLembretes {
     required bool Function() aindaValido,
   }) async {
     final offsetMinutos = agora.timeZoneOffset.inMinutes;
+    final assinatura = assinaturaCriterios(lembrete);
+    var tudoOk = await _descartarAlocacoesObsoletas(
+      lembrete,
+      escopoNativo,
+      estadoAgendador,
+    );
     final alocacoes =
         await (_banco.select(_banco.notificacoesLembretes)..where(
               (t) =>
@@ -1311,13 +1364,15 @@ class ServicoNotificacoesLembretes {
       for (final a in alocacoes) (a.criterio, a.estagio): a,
     };
 
-    var tudoOk = true;
-
     // Verifica alocações de odômetro: preserva se entregue e ainda pertinente;
     // cancela e limpa emissão nativa se deixou de ser pertinente.
     for (final a in alocacoes) {
       if (!aindaValido()) return false;
       if (a.criterio != CriterioNotificacao.odometro.name) continue;
+      if (_obsoleta(a, assinatura)) {
+        tudoOk = false; // descarte pendente: recuperado na próxima reconciliação
+        continue;
+      }
       final estagio = EstagioNotificacao.values.byName(a.estagio);
       final pertinente = _entregueAindaPertinente(
         estagio: estagio,
@@ -1339,6 +1394,10 @@ class ServicoNotificacoesLembretes {
       if (!aindaValido()) return false;
       final existente = porChave[(CriterioNotificacao.data.name, estagio.name)];
       final desejado = desejados[estagio];
+      if (existente != null && _obsoleta(existente, assinatura)) {
+        tudoOk = false; // descarte pendente: recuperado na próxima reconciliação
+        continue;
+      }
       final jaEmitidoEstagio = estagio == EstagioNotificacao.vencido
           ? lembrete.notificadoVencidoEm != null
           : lembrete.notificadoProximoEm != null ||
@@ -1425,6 +1484,7 @@ class ServicoNotificacoesLembretes {
             lembreteId: lembrete.id,
             criterio: CriterioNotificacao.data,
             estagio: estagio,
+            assinatura: assinatura,
             idsReservadosNoAgendador: estadoAgendador.agendadosPendentesIds,
           );
       if (!aindaValido()) return false;
@@ -1463,6 +1523,7 @@ class ServicoNotificacoesLembretes {
           _banco.notificacoesLembretes,
         )..where((t) => t.id.equals(id))).write(
           NotificacoesLembretesCompanion(
+            assinaturaCriterios: Value(assinatura),
             agendadaPara: Value(_segundos(desejado.quando)),
             fusoHorario: Value(fusoIana),
             offsetMinutos: Value(offsetMinutos),
@@ -1495,6 +1556,7 @@ class ServicoNotificacoesLembretes {
 
       final agora = _agora();
       var tudoOk = true;
+      final estado = await _agendador.obterEstado();
 
       for (final lembrete in ativos) {
         if (!aindaValido()) return false;
@@ -1517,6 +1579,17 @@ class ServicoNotificacoesLembretes {
           estagio = EstagioNotificacao.proximo;
         }
         if (estagio == null) continue;
+
+        // Antes de publicar, descarta alocações/publicações de critérios antigos
+        // (revisão anterior) que bloqueariam o estágio atual.
+        if (!await _descartarAlocacoesObsoletas(
+          lembrete,
+          escopoNativo,
+          estado,
+        )) {
+          tudoOk = false;
+          continue;
+        }
 
         // Falha de um lembrete não impede os demais, mas sempre invalida o
         // resultado para que a reconstrução pós-restauração não seja confirmada.
@@ -1543,11 +1616,12 @@ class ServicoNotificacoesLembretes {
   }
 
   /// Publica imediatamente o estágio [estagio] por odômetro e registra a
-  /// emissão. Retorna `false` em qualquer falha recuperável: `exibirAgora`
-  /// recusado (permissão, sessão, emissão já registrada ainda não sincronizada),
-  /// sessão invalidada ou cancelamento incompleto dos alarmes por data
-  /// redundantes. Nunca marca o lembrete como notificado sem publicação
-  /// confirmada; a alocação criada permanece para a próxima tentativa.
+  /// emissão. Retorna `false` em qualquer falha recuperável: permissão
+  /// indisponível, sessão inválida, falha operacional, emissão registrada sem
+  /// publicação vigente correspondente, sessão invalidada ou cancelamento
+  /// incompleto dos alarmes por data redundantes. Nunca marca o lembrete como
+  /// notificado sem uma publicação vigente confirmada; a alocação criada
+  /// permanece para a próxima tentativa.
   Future<bool> _publicarPorOdometro(
     Lembrete lembrete,
     EstagioNotificacao estagio, {
@@ -1556,13 +1630,15 @@ class ServicoNotificacoesLembretes {
     required String escopoNativo,
     required bool Function() aindaValido,
   }) async {
+    final assinatura = assinaturaCriterios(lembrete);
     final id = await _obterOuAlocarId(
       lembreteId: lembrete.id,
       criterio: CriterioNotificacao.odometro,
       estagio: estagio,
+      assinatura: assinatura,
     );
     if (!aindaValido()) return false;
-    final exibiu = await _agendador.exibirAgora(
+    final resultado = await _agendador.exibirAgora(
       id: id,
       escopoConta: escopoNativo,
       geracaoSessao: geracaoSessao,
@@ -1571,23 +1647,71 @@ class ServicoNotificacoesLembretes {
       titulo: tituloNotificacaoGenerica,
       corpo: corpoNotificacaoGenerica,
     );
-    if (!exibiu || !aindaValido()) return false;
+    if (!aindaValido()) return false;
+    switch (resultado) {
+      case ResultadoExibicao.publicada:
+        return _registrarPublicacaoPorOdometro(
+          lembrete,
+          estagio,
+          quando: agora,
+          idLinha: id,
+          assinatura: assinatura,
+        );
+      case ResultadoExibicao.jaRegistrada:
+        // Só é sucesso se existir publicação VIGENTE (revisão atual) do estágio;
+        // caso contrário a marcação é órfã/obsoleta: limpa e tenta de novo depois.
+        final estado = await _agendador.obterEstado();
+        final vigente = (await _entregasVigentes(
+          lembrete,
+          estado,
+          escopoNativo,
+        )).where((e) => e.estagio == estagio).firstOrNull;
+        if (vigente != null) {
+          return _registrarPublicacaoPorOdometro(
+            lembrete,
+            estagio,
+            quando: vigente.entregueEm,
+            idLinha: vigente.id,
+            assinatura: assinatura,
+          );
+        }
+        await _agendador.limparEmissao(
+          escopoConta: escopoNativo,
+          lembreteId: lembrete.id,
+          estagio: estagio,
+        );
+        return false;
+      case ResultadoExibicao.semPermissao:
+      case ResultadoExibicao.sessaoInvalida:
+      case ResultadoExibicao.falha:
+        return false;
+    }
+  }
+
+  /// Persiste a publicação confirmada (linha + `notificado*`) e cancela alarmes
+  /// por data redundantes. Na antecedência preserva o vencimento futuro.
+  Future<bool> _registrarPublicacaoPorOdometro(
+    Lembrete lembrete,
+    EstagioNotificacao estagio, {
+    required DateTime quando,
+    required int idLinha,
+    required String assinatura,
+  }) async {
     await (_banco.update(
       _banco.notificacoesLembretes,
-    )..where((t) => t.id.equals(id))).write(
+    )..where((t) => t.id.equals(idLinha))).write(
       NotificacoesLembretesCompanion(
+        assinaturaCriterios: Value(assinatura),
         titulo: const Value(tituloNotificacaoGenerica),
         corpo: const Value(corpoNotificacaoGenerica),
-        entregueEm: Value(_segundos(agora)),
+        entregueEm: Value(_segundos(quando)),
       ),
     );
     if (estagio == EstagioNotificacao.vencido) {
-      await _lembretes.marcarNotificado(lembrete.id, vencidoEm: agora);
+      await _lembretes.marcarNotificado(lembrete.id, vencidoEm: quando);
     } else {
-      await _lembretes.marcarNotificado(lembrete.id, proximoEm: agora);
+      await _lembretes.marcarNotificado(lembrete.id, proximoEm: quando);
     }
-    // Cancela alarmes por data redundantes (futuros ou atrasados) para evitar
-    // duplicata. Na antecedência preserva o vencimento por data futuro.
     var ok = await _cancelarAlocacaoEspecifica(
       lembrete.id,
       CriterioNotificacao.data,
@@ -1600,6 +1724,71 @@ class ServicoNotificacoesLembretes {
           EstagioNotificacao.vencido,
         )) {
       ok = false;
+    }
+    return ok;
+  }
+
+  /// Alocação criada para critérios diferentes dos vigentes do lembrete.
+  /// Linhas legadas sem assinatura são tratadas como compatíveis.
+  bool _obsoleta(NotificacaoLembreteLinha linha, String assinatura) =>
+      linha.assinaturaCriterios != null &&
+      linha.assinaturaCriterios != assinatura;
+
+  /// Entregas confirmadas do lembrete que pertencem à revisão atual dos
+  /// critérios (linha vigente, legada ou inexistente).
+  Future<List<EntregaConfirmada>> _entregasVigentes(
+    Lembrete lembrete,
+    EstadoAgendador estado,
+    String escopoNativo,
+  ) async {
+    final assinatura = assinaturaCriterios(lembrete);
+    final vigentes = <EntregaConfirmada>[];
+    for (final e in estado.entregasConfirmadas) {
+      if (e.escopoConta != escopoNativo || e.lembreteId != lembrete.id) continue;
+      final linha = await (_banco.select(
+        _banco.notificacoesLembretes,
+      )..where((t) => t.id.equals(e.id))).getSingleOrNull();
+      if (linha == null || !_obsoleta(linha, assinatura)) vigentes.add(e);
+    }
+    return vigentes;
+  }
+
+  /// Descarta alocações de revisões anteriores dos critérios: cancela o alarme/
+  /// notificação, limpa a marcação nativa do estágio (exceto se existir
+  /// publicação vigente do mesmo estágio, que é preservada para evitar
+  /// duplicata) e só então remove a linha. Em falha a linha permanece como
+  /// referência e a operação é repetida (idempotente) na próxima reconciliação.
+  Future<bool> _descartarAlocacoesObsoletas(
+    Lembrete lembrete,
+    String escopoNativo,
+    EstadoAgendador estado,
+  ) async {
+    final assinatura = assinaturaCriterios(lembrete);
+    final linhas =
+        await (_banco.select(_banco.notificacoesLembretes)..where(
+              (t) =>
+                  t.escopoConta.equals(escopoConta) &
+                  t.lembreteId.equals(lembrete.id),
+            ))
+            .get();
+    final obsoletas = linhas.where((l) => _obsoleta(l, assinatura)).toList();
+    if (obsoletas.isEmpty) return true;
+    final estagiosVigentes = {
+      for (final e in await _entregasVigentes(lembrete, estado, escopoNativo))
+        e.estagio,
+    };
+    var ok = true;
+    for (final linha in obsoletas) {
+      final estagio = EstagioNotificacao.values.byName(linha.estagio);
+      final removeu = estagiosVigentes.contains(estagio)
+          ? await _cancelarERemoverAlocacao(linha.id)
+          : await _cancelarLimparERemoverAlocacao(
+              linha.id,
+              escopoNativo: escopoNativo,
+              lembreteId: lembrete.id,
+              estagio: estagio,
+            );
+      if (!removeu) ok = false;
     }
     return ok;
   }
@@ -1622,6 +1811,7 @@ class ServicoNotificacoesLembretes {
     required String lembreteId,
     required CriterioNotificacao criterio,
     required EstagioNotificacao estagio,
+    required String assinatura,
   }) async {
     final existente =
         await (_banco.select(_banco.notificacoesLembretes)..where(
@@ -1633,6 +1823,16 @@ class ServicoNotificacoesLembretes {
             ))
             .getSingleOrNull();
     if (existente != null && idNotificacaoAndroidValido(existente.id)) {
+      if (_obsoleta(existente, assinatura)) {
+        throw StateError('Alocação de critérios obsoletos ainda não descartada.');
+      }
+      if (existente.assinaturaCriterios == null) {
+        await (_banco.update(_banco.notificacoesLembretes)
+              ..where((t) => t.id.equals(existente.id)))
+            .write(NotificacoesLembretesCompanion(
+          assinaturaCriterios: Value(assinatura),
+        ));
+      }
       return existente.id;
     }
     if (existente != null) {
@@ -1644,6 +1844,7 @@ class ServicoNotificacoesLembretes {
       lembreteId: lembreteId,
       criterio: criterio,
       estagio: estagio,
+      assinatura: assinatura,
     );
   }
 
@@ -1654,6 +1855,7 @@ class ServicoNotificacoesLembretes {
     required String lembreteId,
     required CriterioNotificacao criterio,
     required EstagioNotificacao estagio,
+    required String assinatura,
     Set<int> idsReservadosNoAgendador = const {},
   }) async {
     final idGerado = await _banco
@@ -1664,6 +1866,7 @@ class ServicoNotificacoesLembretes {
             lembreteId: lembreteId,
             criterio: criterio.name,
             estagio: estagio.name,
+            assinaturaCriterios: Value(assinatura),
           ),
         );
     if (idNotificacaoAndroidValido(idGerado) &&
@@ -1701,6 +1904,7 @@ class ServicoNotificacoesLembretes {
             lembreteId: Value(lembreteId),
             criterio: Value(criterio.name),
             estagio: Value(estagio.name),
+            assinaturaCriterios: Value(assinatura),
           ),
         );
     return candidato;

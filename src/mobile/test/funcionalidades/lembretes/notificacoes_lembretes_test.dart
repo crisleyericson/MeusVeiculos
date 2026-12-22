@@ -86,6 +86,9 @@ class _AgendadorFake implements AgendadorNotificacoes {
   bool retornarFalseLimparEmissao = false;
   bool retornarFalseExibirAgora = false;
   bool lancarExibirAgora = false;
+  bool semPermissaoExibirAgora = false;
+  Future<void> Function(int id, String lembreteId, EstagioNotificacao estagio)?
+  aoExibirAgora;
   int exibirAgoraChamadas = 0;
   bool falharCancelarTodas = false;
   bool falharLimpezaNativa = false;
@@ -222,7 +225,7 @@ class _AgendadorFake implements AgendadorNotificacoes {
   }
 
   @override
-  Future<bool> exibirAgora({
+  Future<ResultadoExibicao> exibirAgora({
     required int id,
     required String escopoConta,
     required int geracaoSessao,
@@ -232,17 +235,19 @@ class _AgendadorFake implements AgendadorNotificacoes {
     required String corpo,
   }) async {
     exibirAgoraChamadas++;
+    if (aoExibirAgora != null) await aoExibirAgora!(id, lembreteId, estagio);
     if (falhar || lancarExibirAgora) throw StateError('erro simulado');
-    if (retornarFalseExibirAgora) return false;
-    if (!idNotificacaoAndroidValido(id)) return false;
+    if (retornarFalseExibirAgora) return ResultadoExibicao.falha;
+    if (semPermissaoExibirAgora) return ResultadoExibicao.semPermissao;
+    if (!idNotificacaoAndroidValido(id)) return ResultadoExibicao.falha;
     if (!autorizado ||
         limpezaPendente ||
         escopoConta != escopoAtivo ||
         geracaoSessao != this.geracaoSessao) {
-      return false;
+      return ResultadoExibicao.sessaoInvalida;
     }
     final chave = _chaveEmissao(escopoConta, lembreteId, estagio);
-    if (emissoes.containsKey(chave)) return false;
+    if (emissoes.containsKey(chave)) return ResultadoExibicao.jaRegistrada;
     final agora = DateTime.now();
     final reg = _RegistroFake(
       id: id,
@@ -258,7 +263,7 @@ class _AgendadorFake implements AgendadorNotificacoes {
     exibidas.add(reg);
     entregues[id] = reg;
     emissoes[chave] = agora;
-    return true;
+    return ResultadoExibicao.publicada;
   }
 
   @override
@@ -1408,5 +1413,300 @@ void main() {
       expect(await linhasDoEscopo(), 0);
       expect(agendador.emissoes, isEmpty);
     });
+  });
+
+  // ---------------------------------------------------------------------
+  // Revisão dos critérios de notificação (assinatura estável por alocação).
+  // ---------------------------------------------------------------------
+  group('revisão dos critérios de notificação e resultado de exibirAgora', () {
+    Future<List<NotificacaoLembreteLinha>> linhas() => (banco.select(
+      banco.notificacoesLembretes,
+    )..where((t) => t.escopoConta.equals(servico.escopoConta))).get();
+
+    ServicoNotificacoesLembretes reiniciarProcesso() =>
+        ServicoNotificacoesLembretes(
+          lembretes,
+          agendador,
+          agora: () => agora,
+          fusoHorario: provedorFuso,
+          coordenador: CoordenadorSessaoNotificacoes(),
+        );
+
+    Future<String> lembreteKm({int alvo = 11000, int? antecedencia = 200}) =>
+        lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Km',
+            observacao: 'obs',
+            odometroAlvoKm: alvo,
+            antecedenciaKm: antecedencia,
+          ),
+        );
+
+    Future<void> leitura(int km, int minuto) => registros.registrarLeitura(
+      veiculoId,
+      km: km,
+      dataHora: DateTime(2026, 12, 22, 11, minuto),
+    );
+
+    test(
+      'entrega de critérios antigos ainda presente na edição não marca a revisão atual e a nova revisão é publicada',
+      () async {
+        final id = await lembreteKm();
+        await leitura(10850, 0);
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect(agendador.exibidas, hasLength(1));
+
+        // Edita o alvo: a entrega nativa antiga continua presente (não limpa).
+        await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Km',
+            odometroAlvoKm: 13000,
+            antecedenciaKm: 200,
+          ),
+          id: id,
+        );
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect(
+          (await lembretes.buscarPorId(id))!.notificadoProximoEm,
+          isNull,
+          reason: 'entrega antiga não pode marcar a revisão atual',
+        );
+        await servico.reconciliarTodas();
+        expect(await linhas(), isEmpty);
+        expect(agendador.emissoes, isEmpty);
+
+        await leitura(12850, 30);
+        await reiniciarProcesso().reavaliarPorOdometro(veiculoId);
+        expect(agendador.exibidas, hasLength(2));
+        expect(
+          (await lembretes.buscarPorId(id))!.notificadoProximoEm,
+          isNotNull,
+        );
+      },
+    );
+
+    test(
+      'edição apenas de título/observação preserva a notificação e não duplica',
+      () async {
+        final id = await lembreteKm();
+        await leitura(10850, 0);
+        await servico.reavaliarPorOdometro(veiculoId);
+        await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Novo título',
+            observacao: 'outra',
+            odometroAlvoKm: 11000,
+            antecedenciaKm: 200,
+          ),
+          id: id,
+        );
+        await servico.agendarParaLembrete((await lembretes.buscarPorId(id))!);
+        await servico.reavaliarPorOdometro(veiculoId);
+        await reiniciarProcesso().reconciliarTodas();
+        expect(agendador.exibidas, hasLength(1));
+        expect(agendador.emissoes, hasLength(1));
+        expect((await lembretes.buscarPorId(id))!.notificadoProximoEm, isNotNull);
+        expect(await linhas(), hasLength(1));
+      },
+    );
+
+    test(
+      'alteração da quilometragem de vencimento reavalia o estágio e publica a nova revisão sem duplicar',
+      () async {
+        final id = await lembreteKm(alvo: 10500, antecedencia: null);
+        await leitura(10600, 0);
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect(agendador.exibidas, hasLength(1));
+        final antigas = (await linhas()).map((l) => l.id).toSet();
+
+        await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(titulo: 'Km', odometroAlvoKm: 10550),
+          id: id,
+        );
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect(agendador.exibidas, hasLength(2));
+        final atuais = await linhas();
+        expect(atuais, hasLength(1));
+        expect(antigas.contains(atuais.single.id), isFalse);
+        expect(atuais.single.assinaturaCriterios, contains('k=10550'));
+
+        // Repetir é idempotente.
+        await reiniciarProcesso().reavaliarPorOdometro(veiculoId);
+        await reiniciarProcesso().reconciliarTodas();
+        expect(agendador.exibidas, hasLength(2));
+      },
+    );
+
+    test(
+      'alteração de data e antecedência descarta agendamentos antigos, mesmo com alarme antigo já disparado e não sincronizado',
+      () async {
+        final id = await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Licenciamento',
+            dataAlvo: DateTime(2027, 1, 10),
+            antecedenciaDias: 7,
+          ),
+        );
+        await servico.agendarParaLembrete((await lembretes.buscarPorId(id))!);
+        expect(agendador.agendadas, hasLength(2));
+        final antigos = agendador.agendadas.keys.toSet();
+        final idProximo = (await linhas())
+            .firstWhere((l) => l.estagio == 'proximo')
+            .id;
+
+        // Alarme da antecedência antiga dispara (entrega nativa não sincronizada).
+        expect(
+          agendador.simularDisparoAlarme(idProximo, instante: agora),
+          isTrue,
+        );
+
+        await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Licenciamento',
+            dataAlvo: DateTime(2027, 2, 10),
+            antecedenciaDias: 3,
+          ),
+          id: id,
+        );
+        await servico.agendarParaLembrete((await lembretes.buscarPorId(id))!);
+
+        final l = (await lembretes.buscarPorId(id))!;
+        expect(l.notificadoProximoEm, isNull);
+        expect(agendador.agendadas, hasLength(2));
+        expect(agendador.agendadas.keys.toSet().intersection(antigos), isEmpty);
+        expect(agendador.emissoes, isEmpty);
+        final atuais = await linhas();
+        expect(atuais, hasLength(2));
+        expect(atuais.every((x) => x.assinaturaCriterios!.contains('2027-2-10')), isTrue);
+      },
+    );
+
+    test(
+      'falha de limpeza após edição mantém a referência obsoleta, sobrevive à reinicialização e recupera',
+      () async {
+        final id = await lembreteKm();
+        await leitura(10850, 0);
+        await servico.reavaliarPorOdometro(veiculoId);
+        await lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Km',
+            odometroAlvoKm: 13000,
+            antecedenciaKm: 200,
+          ),
+          id: id,
+        );
+        agendador.retornarFalseLimparEmissao = true;
+        await servico.reconciliarTodas();
+        expect(await linhas(), hasLength(1));
+        expect(agendador.emissoes, hasLength(1));
+        expect((await lembretes.buscarPorId(id))!.notificadoProximoEm, isNull);
+
+        agendador.retornarFalseLimparEmissao = false;
+        await reiniciarProcesso().reconciliarTodas();
+        expect(await linhas(), isEmpty);
+        expect(agendador.emissoes, isEmpty);
+
+        await leitura(12850, 30);
+        await reiniciarProcesso().reavaliarPorOdometro(veiculoId);
+        expect(agendador.exibidas, hasLength(2));
+      },
+    );
+
+    test(
+      'publicação nativa vigente ainda não sincronizada é reconhecida sem nova publicação (jaRegistrada)',
+      () async {
+        final id = await lembreteKm(alvo: 10500, antecedencia: null);
+        await leitura(10600, 0);
+        // Corrida: a camada nativa publica a revisão vigente imediatamente antes
+        // da chamada do Dart (entrega ainda não sincronizada).
+        agendador.aoExibirAgora = (idLinha, lembreteId, estagio) async {
+          agendador.aoExibirAgora = null;
+          final reg = _RegistroFake(
+            id: idLinha,
+            escopoConta: agendador.escopoAtivo,
+            geracaoSessao: agendador.geracaoSessao,
+            lembreteId: lembreteId,
+            criterio: CriterioNotificacao.odometro,
+            estagio: estagio,
+            titulo: tituloNotificacaoGenerica,
+            corpo: corpoNotificacaoGenerica,
+            entregueEm: DateTime(2026, 12, 22, 11, 59),
+          );
+          agendador.entregues[idLinha] = reg;
+          agendador.exibidas.add(reg);
+          agendador.emissoes[agendador._chaveEmissao(
+                reg.escopoConta,
+                lembreteId,
+                estagio,
+              )] =
+              reg.entregueEm!;
+        };
+        await banco.registrarRestauracaoPendenteNotificacoes(servico.escopoConta);
+        await servico.reconciliarTodas();
+
+        expect(agendador.exibidas, hasLength(1), reason: 'sem duplicata');
+        expect(await servico.possuiReconstrucaoPendente(), isFalse);
+        expect((await lembretes.buscarPorId(id))!.notificadoVencidoEm, isNotNull);
+      },
+    );
+
+    test(
+      'marcação nativa órfã (sem entrega vigente) é falha recuperável e se autocorrige',
+      () async {
+        final id = await lembreteKm(alvo: 10500, antecedencia: null);
+        await servico.reconciliarTodas(); // ativa a sessão nativa
+        agendador.emissoes[agendador._chaveEmissao(
+          agendador.escopoAtivo,
+          id,
+          EstagioNotificacao.vencido,
+        )] = DateTime(
+          2026,
+          12,
+          22,
+        );
+        await leitura(10600, 0);
+
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect((await lembretes.buscarPorId(id))!.notificadoVencidoEm, isNull);
+        expect(agendador.exibidas, isEmpty);
+        expect(agendador.emissoes, isEmpty, reason: 'órfã limpa');
+
+        await servico.reavaliarPorOdometro(veiculoId);
+        expect((await lembretes.buscarPorId(id))!.notificadoVencidoEm, isNotNull);
+        expect(agendador.exibidas, hasLength(1));
+      },
+    );
+
+    for (final motivo in ['semPermissao', 'falha']) {
+      test(
+        'falha real de publicação ($motivo) não confirma a reconstrução nem marca o lembrete',
+        () async {
+          final id = await lembreteKm(alvo: 10500, antecedencia: null);
+          await leitura(10600, 0);
+          await banco.registrarRestauracaoPendenteNotificacoes(
+            servico.escopoConta,
+          );
+          agendador.semPermissaoExibirAgora = motivo == 'semPermissao';
+          agendador.retornarFalseExibirAgora = motivo == 'falha';
+          await servico.reconciliarTodas();
+          expect(await servico.possuiReconstrucaoPendente(), isTrue);
+          expect((await lembretes.buscarPorId(id))!.notificadoVencidoEm, isNull);
+          expect(agendador.exibidas, isEmpty);
+
+          agendador.semPermissaoExibirAgora = false;
+          agendador.retornarFalseExibirAgora = false;
+          await reiniciarProcesso().reconciliarTodas();
+          expect(await servico.possuiReconstrucaoPendente(), isFalse);
+          expect(agendador.exibidas, hasLength(1));
+        },
+      );
+    }
   });
 }

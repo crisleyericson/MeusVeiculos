@@ -51,7 +51,7 @@ class _AgendadorMudo implements AgendadorNotificacoes {
   Future<void> cancelarTodas() async {}
 
   @override
-  Future<bool> exibirAgora({
+  Future<ResultadoExibicao> exibirAgora({
     required int id,
     required String escopoConta,
     required int geracaoSessao,
@@ -59,7 +59,7 @@ class _AgendadorMudo implements AgendadorNotificacoes {
     required EstagioNotificacao estagio,
     required String titulo,
     required String corpo,
-  }) async => true;
+  }) async => ResultadoExibicao.publicada;
 
   @override
   Future<bool> limparEmissao({

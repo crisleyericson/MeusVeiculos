@@ -239,6 +239,14 @@ object NotificacoesLembretesManager {
         return true
     }
 
+    enum class ResultadoExibicao(val codigo: String) {
+        PUBLICADA("publicada"),
+        JA_REGISTRADA("jaRegistrada"),
+        SEM_PERMISSAO("semPermissao"),
+        SESSAO_INVALIDA("sessaoInvalida"),
+        FALHA("falha"),
+    }
+
     fun exibirAgora(
         context: Context,
         id: Int,
@@ -246,30 +254,61 @@ object NotificacoesLembretesManager {
         geracaoSessao: Long,
         lembreteId: String,
         estagio: String,
-    ): Boolean = synchronized(NotificacoesLembretesStore.lock) {
-        if (id !in 1..NotificacoesLembretesStore.MAX_ID_ANDROID) return false
+    ): Boolean = exibirAgoraDetalhado(
+        context,
+        id,
+        escopoConta,
+        geracaoSessao,
+        lembreteId,
+        estagio,
+    ) == ResultadoExibicao.PUBLICADA
+
+    /**
+     * Igual a [exibirAgora], mas distingue o motivo: publicada, emissão já
+     * registrada para o estágio, permissão indisponível, sessão inválida ou falha.
+     */
+    fun exibirAgoraDetalhado(
+        context: Context,
+        id: Int,
+        escopoConta: String,
+        geracaoSessao: Long,
+        lembreteId: String,
+        estagio: String,
+    ): ResultadoExibicao = synchronized(NotificacoesLembretesStore.lock) {
+        if (id !in 1..NotificacoesLembretesStore.MAX_ID_ANDROID) return ResultadoExibicao.FALHA
         garantirCanal(context)
         val store = plataforma.criarStore(context)
-        if (!store.podeExibirImediatamente(id, escopoConta, geracaoSessao, lembreteId, estagio)) {
-            return false
+        when (store.diagnosticarExibicao(id, escopoConta, geracaoSessao, lembreteId, estagio)) {
+            NotificacoesLembretesStore.DiagnosticoExibicao.OK -> Unit
+            NotificacoesLembretesStore.DiagnosticoExibicao.SESSAO_INVALIDA ->
+                return ResultadoExibicao.SESSAO_INVALIDA
+            NotificacoesLembretesStore.DiagnosticoExibicao.JA_REGISTRADA ->
+                return ResultadoExibicao.JA_REGISTRADA
+            NotificacoesLembretesStore.DiagnosticoExibicao.FALHA -> return ResultadoExibicao.FALHA
         }
         val exibiu = try {
             plataforma.publicarNotificacaoGenerica(context, id)
         } catch (_: Throwable) {
             false
         }
-        if (exibiu) {
-            store.registrarEntrega(
-                id = id,
-                escopoConta = escopoConta,
-                geracaoSessaoAtual = geracaoSessao,
-                lembreteId = lembreteId,
-                criterio = "odometro",
-                estagio = estagio,
-                entregueEmUtcMs = plataforma.agoraMs(),
-            )
+        if (!exibiu) {
+            val semPermissao = try {
+                !plataforma.temPermissaoNotificacao(context)
+            } catch (_: Throwable) {
+                false
+            }
+            return if (semPermissao) ResultadoExibicao.SEM_PERMISSAO else ResultadoExibicao.FALHA
         }
-        return exibiu
+        store.registrarEntrega(
+            id = id,
+            escopoConta = escopoConta,
+            geracaoSessaoAtual = geracaoSessao,
+            lembreteId = lembreteId,
+            criterio = "odometro",
+            estagio = estagio,
+            entregueEmUtcMs = plataforma.agoraMs(),
+        )
+        return ResultadoExibicao.PUBLICADA
     }
 
     fun cancelar(context: Context, id: Int): Boolean = synchronized(NotificacoesLembretesStore.lock) {

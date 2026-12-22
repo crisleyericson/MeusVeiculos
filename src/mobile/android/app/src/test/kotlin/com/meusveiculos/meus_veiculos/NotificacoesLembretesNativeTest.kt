@@ -780,4 +780,41 @@ class NotificacoesLembretesNativeTest {
             ),
         )
     }
+
+    @Test
+    fun exibirAgoraDetalhadoDistingueMotivosDaRecusa() {
+        @Suppress("LocalVariableName") val R = NotificacoesLembretesManager.ResultadoExibicao.entries.associateBy { it.name }
+        val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-det")
+
+        // Sessão inválida (geração incorreta) e id inválido não publicam.
+        assertEquals(
+            R.getValue("SESSAO_INVALIDA"),
+            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao + 1, "lem-d", "proximo"),
+        )
+        assertEquals(
+            R.getValue("FALHA"),
+            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 0, "escopo-det", geracao, "lem-d", "proximo"),
+        )
+
+        // Sem permissão de notificação: não registra emissão e permite nova tentativa.
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertEquals(
+            R.getValue("SEM_PERMISSAO"),
+            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
+        )
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        // Publicada; repetir o mesmo estágio é "já registrada" e não duplica.
+        assertEquals(
+            R.getValue("PUBLICADA"),
+            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
+        )
+        assertEquals(
+            R.getValue("JA_REGISTRADA"),
+            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 71, "escopo-det", geracao, "lem-d", "proximo"),
+        )
+        assertEquals(1, shadowOf(notificationManager).allNotifications.size)
+        // A API booleana permanece equivalente a "publicada".
+        assertFalse(NotificacoesLembretesManager.exibirAgora(context, 72, "escopo-det", geracao, "lem-d", "proximo"))
+    }
 }

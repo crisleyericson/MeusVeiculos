@@ -173,6 +173,32 @@ void main() {
           expect(indices, contains('notificacoes_lembretes_chave_unica'));
           expect(indices, contains('notificacoes_lembretes_escopo_idx'));
           expect(indices, contains('estado_notificacoes_escopo_opaco_unico'));
+
+          // Coluna de assinatura dos critérios criada (nula por padrão) e utilizável.
+          final colunas = [
+            for (final row in await b
+                .customSelect('PRAGMA table_info(notificacoes_lembretes)')
+                .get())
+              row.data['name'] as String,
+          ];
+          expect(colunas, contains('assinatura_criterios'));
+          final idNovo = await b
+              .into(b.notificacoesLembretes)
+              .insert(
+                NotificacoesLembretesCompanion.insert(
+                  escopoConta: 'e',
+                  lembreteId: 'l',
+                  criterio: 'data',
+                  estagio: 'proximo',
+                ),
+              );
+          final nova = await (b.select(
+            b.notificacoesLembretes,
+          )..where((t) => t.id.equals(idNovo))).getSingle();
+          expect(nova.assinaturaCriterios, isNull);
+          await (b.delete(
+            b.notificacoesLembretes,
+          )..where((t) => t.id.equals(idNovo))).go();
         } finally {
           await b.close();
         }

@@ -321,21 +321,46 @@ class NotificacoesLembretesStore internal constructor(
         return AcaoAlarmeBloqueado.CANCELAR_E_REMOVER
     }
 
+    enum class DiagnosticoExibicao { OK, SESSAO_INVALIDA, JA_REGISTRADA, FALHA }
+
     fun podeExibirImediatamente(
         id: Int,
         escopoConta: String,
         geracaoSessaoRecebida: Long,
         lembreteId: String,
         estagio: String,
-    ): Boolean = synchronized(lock) {
-        if (id !in 1..MAX_ID_ANDROID) return false
-        if (estadoAutorizacaoIncerto) return false
-        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
-        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
-        if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false
-        if (geracaoSessaoRecebida != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) return false
-        val emissoes = lerEmissoesJsonSeguro() ?: return false
-        return emissoes.optLong(chaveEmissao(escopoConta, lembreteId, estagio), 0L) <= 0L
+    ): Boolean = diagnosticarExibicao(
+        id,
+        escopoConta,
+        geracaoSessaoRecebida,
+        lembreteId,
+        estagio,
+    ) == DiagnosticoExibicao.OK
+
+    /** Mesmas regras de [podeExibirImediatamente], distinguindo o motivo da recusa. */
+    fun diagnosticarExibicao(
+        id: Int,
+        escopoConta: String,
+        geracaoSessaoRecebida: Long,
+        lembreteId: String,
+        estagio: String,
+    ): DiagnosticoExibicao = synchronized(lock) {
+        if (id !in 1..MAX_ID_ANDROID) return DiagnosticoExibicao.FALHA
+        if (estadoAutorizacaoIncerto) return DiagnosticoExibicao.SESSAO_INVALIDA
+        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return DiagnosticoExibicao.SESSAO_INVALIDA
+        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return DiagnosticoExibicao.SESSAO_INVALIDA
+        if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) {
+            return DiagnosticoExibicao.SESSAO_INVALIDA
+        }
+        if (geracaoSessaoRecebida != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) {
+            return DiagnosticoExibicao.SESSAO_INVALIDA
+        }
+        val emissoes = lerEmissoesJsonSeguro() ?: return DiagnosticoExibicao.FALHA
+        return if (emissoes.optLong(chaveEmissao(escopoConta, lembreteId, estagio), 0L) <= 0L) {
+            DiagnosticoExibicao.OK
+        } else {
+            DiagnosticoExibicao.JA_REGISTRADA
+        }
     }
 
     /**

@@ -103,7 +103,7 @@ class MainActivity : ArquivosActivity() {
                     val geracao = (call.argument<Number>("geracaoSessao"))?.toLong() ?: -1L
                     val lembreteId = call.argument<String>("lembreteId") ?: ""
                     val estagio = call.argument<String>("estagio") ?: ""
-                    val ok = NotificacoesLembretesManager.exibirAgora(
+                    val resultado = NotificacoesLembretesManager.exibirAgoraDetalhado(
                         context = applicationContext,
                         id = id,
                         escopoConta = escopo,
@@ -111,7 +111,7 @@ class MainActivity : ArquivosActivity() {
                         lembreteId = lembreteId,
                         estagio = estagio,
                     )
-                    result.success(ok)
+                    result.success(resultado.codigo)
                 }
 
                 "cancelar" -> {
