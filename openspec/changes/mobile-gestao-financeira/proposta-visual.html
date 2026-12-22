@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestão financeira — proposta visual (dados fictícios)</title>
+<style>
+:root{--fundo:#080D15;--sup:#161C27;--el:#1C2432;--azul:#075BFF;--azc:#60A5FA;--tx:#F8FAFC;--sec:#B0BAC9;--bd:#344155;--desp:#FBBF24;--rec:#34D399;--comb:#FBBF24;--man:#A78BFA;--av:#F472B6;--err:#F87171;--ok:#34D399}
+.claro{--fundo:#F5F7FB;--sup:#FFFFFF;--el:#EAEFF7;--azul:#0B57D0;--azc:#0B57D0;--tx:#111827;--sec:#475467;--bd:#C9D2E0;--desp:#B45309;--rec:#047857;--comb:#B45309;--man:#6D28D9;--av:#BE185D;--err:#B42318;--ok:#047857}
+*{box-sizing:border-box}body{margin:0;background:#04070c;color:#F8FAFC;font-family:Manrope,system-ui,sans-serif;padding:24px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px;color:#60A5FA}
+p.n{color:#B0BAC9;font-size:13px;margin:0 0 8px;max-width:960px;line-height:1.5}
+.row{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.col{width:360px}.cap{color:#B0BAC9;font-size:12px;margin:0 0 8px;max-width:360px}
+.fone{width:360px;background:var(--fundo);color:var(--tx);border:1px solid var(--bd);border-radius:28px;padding:16px;overflow:hidden;position:relative}
+.bar{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;margin-bottom:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--bd);border-radius:12px;padding:8px 12px;font-size:13px;min-height:40px;display:flex;align-items:center;gap:6px;color:var(--tx)}
+.chip.on{background:var(--azul);border-color:var(--azul);color:#fff}
+.sel,.campo{background:var(--sup);border:1px solid var(--bd);border-radius:14px;padding:11px 14px;margin-bottom:10px;font-size:14px;min-height:48px}
+.campo small{display:block;color:var(--sec);font-size:11px;margin-bottom:2px}.campo b{font-weight:600}
+.campo.opt small::after{content:" · opcional"}
+.dica{font-size:12px;color:var(--sec);background:var(--el);border-radius:12px;padding:9px 12px;margin-bottom:10px;display:flex;gap:8px}
+.btn{background:var(--azul);color:#fff;border-radius:14px;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;margin-top:6px}
+.btn.sec{background:transparent;border:1px solid var(--bd);color:var(--tx)}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px;font-weight:700}
+.card{background:var(--sup);border-radius:16px;padding:14px;margin-bottom:10px}
+.card h3{margin:0 0 2px;font-size:12px;color:var(--sec);font-weight:600}
+.big{font-size:25px;font-weight:800}.un{font-size:13px;color:var(--sec);font-weight:600}
+.var{font-size:12px;color:var(--sec);margin-top:2px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g .card{margin:0}
+.nota{font-size:11px;color:var(--sec);margin-top:4px;line-height:1.4}
+.pos{color:var(--rec)}.neg{color:var(--desp)}.negv{color:var(--err)}
+.bh{display:flex;align-items:center;gap:8px;font-size:12px;margin:7px 0}.bh span.l{width:112px;color:var(--sec)}
+.bh .t{flex:1;background:var(--el);border-radius:6px;height:14px}.bh .t i{display:block;height:100%;border-radius:6px}.bh b{width:34px;text-align:right}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--sec);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+svg text{fill:var(--sec);font-size:9px;font-family:inherit}
+.it{display:flex;gap:10px;align-items:center;background:var(--sup);border-radius:14px;padding:10px 12px;margin-bottom:8px;min-height:56px}
+.ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:16px;flex:none;background:var(--el)}
+.it .t{flex:1;min-width:0}.it .t b{display:block;font-size:14px}.it .t span{font-size:12px;color:var(--sec)}
+.it .v{font-weight:800;font-size:14px;text-align:right;white-space:nowrap}.it .v small{display:block;font-weight:500;color:var(--sec);font-size:11px}
+.tag{font-size:10px;border:1px solid var(--bd);border-radius:6px;padding:1px 5px;margin-left:4px;color:var(--sec)}
+.vazio{text-align:center;color:var(--sec);padding:30px 8px;font-size:13px;line-height:1.5}.vazio b{display:block;color:var(--tx);font-size:15px;margin-bottom:6px}.vazio .ico{font-size:30px;display:block;margin-bottom:6px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--el);border-radius:22px 22px 0 0;padding:10px 16px 20px;border-top:1px solid var(--bd)}
+.sheet .h{width:36px;height:4px;background:var(--bd);border-radius:2px;margin:0 auto 10px}
+.sheet .a{display:flex;gap:14px;align-items:center;min-height:52px;font-size:15px}.sheet .a.novo{font-weight:700}
+.scrim{opacity:.35}
+.snack{background:#E8EDF5;color:#0B1220;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;font-size:13px;margin-top:8px}.snack b{color:#0B57D0}
+.dlg{background:var(--el);border:1px solid var(--bd);border-radius:20px;padding:16px;margin:60px 0}
+.fab{position:absolute;right:16px;bottom:16px;width:56px;height:56px;border-radius:18px;background:var(--azul);color:#fff;display:grid;place-items:center;font-size:26px}
+.tot{display:flex;justify-content:space-between;background:var(--sup);border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:var(--sec)}.tot b{display:block;font-size:14px;color:var(--tx)}
+table.alt{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px;color:var(--sec)}table.alt td,table.alt th{border-top:1px solid var(--bd);padding:3px 2px;text-align:right}table.alt th:first-child,table.alt td:first-child{text-align:left}
+.leg2{font-size:12px;color:#B0BAC9;max-width:960px;line-height:1.6}
+</style></head><body>
+<h1>Gestão financeira — proposta visual</h1>
+<p class="n">Mockup estático com <b>dados fictícios</b> (veículo, valores e estabelecimentos inventados). Mesma identidade do app: Manrope, tema escuro (padrão) e claro, cartões do Início/Relatórios. Despesa e receita nunca dependem só de cor: sinal (−/+), ícone e rótulo. Não representa o resultado final pixel a pixel e <b>não implica aprovação</b> das decisões F1–F12 do <code>design.md</code>.</p>
+<p class="n">Cenário: <b>Veículo Fictício · ABC1D23</b>, dezembro de 2026 — combustível R$ 520,00 · manutenção R$ 310,00 · despesas avulsas R$ 380,00 · despesas totais R$ 1.210,00 · receitas R$ 2.250,00 · saldo R$ 1.040,00 · 1.350 km.</p>
+
+<h2>1 · Entrada e formulários</h2>
+<div class="row">
+
+<div class="col"><p class="cap">1.1 Botão central com as novas ações (despesa e receita)</p>
+<div class="fone" style="height:560px"><div class="scrim"><div class="bar">Início</div><div class="card"><h3>Gasto com combustível</h3><div class="big">R$ 520,00</div></div><div class="card"><h3>Distância no mês</h3><div class="big">1.350 <span class="un">km</span></div></div></div>
+<div class="sheet"><div class="h"></div>
+<div class="a">⛽ Abastecer</div><div class="a">🔧 Registrar manutenção</div>
+<div class="a novo">🧾 Registrar despesa</div><div class="a novo">💰 Registrar receita</div><div class="a">⏱ Atualizar odômetro</div></div></div></div>
+
+<div class="col"><p class="cap">1.2 Registrar despesa (escuro)</p>
+<div class="fone"><div class="bar">‹ Registrar despesa</div>
+<div class="sel">Veículo Fictício · ABC1D23 <span style="float:right">▾</span></div>
+<div class="campo"><small>Categoria</small><div class="chips" style="margin:6px 0 0"><span class="chip">IPVA</span><span class="chip on">Seguro</span><span class="chip">Multas</span><span class="chip">Pedágios</span><span class="chip">+ 7 categorias</span><span class="chip">＋ Nova categoria</span></div></div>
+<div class="campo"><small>Descrição</small><b>Parcela 3/12 do seguro</b></div>
+<div class="g"><div class="campo"><small>Data</small><b>10/12/2026</b></div><div class="campo"><small>Hora</small><b>14:30</b></div></div>
+<div class="campo"><small>Valor</small><b style="font-size:20px">R$ 189,90</b></div>
+<div class="campo opt"><small>Odômetro (km)</small><b>27.900</b></div>
+<div class="campo opt"><small>Forma de pagamento</small><b>PIX</b></div>
+<div class="campo opt"><small>Estabelecimento</small><b>Seguradora Exemplo</b></div>
+<div class="dica">💡 Serviços mecânicos e revisões: use <b>Registrar manutenção</b>.</div>
+<div class="btn">Salvar despesa</div></div></div>
+
+<div class="col"><p class="cap">1.3 Registrar despesa (tema claro, odômetro em conflito)</p>
+<div class="fone claro"><div class="bar">‹ Registrar despesa</div>
+<div class="campo"><small>Categoria</small><b>Pedágios</b></div>
+<div class="campo"><small>Descrição</small><b>Pedágio da serra</b></div>
+<div class="campo"><small>Valor</small><b style="font-size:20px">R$ 82,50</b></div>
+<div class="campo opt" style="border-color:var(--err)"><small>Odômetro (km)</small><b>27.500</b></div>
+<div class="dica" style="background:#FDECEA;color:#7A1710">⚠ O odômetro (27.500 km) é menor que a última leitura (27.664 km em 20/12/2026). Revise o valor ou registre como correção.</div>
+<div class="btn">Revisar odômetro</div><div class="btn sec">Registrar como correção…</div><div class="btn sec">Ajustar data da leitura inicial</div></div>
+<p class="cap" style="margin-top:6px">Reaproveita o diálogo de conflito existente (mesmas ações de abastecimento e manutenção).</p></div>
+
+<div class="col"><p class="cap">1.4 Registrar receita (escuro) — sem odômetro</p>
+<div class="fone"><div class="bar">‹ Registrar receita</div>
+<div class="sel">Veículo Fictício · ABC1D23 <span style="float:right">▾</span></div>
+<div class="campo"><small>Categoria</small><div class="chips" style="margin:6px 0 0"><span class="chip">Prestação de serviços</span><span class="chip on">Entregas</span><span class="chip">Transporte de passageiros</span><span class="chip">Aluguel</span><span class="chip">Reembolso</span><span class="chip">Outras receitas</span><span class="chip">＋ Nova categoria</span></div></div>
+<div class="campo"><small>Descrição</small><b>Entregas da semana</b></div>
+<div class="g"><div class="campo"><small>Data</small><b>15/12/2026</b></div><div class="campo"><small>Hora</small><b>19:00</b></div></div>
+<div class="campo"><small>Valor</small><b style="font-size:20px">R$ 620,00</b></div>
+<div class="campo opt"><small>Forma de recebimento</small><b>PIX</b></div>
+<div class="campo opt"><small>Origem (quem pagou)</small><b>Plataforma Exemplo</b></div>
+<div class="campo opt"><small>Observações</small><b>Semana 3</b></div>
+<div class="btn">Salvar receita</div></div></div>
+
+<div class="col"><p class="cap">1.5 Nova categoria personalizada (despesa)</p>
+<div class="fone" style="min-height:420px"><div class="scrim"><div class="bar">Registrar despesa</div></div>
+<div class="dlg"><b style="font-size:16px">Nova categoria de despesa</b>
+<div class="campo" style="margin-top:12px"><small>Nome (2 a 30 caracteres)</small><b>Rastreador</b></div>
+<div class="nota" style="color:var(--err)">Já existe uma categoria chamada “Seguro”. Escolha outro nome.</div>
+<div class="nota">Vale para todos os veículos da conta. Pode ser renomeada ou arquivada depois, sem perder o histórico.</div>
+<div style="display:flex;gap:8px;margin-top:10px"><div class="btn sec" style="flex:1">Cancelar</div><div class="btn" style="flex:1">Criar</div></div></div></div></div>
+
+<div class="col"><p class="cap">1.6 Gerenciar categorias</p>
+<div class="fone"><div class="bar">‹ Categorias</div>
+<div class="chips"><span class="chip on">Despesas</span><span class="chip">Receitas</span></div>
+<div class="nota" style="margin:0 0 6px">Personalizadas</div>
+<div class="it"><div class="ic">🏷</div><div class="t"><b>Rastreador</b><span>5 lançamentos</span></div><span class="chip">Renomear</span><span class="chip">Arquivar</span></div>
+<div class="it"><div class="ic">🏷</div><div class="t"><b>Vaga mensal <span class="tag">arquivada</span></b><span>12 lançamentos · não aparece em novos lançamentos</span></div><span class="chip">Reativar</span></div>
+<div class="nota" style="margin:10px 0 6px">Iniciais (não editáveis)</div>
+<div class="it"><div class="ic">🔒</div><div class="t"><b>IPVA, Licenciamento, Seguro…</b><span>11 categorias</span></div></div>
+<div class="btn sec">＋ Nova categoria</div></div></div>
+</div>
+
+<h2>2 · Linha do tempo e histórico financeiro</h2>
+<div class="row">
+<div class="col"><p class="cap">2.1 Linha do tempo com Despesas e Receitas (filtro e busca)</p>
+<div class="fone"><div class="bar">Veículo Fictício <span style="margin-left:auto">🔍</span></div>
+<div class="chips" style="flex-wrap:nowrap;overflow:hidden"><span class="chip on">Tudo</span><span class="chip">Abastec.</span><span class="chip">Manut.</span><span class="chip">🧾 Despesas</span><span class="chip">💰 Receitas</span></div>
+<div class="it"><div class="ic">💰</div><div class="t"><b>Entregas da semana</b><span>Receita · Entregas · 15/12 19:00</span></div><div class="v pos">+ R$ 620,00</div></div>
+<div class="it"><div class="ic">🧾</div><div class="t"><b>Parcela 3/12 do seguro</b><span>Despesa · Seguro · 10/12 · 27.900 km</span></div><div class="v neg">− R$ 189,90</div></div>
+<div class="it"><div class="ic">🔧</div><div class="t"><b>Troca de óleo</b><span>Manutenção · Óleo · 08/12 · 27.850 km</span></div><div class="v neg">− R$ 310,00</div></div>
+<div class="it"><div class="ic">⛽</div><div class="t"><b>Posto Exemplo</b><span>Abastecimento · 05/12 · 27.700 km</span></div><div class="v neg">− R$ 260,00</div></div>
+<div class="it"><div class="ic">🧾</div><div class="t"><b>Pedágio da serra</b><span>Despesa · Pedágios · 02/12 · sem odômetro</span></div><div class="v neg">− R$ 82,50</div></div>
+<div class="nota">O odômetro vinculado à despesa não aparece como evento separado. Receita não tem km.</div></div></div>
+
+<div class="col"><p class="cap">2.2 Histórico financeiro do veículo (extrato)</p>
+<div class="fone"><div class="bar">‹ Histórico financeiro</div>
+<div class="chips"><span class="chip on">Dezembro 2026 ▾</span><span class="chip">Todos os tipos ▾</span><span class="chip">Categoria ▾</span></div>
+<div class="tot"><span>Despesas<b class="neg">− R$ 1.210,00</b></span><span>Receitas<b class="pos">+ R$ 2.250,00</b></span><span>Saldo<b>R$ 1.040,00</b></span></div>
+<div class="it"><div class="ic">💰</div><div class="t"><b>Corridas de passageiros</b><span>Transporte de passageiros · 20/12</span></div><div class="v pos">+ R$ 1.480,00</div></div>
+<div class="it"><div class="ic">🧾</div><div class="t"><b>Lavagem completa</b><span>Lavagem e estética · 18/12 · Lava Rápido Exemplo</span></div><div class="v neg">− R$ 43,60</div></div>
+<div class="it"><div class="ic">💰</div><div class="t"><b>Reembolso de pedágio</b><span>Reembolso · 16/12</span></div><div class="v pos">+ R$ 150,00</div></div>
+<div class="it"><div class="ic">🧾</div><div class="t"><b>Estacionamento centro</b><span>Estacionamento · 12/12</span></div><div class="v neg">− R$ 64,00</div></div>
+<div class="snack"><span>Despesa excluída</span><b>DESFAZER</b></div></div></div>
+
+<div class="col"><p class="cap">2.3 Estados vazios</p>
+<div class="fone"><div class="bar">‹ Histórico financeiro</div>
+<div class="vazio"><span class="ico">🧾</span><b>Nenhum lançamento financeiro</b>Registre uma despesa (IPVA, seguro, pedágio…) ou uma receita para acompanhar o saldo do veículo.<div class="btn" style="margin-top:12px">Registrar despesa</div><div class="btn sec">Registrar receita</div></div>
+<div class="vazio" style="border-top:1px solid var(--bd)"><span class="ico">🔍</span><b>Nada encontrado para “seguradora”</b>Tente outro termo ou limpe os filtros.</div></div></div>
+</div>
+
+<h2>3 · Relatórios e indicadores</h2>
+<div class="row">
+<div class="col"><p class="cap">3.1 Relatórios — mês (escuro): totais, saldo e custo por km</p>
+<div class="fone"><div class="bar">‹ Relatórios</div>
+<div class="sel">Veículo Fictício · ABC1D23 <span style="float:right">▾</span></div>
+<div class="chips"><span class="chip on">Mensal</span><span class="chip">Anual</span><span class="chip">Personalizado</span><span class="chip">Tudo</span></div>
+<div class="nav"><span>‹</span><span>Dezembro de 2026</span><span>›</span></div>
+<div class="card"><h3>Despesas totais registradas</h3><div class="big neg">R$ 1.210,00</div><div class="var">▲ +29% · anterior R$ 940,00</div><div class="nota">Combustível + manutenção + despesas avulsas. Não inclui depreciação nem lançamentos não registrados.</div></div>
+<div class="g"><div class="card"><h3>Combustível</h3><div class="big" style="font-size:19px">R$ 520,00</div></div><div class="card"><h3>Manutenção</h3><div class="big" style="font-size:19px">R$ 310,00</div></div><div class="card"><h3>Despesas avulsas</h3><div class="big" style="font-size:19px">R$ 380,00</div><div class="var">▲ +27% · ant. R$ 300,00</div></div><div class="card"><h3>Receitas</h3><div class="big pos" style="font-size:19px">R$ 2.250,00</div><div class="var">▲ +18% · ant. R$ 1.900,00</div></div></div>
+<div class="card" style="margin-top:10px"><h3>Saldo financeiro (receitas − despesas)</h3><div class="big pos">+ R$ 1.040,00</div><div class="var">▲ +8% · anterior R$ 960,00</div></div>
+<div class="g"><div class="card"><h3>Custo bruto por km</h3><div class="big" style="font-size:19px">R$ 0,896</div><div class="nota">Só despesas ÷ 1.350 km. Combustível: R$ 0,385/km</div></div><div class="card"><h3>Resultado líquido por km</h3><div class="big pos" style="font-size:19px">+ R$ 0,770</div><div class="nota">(Receitas − despesas) ÷ 1.350 km</div></div></div></div></div>
+
+<div class="col"><p class="cap">3.2 Distribuição por categoria e evolução mensal</p>
+<div class="fone"><div class="card"><h3>Despesas totais por tipo</h3>
+<div class="bh"><span class="l">⛽ Combustível</span><span class="t"><i style="width:43%;background:var(--comb)"></i></span><b>43%</b></div>
+<div class="bh"><span class="l">🔧 Manutenção</span><span class="t"><i style="width:26%;background:var(--man)"></i></span><b>26%</b></div>
+<div class="bh"><span class="l">🧾 Avulsas</span><span class="t"><i style="width:31%;background:var(--av)"></i></span><b>31%</b></div>
+<div class="nota" style="margin-top:8px">Avulsas por categoria (R$ 380,00)</div>
+<div class="bh"><span class="l">Seguro</span><span class="t"><i style="width:50%;background:var(--av)"></i></span><b>50%</b></div>
+<div class="bh"><span class="l">Pedágios</span><span class="t"><i style="width:22%;background:var(--av)"></i></span><b>22%</b></div>
+<div class="bh"><span class="l">Estacionamento</span><span class="t"><i style="width:17%;background:var(--av)"></i></span><b>17%</b></div>
+<div class="bh"><span class="l">Lavagem e estética</span><span class="t"><i style="width:11%;background:var(--av)"></i></span><b>11%</b></div></div>
+<div class="card"><h3>Receitas por categoria (R$ 2.250,00)</h3>
+<div class="bh"><span class="l">Transporte de passag.</span><span class="t"><i style="width:66%;background:var(--rec)"></i></span><b>66%</b></div>
+<div class="bh"><span class="l">Entregas</span><span class="t"><i style="width:27%;background:var(--rec)"></i></span><b>27%</b></div>
+<div class="bh"><span class="l">Reembolso</span><span class="t"><i style="width:7%;background:var(--rec)"></i></span><b>7%</b></div></div>
+<div class="card"><h3>Evolução mensal — despesas × receitas (R$)</h3><svg viewBox="0 0 300 150" width="100%" role="img" aria-label="Despesas e receitas por mês, de julho a dezembro de 2026"><line x1="24" x2="300" y1="125.0" y2="125.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="128.0">0</text><line x1="24" x2="300" y1="70.0" y2="70.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="73.0">1.250</text><line x1="24" x2="300" y1="15.0" y2="15.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="18.0">2.500</text><rect x="28.0" y="88.9" width="11" height="36.1" rx="2" fill="var(--desp)"/><rect x="41.0" y="45.8" width="11" height="79.2" rx="2" fill="var(--rec)"/><text x="40.0" y="138" text-anchor="middle">Jul</text><rect x="73.3" y="74.8" width="11" height="50.2" rx="2" fill="var(--desp)"/><rect x="86.3" y="32.6" width="11" height="92.4" rx="2" fill="var(--rec)"/><text x="85.3" y="138" text-anchor="middle">Ago</text><rect x="118.7" y="94.6" width="11" height="30.4" rx="2" fill="var(--desp)"/><rect x="131.7" y="52.4" width="11" height="72.6" rx="2" fill="var(--rec)"/><text x="130.7" y="138" text-anchor="middle">Set</text><rect x="164.0" y="56.4" width="11" height="68.6" rx="2" fill="var(--desp)"/><text x="169.5" y="53.4" text-anchor="middle" style="font-size:8px">1.560</text><rect x="177.0" y="19.4" width="11" height="105.6" rx="2" fill="var(--rec)"/><text x="182.5" y="16.4" text-anchor="middle" style="font-size:8px">2.400</text><text x="176.0" y="138" text-anchor="middle">Out</text><rect x="209.3" y="83.6" width="11" height="41.4" rx="2" fill="var(--desp)"/><rect x="222.3" y="41.4" width="11" height="83.6" rx="2" fill="var(--rec)"/><text x="221.3" y="138" text-anchor="middle">Nov</text><rect x="254.7" y="71.8" width="11" height="53.2" rx="2" fill="var(--desp)"/><text x="260.2" y="68.8" text-anchor="middle" style="font-size:8px">1.210</text><rect x="267.7" y="26.0" width="11" height="99.0" rx="2" fill="var(--rec)"/><text x="273.2" y="23.0" text-anchor="middle" style="font-size:8px">2.250</text><text x="266.7" y="138" text-anchor="middle">Dez</text></svg>
+<div class="leg"><span><i style="background:var(--desp)"></i>Despesas (barra à esquerda)</span><span><i style="background:var(--rec)"></i>Receitas (barra à direita)</span></div>
+<table class="alt"><tr><th>Mês</th><th>Despesas</th><th>Receitas</th><th>Saldo</th></tr><tr><td>Nov</td><td>940,00</td><td>1.900,00</td><td>+960,00</td></tr><tr><td>Dez</td><td>1.210,00</td><td>2.250,00</td><td>+1.040,00</td></tr></table>
+<div class="nota">Resumo para leitor de tela: “despesas de R$ 1.210,00 e receitas de R$ 2.250,00 em dezembro”.</div></div></div></div>
+
+<div class="col"><p class="cap">3.3 Despesas por tipo ao longo dos meses (empilhado) — tema claro</p>
+<div class="fone claro"><div class="card"><h3>Despesas por tipo (R$)</h3><svg viewBox="0 0 300 150" width="100%" role="img" aria-label="Despesas por tipo, de julho a dezembro de 2026"><line x1="24" x2="300" y1="125.0" y2="125.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="128.0">0</text><line x1="24" x2="300" y1="70.0" y2="70.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="73.0">800</text><line x1="24" x2="300" y1="15.0" y2="15.0" stroke="var(--bd)" stroke-width=".6"/><text x="0" y="18.0">1.600</text><rect x="34.0" y="97.5" width="26" height="27.5" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="34.0" y="82.4" width="26" height="15.1" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="34.0" y="68.6" width="26" height="13.8" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="47.0" y="65.6" text-anchor="middle" style="font-size:8px">820</text><text x="47.0" y="138" text-anchor="middle">Jul</text><rect x="78.3" y="89.2" width="26" height="35.8" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="78.3" y="68.6" width="26" height="20.6" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="78.3" y="46.6" width="26" height="22.0" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="91.3" y="43.6" text-anchor="middle" style="font-size:8px">1.140</text><text x="91.3" y="138" text-anchor="middle">Ago</text><rect x="122.7" y="103.7" width="26" height="21.3" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="122.7" y="93.4" width="26" height="10.3" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="122.7" y="77.6" width="26" height="15.8" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="135.7" y="74.6" text-anchor="middle" style="font-size:8px">690</text><text x="135.7" y="138" text-anchor="middle">Set</text><rect x="167.0" y="81.0" width="26" height="44.0" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="167.0" y="45.2" width="26" height="35.8" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="167.0" y="17.8" width="26" height="27.5" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="180.0" y="14.8" text-anchor="middle" style="font-size:8px">1.560</text><text x="180.0" y="138" text-anchor="middle">Out</text><rect x="211.3" y="95.4" width="26" height="29.6" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="211.3" y="81.0" width="26" height="14.4" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="211.3" y="60.4" width="26" height="20.6" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="224.3" y="57.4" text-anchor="middle" style="font-size:8px">940</text><text x="224.3" y="138" text-anchor="middle">Nov</text><rect x="255.7" y="89.2" width="26" height="35.8" fill="var(--comb)" stroke="var(--fundo)" stroke-width="1"/><rect x="255.7" y="67.9" width="26" height="21.3" fill="var(--man)" stroke="var(--fundo)" stroke-width="1"/><rect x="255.7" y="41.8" width="26" height="26.1" fill="var(--av)" stroke="var(--fundo)" stroke-width="1"/><text x="268.7" y="38.8" text-anchor="middle" style="font-size:8px">1.210</text><text x="268.7" y="138" text-anchor="middle">Dez</text></svg>
+<div class="leg"><span><i style="background:var(--comb)"></i>Combustível</span><span><i style="background:var(--man)"></i>Manutenção</span><span><i style="background:var(--av)"></i>Avulsas</span></div></div>
+<div class="card"><h3>Despesas totais registradas</h3><div class="big">R$ 1.210,00</div><div class="var">▲ +29% · anterior R$ 940,00</div></div>
+<div class="card"><h3>Saldo financeiro</h3><div class="big pos">+ R$ 1.040,00</div></div>
+<div class="g"><div class="card"><h3>Custo bruto por km</h3><div class="big" style="font-size:19px">R$ 0,896</div></div><div class="card"><h3>Líquido por km</h3><div class="big pos" style="font-size:19px">+ R$ 0,770</div></div></div></div></div>
+
+<div class="col"><p class="cap">3.4 Sem receitas: apenas despesas; saldo e líquido ocultos (decisão F9)</p>
+<div class="fone"><div class="bar">‹ Relatórios</div>
+<div class="card"><h3>Despesas totais registradas</h3><div class="big">R$ 830,00</div><div class="nota">Combustível + manutenção + despesas avulsas. Não inclui depreciação nem lançamentos não registrados.</div></div>
+<div class="card"><h3>Custo bruto por km</h3><div class="big">R$ 0,615</div><div class="nota">Só despesas ÷ 1.350 km</div></div>
+<div class="card"><h3>Receitas e saldo</h3><div class="nota" style="font-size:12px">Use o veículo para trabalhar ou alugar? Registre receitas para ver saldo e resultado líquido por km.</div><div class="btn sec" style="margin-top:8px">Registrar receita</div></div></div>
+
+<p class="cap" style="margin-top:14px">3.5 Indicadores indisponíveis (distância estimada por correção de odômetro)</p>
+<div class="fone"><div class="card"><h3>Custo bruto por km</h3><div class="big">Indisponível</div><div class="nota">Há ajuste de odômetro no período: a distância é estimada e não confiável. Despesas, receitas e saldo continuam exibidos.</div></div>
+<div class="card"><h3>Saldo financeiro</h3><div class="big negv">− R$ 500,00</div><div class="nota">Saldo negativo (receitas R$ 100,00 − despesas R$ 600,00)</div><div class="var">Anterior −R$ 200,00 · sem referência</div></div></div></div>
+</div>
+
+<h2>4 · Pontos de atenção para a aprovação</h2>
+<p class="leg2">• Os ícones (emoji) são apenas ilustrativos; o app usa <code>Icons.*</code> do Material. • Cores: despesa em âmbar/rosa e receita em verde, sempre acompanhadas de sinal, ícone e texto; no tema claro os tons escurecem para manter contraste ≥ 4,5:1. • “Resultado líquido por km” e “Custo bruto por km” são sempre exibidos com rótulos distintos. • A tela 2.2 (extrato unificado) depende da decisão F7; a 3.4 depende de F9. • Datas de dezembro/2026 e nomes de estabelecimentos são fictícios.</p>
+</body></html>
