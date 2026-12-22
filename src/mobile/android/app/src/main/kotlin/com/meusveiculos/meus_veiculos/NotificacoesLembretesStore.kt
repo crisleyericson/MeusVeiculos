@@ -9,10 +9,19 @@ import org.json.JSONObject
  * camada Android (SharedPreferences privado, sem dados pessoais ou detalhes
  * sensíveis do lembrete/veículo).
  *
- * A autorização é verificada atomicamente antes de qualquer agendamento,
- * exibição imediata, disparo de BroadcastReceiver ou reagendamento no boot.
+ * - Toda leitura/escrita crítica é sincronizada em um lock compartilhado
+ *   ([lock]) entre todas as instâncias (MainActivity, LembreteAlarmeReceiver e
+ *   LembreteBootReceiver).
+ * - Todas as operações críticas de gravação verificam o retorno booleano de
+ *   `SharedPreferences.Editor.commit()` e operam em modo fail-closed caso o
+ *   estado de autorização se torne incerto.
  */
-class NotificacoesLembretesStore(context: Context) {
+class NotificacoesLembretesStore internal constructor(
+    private val prefs: SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+    )
 
     data class RegistroAgendamento(
         val id: Int,
@@ -33,73 +42,109 @@ class NotificacoesLembretesStore(context: Context) {
     data class ResultadoInvalidacao(
         val novaGeracao: Long,
         val idsParaCancelar: List<Int>,
+        val persistido: Boolean,
     )
 
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    enum class AcaoAlarmeBloqueado {
+        /** ID reutilizado por outra sessão/lembrete: nunca cancelar nem remover. */
+        IGNORAR,
+
+        /** Publicação já registrada aguardando sincronização com o Dart: cancelar apenas o alarme, preservar registro. */
+        APENAS_CANCELAR_ALARME,
+
+        /** Alarme órfão ou cancelável da mesma sessão/lembrete sem entrega registrada: cancelar alarme e remover registro. */
+        CANCELAR_E_REMOVER,
+    }
 
     val escopoAtivo: String
-        get() = prefs.getString(KEY_ESCOPO_ATIVO, "") ?: ""
+        get() = synchronized(lock) { prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "" }
 
     val geracaoSessao: Long
-        get() = prefs.getLong(KEY_GERACAO_SESSAO, 0L)
+        get() = synchronized(lock) { prefs.getLong(KEY_GERACAO_SESSAO, 0L) }
 
     val autorizado: Boolean
-        get() = prefs.getBoolean(KEY_AUTORIZADO, false)
+        get() = synchronized(lock) {
+            !estadoAutorizacaoIncerto && prefs.getBoolean(KEY_AUTORIZADO, false)
+        }
 
     val limpezaPendente: Boolean
-        get() = prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)
+        get() = synchronized(lock) {
+            estadoAutorizacaoIncerto || prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)
+        }
+
+    val reconstrucaoPendente: Boolean
+        get() = synchronized(lock) {
+            prefs.getBoolean(KEY_RECONSTRUCAO_PENDENTE, false)
+        }
 
     /**
      * Ativa a autorização de entrega para [escopoConta].
-     * Se o escopo mudou ou não havia sessão autorizada, avança a geração de
-     * sessão atomicamente com commit() síncrono.
+     * Retorna a geração persistida (`> 0`) ou `-1L` se `commit()` falhar
+     * (comportamento fail-closed).
      */
-    @Synchronized
-    fun ativarSessao(escopoConta: String): Long {
-        val escopoAtual = escopoAtivo
-        val autorizadoAtual = autorizado
-        val geracaoAtual = geracaoSessao
-        if (autorizadoAtual && escopoAtual == escopoConta && geracaoAtual > 0L) {
+    fun ativarSessao(escopoConta: String): Long = synchronized(lock) {
+        val autorizadoPersistido = prefs.getBoolean(KEY_AUTORIZADO, false)
+        val escopoAtual = prefs.getString(KEY_ESCOPO_ATIVO, "") ?: ""
+        val geracaoAtual = prefs.getLong(KEY_GERACAO_SESSAO, 0L)
+        if (!estadoAutorizacaoIncerto &&
+            autorizadoPersistido &&
+            escopoAtual == escopoConta &&
+            geracaoAtual > 0L
+        ) {
             return geracaoAtual
         }
-        val novaGeracao = geracaoAtual + 1L
-        val agendamentos = lerAgendamentosJson()
+
+        val novaGeracao = maxOf(geracaoAtual, ultimaGeracaoConhecida) + 1L
+        val agendamentos = lerAgendamentosJsonSeguro() ?: JSONObject()
         val idsParaManter = JSONObject()
         val keys = agendamentos.keys()
         while (keys.hasNext()) {
             val k = keys.next()
             val obj = agendamentos.optJSONObject(k) ?: continue
-            // Descarta agendamentos de sessões anteriores ou outro escopo.
             if (obj.optString("escopoConta") == escopoConta &&
                 obj.optLong("geracaoSessao") == novaGeracao
             ) {
                 idsParaManter.put(k, obj)
             }
         }
-        prefs.edit()
+        val ok = prefs.edit()
             .putString(KEY_ESCOPO_ATIVO, escopoConta)
             .putLong(KEY_GERACAO_SESSAO, novaGeracao)
             .putBoolean(KEY_AUTORIZADO, true)
             .putString(KEY_AGENDAMENTOS, idsParaManter.toString())
             .commit()
+        if (!ok) {
+            estadoAutorizacaoIncerto = true
+            return -1L
+        }
+        ultimaGeracaoConhecida = novaGeracao
+        estadoAutorizacaoIncerto = false
         return novaGeracao
     }
 
     /**
      * Invalida a sessão atual ANTES de qualquer tentativa de cancelamento no
      * AlarmManager/NotificationManager, persistindo `limpezaPendente = true`
-     * e incrementando `geracaoSessao` com commit() síncrono.
+     * e incrementando `geracaoSessao` com `commit()` síncrono.
      *
-     * Mesmo se o cancelamento externo falhar ou o processo for encerrado
-     * abruptamente, nenhum alarme atrasado ou BOOT_COMPLETED conseguirá exibir
-     * notificações da sessão encerrada.
+     * Se `commit()` falhar, ativa imediatamente o modo fail-closed em memória
+     * (`estadoAutorizacaoIncerto = true`) e tenta persistência mínima de
+     * emergência, mas retorna `persistido = false` para que a limpeza nunca
+     * seja reportada como concluída.
      */
-    @Synchronized
-    fun invalidarSessao(escopoAnterior: String?, proximoEscopo: String?): ResultadoInvalidacao {
-        val novaGeracao = geracaoSessao + 1L
-        val agendamentos = lerAgendamentosJson()
-        val idsParaCancelar = mutableListOf<Int>()
+    fun invalidarSessao(
+        escopoAnterior: String?,
+        proximoEscopo: String?,
+    ): ResultadoInvalidacao = synchronized(lock) {
+        val novaGeracao = maxOf(
+            prefs.getLong(KEY_GERACAO_SESSAO, 0L),
+            ultimaGeracaoConhecida,
+        ) + 1L
+        ultimaGeracaoConhecida = novaGeracao
+
+        val agendamentos = lerAgendamentosJsonSeguro() ?: JSONObject()
+        val idsParaCancelar = linkedSetOf<Int>()
+        idsParaCancelar.addAll(obterIdsPendentesLimpezaInterno())
         val keys = agendamentos.keys()
         while (keys.hasNext()) {
             val k = keys.next()
@@ -109,8 +154,8 @@ class NotificacoesLembretesStore(context: Context) {
                 idsParaCancelar.add(id)
             }
         }
-        // Remove emissões da conta encerrada (ou todas se escopoAnterior == null).
-        val emissoes = lerEmissoesJson()
+
+        val emissoes = lerEmissoesJsonSeguro() ?: JSONObject()
         val emissoesRestantes = JSONObject()
         if (escopoAnterior != null) {
             val eKeys = emissoes.keys()
@@ -123,75 +168,123 @@ class NotificacoesLembretesStore(context: Context) {
             }
         }
 
+        val listaIds = idsParaCancelar.toList()
         val temProximo = proximoEscopo != null
-        prefs.edit()
+        val ok = prefs.edit()
             .putLong(KEY_GERACAO_SESSAO, novaGeracao)
             .putBoolean(KEY_AUTORIZADO, temProximo)
             .putString(KEY_ESCOPO_ATIVO, proximoEscopo ?: "")
             .putBoolean(KEY_LIMPEZA_PENDENTE, true)
             .putString(KEY_AGENDAMENTOS, JSONObject().toString())
             .putString(KEY_EMISSOES, emissoesRestantes.toString())
-            .putString(KEY_IDS_PENDENTES_LIMPEZA, idsParaCancelar.joinToString(","))
+            .putString(KEY_IDS_PENDENTES_LIMPEZA, listaIds.joinToString(","))
             .commit()
 
-        return ResultadoInvalidacao(novaGeracao, idsParaCancelar)
+        if (!ok) {
+            // Fail-closed imediato em memória e tentativa de escrita mínima de
+            // revogação para proteger também contra reinicialização.
+            estadoAutorizacaoIncerto = true
+            val editorEmergencia = prefs.edit()
+                .putLong(KEY_GERACAO_SESSAO, novaGeracao)
+                .putBoolean(KEY_AUTORIZADO, false)
+                .putString(KEY_ESCOPO_ATIVO, "")
+                .putBoolean(KEY_LIMPEZA_PENDENTE, true)
+                .putString(KEY_IDS_PENDENTES_LIMPEZA, listaIds.joinToString(","))
+            if (!editorEmergencia.commit()) {
+                editorEmergencia.apply()
+            }
+        }
+
+        return ResultadoInvalidacao(
+            novaGeracao = novaGeracao,
+            idsParaCancelar = listaIds,
+            persistido = ok,
+        )
     }
 
-    @Synchronized
-    fun obterIdsPendentesLimpeza(): List<Int> {
+    fun obterIdsPendentesLimpeza(): List<Int> = synchronized(lock) {
+        obterIdsPendentesLimpezaInterno()
+    }
+
+    private fun obterIdsPendentesLimpezaInterno(): List<Int> {
         val bruto = prefs.getString(KEY_IDS_PENDENTES_LIMPEZA, "") ?: ""
         if (bruto.isBlank()) return emptyList()
         return bruto.split(",")
             .mapNotNull { it.trim().toIntOrNull() }
             .filter { it in 1..MAX_ID_ANDROID }
+            .distinct()
     }
 
-    @Synchronized
-    fun marcarLimpezaConcluida() {
-        prefs.edit()
+    fun atualizarIdsPendentesLimpeza(idsPendentes: List<Int>): Boolean = synchronized(lock) {
+        val validos = idsPendentes.filter { it in 1..MAX_ID_ANDROID }.distinct()
+        val ok = prefs.edit()
+            .putBoolean(KEY_LIMPEZA_PENDENTE, true)
+            .putString(KEY_IDS_PENDENTES_LIMPEZA, validos.joinToString(","))
+            .commit()
+        if (!ok) {
+            estadoAutorizacaoIncerto = true
+        }
+        return ok
+    }
+
+    fun marcarLimpezaConcluida(): Boolean = synchronized(lock) {
+        val ok = prefs.edit()
             .putBoolean(KEY_LIMPEZA_PENDENTE, false)
             .putString(KEY_IDS_PENDENTES_LIMPEZA, "")
             .commit()
+        if (!ok) {
+            estadoAutorizacaoIncerto = true
+            return false
+        }
+        estadoAutorizacaoIncerto = false
+        return true
     }
 
-    @Synchronized
-    fun registrarAgendamento(registro: RegistroAgendamento): Boolean {
-        if (registro.id !in 1..MAX_ID_ANDROID) return false
-        if (!autorizado) return false
-        if (registro.escopoConta != escopoAtivo) return false
-        if (registro.geracaoSessao != geracaoSessao) return false
+    fun definirReconstrucaoPendente(pendente: Boolean): Boolean = synchronized(lock) {
+        prefs.edit()
+            .putBoolean(KEY_RECONSTRUCAO_PENDENTE, pendente)
+            .commit()
+    }
 
-        // Não agenda se já houve emissão confirmada para (escopo, lembrete, estagio).
+    fun registrarAgendamento(registro: RegistroAgendamento): Boolean = synchronized(lock) {
+        if (registro.id !in 1..MAX_ID_ANDROID) return false
+        if (estadoAutorizacaoIncerto) return false
+        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
+        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
+        if (registro.escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false
+        if (registro.geracaoSessao != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) return false
+
+        val emissoes = lerEmissoesJsonSeguro() ?: return false
         val chaveEmissao = chaveEmissao(registro.escopoConta, registro.lembreteId, registro.estagio)
-        val emissoes = lerEmissoesJson()
         if (emissoes.optLong(chaveEmissao, 0L) > 0L) return false
 
-        val agendamentos = lerAgendamentosJson()
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return false
         agendamentos.put(registro.id.toString(), paraJson(registro))
         return prefs.edit()
             .putString(KEY_AGENDAMENTOS, agendamentos.toString())
             .commit()
     }
 
-    @Synchronized
     fun podeEntregar(
         id: Int,
         escopoConta: String,
         geracaoSessaoRecebida: Long,
         lembreteId: String,
         estagio: String,
-    ): Boolean {
+    ): Boolean = synchronized(lock) {
         if (id !in 1..MAX_ID_ANDROID) return false
-        if (!autorizado || limpezaPendente) return false
-        if (escopoConta != escopoAtivo) return false
-        if (geracaoSessaoRecebida != geracaoSessao) return false
+        if (estadoAutorizacaoIncerto) return false
+        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
+        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
+        if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false
+        if (geracaoSessaoRecebida != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) return false
 
-        val emissoes = lerEmissoesJson()
+        val emissoes = lerEmissoesJsonSeguro() ?: return false
         if (emissoes.optLong(chaveEmissao(escopoConta, lembreteId, estagio), 0L) > 0L) {
             return false
         }
 
-        val agendamentos = lerAgendamentosJson()
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return false
         val obj = agendamentos.optJSONObject(id.toString()) ?: return false
         if (obj.optString("escopoConta") != escopoConta) return false
         if (obj.optLong("geracaoSessao") != geracaoSessaoRecebida) return false
@@ -201,23 +294,63 @@ class NotificacoesLembretesStore(context: Context) {
         return true
     }
 
-    @Synchronized
+    /**
+     * Classifica qual limpeza segura deve ser feita quando um alarme recebido
+     * foi recusado por [podeEntregar], garantindo que:
+     * - alarmes antigos nunca cancelem ou removam agendamentos válidos de outra
+     *   sessão/geração/lembrete que reutilizaram o mesmo `id`;
+     * - registros de publicação já confirmados (`entregueEmUtcMs > 0L`) sejam
+     *   preservados até a sincronização com o Dart.
+     */
+    fun classificarAlarmeBloqueado(
+        id: Int,
+        escopoConta: String,
+        geracaoSessaoRecebida: Long,
+        lembreteId: String,
+        estagio: String,
+    ): AcaoAlarmeBloqueado = synchronized(lock) {
+        if (id !in 1..MAX_ID_ANDROID) return AcaoAlarmeBloqueado.IGNORAR
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return AcaoAlarmeBloqueado.IGNORAR
+        val obj = agendamentos.optJSONObject(id.toString())
+            ?: return AcaoAlarmeBloqueado.APENAS_CANCELAR_ALARME
+
+        val mesmoRegistro = obj.optString("escopoConta") == escopoConta &&
+            obj.optLong("geracaoSessao") == geracaoSessaoRecebida &&
+            obj.optString("lembreteId") == lembreteId &&
+            obj.optString("estagio") == estagio
+
+        if (!mesmoRegistro) {
+            // O ID agora pertence a outra geração/sessão/lembrete.
+            return AcaoAlarmeBloqueado.IGNORAR
+        }
+        if (obj.optLong("entregueEmUtcMs", 0L) > 0L) {
+            // Publicação já registrada aguardando sincronização com o Dart.
+            return AcaoAlarmeBloqueado.APENAS_CANCELAR_ALARME
+        }
+        return AcaoAlarmeBloqueado.CANCELAR_E_REMOVER
+    }
+
     fun podeExibirImediatamente(
         id: Int,
         escopoConta: String,
         geracaoSessaoRecebida: Long,
         lembreteId: String,
         estagio: String,
-    ): Boolean {
+    ): Boolean = synchronized(lock) {
         if (id !in 1..MAX_ID_ANDROID) return false
-        if (!autorizado || limpezaPendente) return false
-        if (escopoConta != escopoAtivo) return false
-        if (geracaoSessaoRecebida != geracaoSessao) return false
-        val emissoes = lerEmissoesJson()
+        if (estadoAutorizacaoIncerto) return false
+        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
+        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
+        if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false
+        if (geracaoSessaoRecebida != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) return false
+        val emissoes = lerEmissoesJsonSeguro() ?: return false
         return emissoes.optLong(chaveEmissao(escopoConta, lembreteId, estagio), 0L) <= 0L
     }
 
-    @Synchronized
+    /**
+     * Registra a publicação aceita pelo Android (`NotificationManager.notify`)
+     * somente se a sessão e geração continuarem autorizadas.
+     */
     fun registrarEntrega(
         id: Int,
         escopoConta: String,
@@ -226,13 +359,24 @@ class NotificacoesLembretesStore(context: Context) {
         criterio: String,
         estagio: String,
         entregueEmUtcMs: Long,
-    ) {
-        val emissoes = lerEmissoesJson()
+    ): Boolean = synchronized(lock) {
+        if (estadoAutorizacaoIncerto) return false
+        if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
+        if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
+        if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false
+        if (geracaoSessaoAtual != prefs.getLong(KEY_GERACAO_SESSAO, 0L)) return false
+
+        val emissoes = lerEmissoesJsonSeguro() ?: return false
         emissoes.put(chaveEmissao(escopoConta, lembreteId, estagio), entregueEmUtcMs)
 
-        val agendamentos = lerAgendamentosJson()
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return false
         val existente = agendamentos.optJSONObject(id.toString())
-        if (existente != null) {
+        if (existente != null &&
+            existente.optString("escopoConta") == escopoConta &&
+            existente.optLong("geracaoSessao") == geracaoSessaoAtual &&
+            existente.optString("lembreteId") == lembreteId &&
+            existente.optString("estagio") == estagio
+        ) {
             existente.put("entregueEmUtcMs", entregueEmUtcMs)
             agendamentos.put(id.toString(), existente)
         } else {
@@ -253,30 +397,31 @@ class NotificacoesLembretesStore(context: Context) {
                         dataDia = 0,
                         horaMinutos = 0,
                         entregueEmUtcMs = entregueEmUtcMs,
-                    )
-                )
+                    ),
+                ),
             )
         }
-        prefs.edit()
+        return prefs.edit()
             .putString(KEY_AGENDAMENTOS, agendamentos.toString())
             .putString(KEY_EMISSOES, emissoes.toString())
             .commit()
     }
 
-    @Synchronized
-    fun removerAgendamento(id: Int) {
-        val agendamentos = lerAgendamentosJson()
-        if (agendamentos.has(id.toString())) {
-            agendamentos.remove(id.toString())
-            prefs.edit()
-                .putString(KEY_AGENDAMENTOS, agendamentos.toString())
-                .commit()
-        }
+    fun removerAgendamento(id: Int): Boolean = synchronized(lock) {
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return false
+        if (!agendamentos.has(id.toString())) return true
+        agendamentos.remove(id.toString())
+        return prefs.edit()
+            .putString(KEY_AGENDAMENTOS, agendamentos.toString())
+            .commit()
     }
 
-    @Synchronized
-    fun limparEmissao(escopoConta: String, lembreteId: String, estagio: String?) {
-        val emissoes = lerEmissoesJson()
+    fun limparEmissao(
+        escopoConta: String,
+        lembreteId: String,
+        estagio: String?,
+    ): Boolean = synchronized(lock) {
+        val emissoes = lerEmissoesJsonSeguro() ?: return false
         var alterou = false
         if (estagio != null) {
             val chave = chaveEmissao(escopoConta, lembreteId, estagio)
@@ -297,14 +442,12 @@ class NotificacoesLembretesStore(context: Context) {
                 alterou = true
             }
         }
-        if (alterou) {
-            prefs.edit().putString(KEY_EMISSOES, emissoes.toString()).commit()
-        }
+        if (!alterou) return true
+        return prefs.edit().putString(KEY_EMISSOES, emissoes.toString()).commit()
     }
 
-    @Synchronized
-    fun listarAgendamentos(): List<RegistroAgendamento> {
-        val agendamentos = lerAgendamentosJson()
+    fun listarAgendamentos(): List<RegistroAgendamento> = synchronized(lock) {
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return emptyList()
         val lista = mutableListOf<RegistroAgendamento>()
         val keys = agendamentos.keys()
         while (keys.hasNext()) {
@@ -315,18 +458,20 @@ class NotificacoesLembretesStore(context: Context) {
         return lista
     }
 
-    @Synchronized
-    fun atualizarDisparoAgendamento(id: Int, novoDispararEmUtcMs: Long, novoFusoIana: String) {
-        val agendamentos = lerAgendamentosJson()
-        val obj = agendamentos.optJSONObject(id.toString()) ?: return
+    fun atualizarDisparoAgendamento(
+        id: Int,
+        novoDispararEmUtcMs: Long,
+        novoFusoIana: String,
+    ): Boolean = synchronized(lock) {
+        val agendamentos = lerAgendamentosJsonSeguro() ?: return false
+        val obj = agendamentos.optJSONObject(id.toString()) ?: return false
         obj.put("dispararEmUtcMs", novoDispararEmUtcMs)
         obj.put("fusoIana", novoFusoIana)
         agendamentos.put(id.toString(), obj)
-        prefs.edit().putString(KEY_AGENDAMENTOS, agendamentos.toString()).commit()
+        return prefs.edit().putString(KEY_AGENDAMENTOS, agendamentos.toString()).commit()
     }
 
-    @Synchronized
-    fun obterEstadoParaDart(): Map<String, Any?> {
+    fun obterEstadoParaDart(): Map<String, Any?> = synchronized(lock) {
         val registros = listarAgendamentos()
         val entregas = registros
             .filter { it.entregueEmUtcMs > 0L }
@@ -348,26 +493,27 @@ class NotificacoesLembretesStore(context: Context) {
             "geracaoSessao" to geracaoSessao,
             "autorizado" to autorizado,
             "limpezaPendente" to limpezaPendente,
+            "reconstrucaoPendente" to reconstrucaoPendente,
             "agendadosPendentesIds" to pendentes,
             "entregasConfirmadas" to entregas,
         )
     }
 
-    private fun lerAgendamentosJson(): JSONObject {
+    private fun lerAgendamentosJsonSeguro(): JSONObject? {
         val bruto = prefs.getString(KEY_AGENDAMENTOS, null) ?: return JSONObject()
         return try {
             JSONObject(bruto)
         } catch (_: Exception) {
-            JSONObject()
+            null
         }
     }
 
-    private fun lerEmissoesJson(): JSONObject {
+    private fun lerEmissoesJsonSeguro(): JSONObject? {
         val bruto = prefs.getString(KEY_EMISSOES, null) ?: return JSONObject()
         return try {
             JSONObject(bruto)
         } catch (_: Exception) {
-            JSONObject()
+            null
         }
     }
 
@@ -412,11 +558,25 @@ class NotificacoesLembretesStore(context: Context) {
 
     companion object {
         const val MAX_ID_ANDROID = Int.MAX_VALUE
+        internal val lock = Any()
+
+        @Volatile
+        internal var estadoAutorizacaoIncerto: Boolean = false
+
+        @Volatile
+        private var ultimaGeracaoConhecida: Long = 0L
+
+        internal fun resetarEstadoMemoriaParaTeste() = synchronized(lock) {
+            estadoAutorizacaoIncerto = false
+            ultimaGeracaoConhecida = 0L
+        }
+
         private const val PREFS_NAME = "meusveiculos_notif_auth"
         private const val KEY_ESCOPO_ATIVO = "escopo_ativo"
         private const val KEY_GERACAO_SESSAO = "geracao_sessao"
         private const val KEY_AUTORIZADO = "autorizado"
         private const val KEY_LIMPEZA_PENDENTE = "limpeza_pendente"
+        private const val KEY_RECONSTRUCAO_PENDENTE = "reconstrucao_pendente"
         private const val KEY_AGENDAMENTOS = "agendamentos_json"
         private const val KEY_EMISSOES = "emissoes_json"
         private const val KEY_IDS_PENDENTES_LIMPEZA = "ids_pendentes_limpeza"

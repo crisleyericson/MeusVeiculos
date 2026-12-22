@@ -41,8 +41,13 @@ enum ResultadoLimpezaNotificacoes {
   falhaPendente,
 }
 
-/// Confirmação real de entrega registrada pela camada nativa Android
-/// (`LembreteAlarmeReceiver` ou `exibirAgora`), nunca presumida pelo relógio.
+/// Confirmação de publicação da notificação aceita pela camada nativa Android
+/// (`NotificationManagerCompat.notify` em `LembreteAlarmeReceiver` ou
+/// `exibirAgora`), nunca presumida pelo relógio.
+///
+/// Nota: representa que o sistema operacional aceitou a publicação da
+/// notificação, não havendo confirmação técnica de que o usuário efetivamente
+/// visualizou ou interagiu com o aviso na bandeja.
 class EntregaConfirmada {
   const EntregaConfirmada({
     required this.id,
@@ -61,14 +66,15 @@ class EntregaConfirmada {
   final DateTime entregueEm;
 }
 
-/// Snapshot do estado persistente de autorização e entrega mantido na camada
-/// nativa Android (`NotificacoesLembretesStore`).
+/// Snapshot do estado persistente de autorização, limpeza, reconstrução e
+/// publicações mantido na camada nativa Android (`NotificacoesLembretesStore`).
 class EstadoAgendador {
   const EstadoAgendador({
     required this.escopoAtivo,
     required this.geracaoSessao,
     required this.autorizado,
     required this.limpezaPendente,
+    this.reconstrucaoPendente = false,
     this.agendadosPendentesIds = const {},
     this.entregasConfirmadas = const [],
   });
@@ -77,6 +83,7 @@ class EstadoAgendador {
   final int geracaoSessao;
   final bool autorizado;
   final bool limpezaPendente;
+  final bool reconstrucaoPendente;
   final Set<int> agendadosPendentesIds;
   final List<EntregaConfirmada> entregasConfirmadas;
 }
@@ -249,8 +256,12 @@ abstract interface class AgendadorNotificacoes {
     EstagioNotificacao? estagio,
   });
 
+  /// Persiste a pendência de reconstrução pós-restauração de backup para que
+  /// sobreviva a reinicializações do processo caso a primeira tentativa falhe.
+  Future<void> definirReconstrucaoPendente(bool pendente);
+
   /// Lê o estado persistente da camada nativa (sessão, limpeza pendente,
-  /// agendamentos pendentes e entregas realmente confirmadas).
+  /// reconstrução pendente, agendamentos pendentes e publicações confirmadas).
   Future<EstadoAgendador> obterEstado();
 }
 
@@ -301,7 +312,7 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
     final geracao = await _canal.invokeMethod<int>('ativarSessao', {
       'escopoConta': escopoConta,
     });
-    return geracao ?? 1;
+    return geracao ?? -1;
   }
 
   @override
@@ -435,6 +446,15 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
   }
 
   @override
+  Future<void> definirReconstrucaoPendente(bool pendente) async {
+    if (!_suportado) return;
+    await inicializar();
+    await _canal.invokeMethod<bool>('definirReconstrucaoPendente', {
+      'pendente': pendente,
+    });
+  }
+
+  @override
   Future<EstadoAgendador> obterEstado() async {
     if (!_suportado) {
       return const EstadoAgendador(
@@ -499,6 +519,7 @@ class AgendadorNotificacoesAndroid implements AgendadorNotificacoes {
       geracaoSessao: (mapa['geracaoSessao'] as num?)?.toInt() ?? 0,
       autorizado: (mapa['autorizado'] as bool?) ?? false,
       limpezaPendente: (mapa['limpezaPendente'] as bool?) ?? false,
+      reconstrucaoPendente: (mapa['reconstrucaoPendente'] as bool?) ?? false,
       agendadosPendentesIds: {
         for (final p in pendentesBrutos)
           if (p is num) p.toInt(),
@@ -578,28 +599,28 @@ class CoordenadorSessaoNotificacoes {
 
     return _enfileirar<T?>(() async {
       if (!aindaValido()) return null;
-      var geracaoNativa = geracaoCapturada;
+      final int geracaoNativa;
       try {
         geracaoNativa = await agendador.ativarSessao(escopoConta);
-        if (!aindaValido()) return null;
-        // Se a camada nativa avançou a geração (ex.: após restart), adota-a
-        // mantendo a validação contra invalidações concorrentes.
-        final geracaoAnterior = _geracao;
-        _sincronizarGeracaoNativa(geracaoNativa);
-        final geracaoEfetiva = _geracao;
-        bool aindaValidoAposAtivar() =>
-            _autorizado &&
-            _geracao == geracaoEfetiva &&
-            _escopoAtivo == escopoConta;
-        // Se houve invalidação concorrente enquanto aguardava ativarSessao:
-        if (geracaoAnterior != geracaoCapturada || !aindaValidoAposAtivar()) {
-          return null;
-        }
-        return await acao(aindaValidoAposAtivar, geracaoNativa);
       } catch (_) {
-        if (!aindaValido()) return null;
-        return acao(aindaValido, geracaoNativa);
+        // Falha ao ativar sessão nativa: comportamento fail-closed (não executa ação).
+        return null;
       }
+      if (geracaoNativa <= 0 || !aindaValido()) return null;
+      // Se a camada nativa avançou a geração (ex.: após restart), adota-a
+      // mantendo a validação contra invalidações concorrentes.
+      final geracaoAnterior = _geracao;
+      _sincronizarGeracaoNativa(geracaoNativa);
+      final geracaoEfetiva = _geracao;
+      bool aindaValidoAposAtivar() =>
+          _autorizado &&
+          _geracao == geracaoEfetiva &&
+          _escopoAtivo == escopoConta;
+      // Se houve invalidação concorrente enquanto aguardava ativarSessao:
+      if (geracaoAnterior != geracaoCapturada || !aindaValidoAposAtivar()) {
+        return null;
+      }
+      return await acao(aindaValidoAposAtivar, geracaoNativa);
     });
   }
 
@@ -862,13 +883,18 @@ class ServicoNotificacoesLembretes {
   /// recuperação automática na próxima reconciliação.
   Future<void> reconstruirAposRestauracao() async {
     _reconstrucaoPendente = true;
+    try {
+      await _agendador.definirReconstrucaoPendente(true);
+    } catch (_) {
+      // Mantém flag em memória mesmo se a persistência nativa falhar no momento.
+    }
     await reconciliarTodas();
   }
 
   /// Reconcilia individualmente todos os lembretes ativos do escopo atual
   /// (inicialização, retorno ao primeiro plano, mudança de fuso/relógio e
   /// pós-restauração de backup), recuperando limpezas pendentes, sincronizando
-  /// entregas reais e preservando notificações entregues ainda pertinentes.
+  /// publicações confirmadas e preservando notificações entregues ainda pertinentes.
   Future<void> reconciliarTodas() async {
     await _coordenador.executar(escopoConta, _agendador, (
       aindaValido,
@@ -879,7 +905,14 @@ class ServicoNotificacoesLembretes {
         await _recuperarLimpezasPendentes(aindaValido);
         if (!aindaValido()) return;
 
-        // 2. Se há reconstrução pós-restauração pendente, limpa alocações
+        // 2. Consulta estado nativo (incluindo reconstrucaoPendente persistida).
+        var estado = await _sincronizarEstadoEEntregas(aindaValido);
+        if (!aindaValido()) return;
+        if (estado.reconstrucaoPendente) {
+          _reconstrucaoPendente = true;
+        }
+
+        // 3. Se há reconstrução pós-restauração pendente, limpa alocações
         // antigas do escopo atual para alocar IDs limpos e sem colisão.
         if (_reconstrucaoPendente) {
           final reconstruiu = await _limparAlocacoesParaReconstrucao(
@@ -890,11 +923,9 @@ class ServicoNotificacoesLembretes {
             // Mantém _reconstrucaoPendente = true para nova tentativa posterior.
             return;
           }
+          estado = await _sincronizarEstadoEEntregas(aindaValido);
+          if (!aindaValido()) return;
         }
-
-        // 3. Sincroniza entregas reais confirmadas pelo Android.
-        final estado = await _sincronizarEstadoEEntregas(aindaValido);
-        if (!aindaValido()) return;
 
         final fusoIana = await _obterFusoAtual();
         if (!aindaValido()) return;
@@ -964,6 +995,9 @@ class ServicoNotificacoesLembretes {
 
         if (_reconstrucaoPendente && !houveFalhaReagendamento) {
           _reconstrucaoPendente = false;
+          try {
+            await _agendador.definirReconstrucaoPendente(false);
+          } catch (_) {}
         }
       } catch (_) {
         // Tolerante a falhas de plataforma.

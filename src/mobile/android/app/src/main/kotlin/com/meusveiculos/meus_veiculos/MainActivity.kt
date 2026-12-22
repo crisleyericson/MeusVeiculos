@@ -129,13 +129,26 @@ class MainActivity : ArquivosActivity() {
                     val escopo = call.argument<String>("escopoConta") ?: ""
                     val lembreteId = call.argument<String>("lembreteId") ?: ""
                     val estagio = call.argument<String>("estagio")
-                    NotificacoesLembretesStore(applicationContext)
-                        .limparEmissao(escopo, lembreteId, estagio)
+                    NotificacoesLembretesManager.limparEmissao(
+                        applicationContext,
+                        escopo,
+                        lembreteId,
+                        estagio,
+                    )
                     result.success(null)
                 }
 
+                "definirReconstrucaoPendente" -> {
+                    val pendente = call.argument<Boolean>("pendente") ?: false
+                    val ok = NotificacoesLembretesManager.definirReconstrucaoPendente(
+                        applicationContext,
+                        pendente,
+                    )
+                    result.success(ok)
+                }
+
                 "obterEstado" -> {
-                    val estado = NotificacoesLembretesStore(applicationContext).obterEstadoParaDart()
+                    val estado = NotificacoesLembretesManager.obterEstadoParaDart(applicationContext)
                     result.success(estado)
                 }
 
