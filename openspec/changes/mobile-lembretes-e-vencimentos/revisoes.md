@@ -56,7 +56,50 @@ Para eliminar a dependência dos receivers de terceiros (`flutter_local_notifica
 | 4 | Concorrência / Kotlin | Teste de concorrência dependia de `Thread.sleep` / espera temporal e não comprovava bloqueio da revogação nem ordem determinística | Teste reescrito com `CountDownLatch`, `CopyOnWriteArrayList`, verificação de `Thread.State.BLOCKED`, prova de não conclusão durante a seção crítica, ordem `publicacao:inicio → publicacao:fim → entrega:registrada → invalidacao:persistida → logout:concluido`, bloqueio pós-revogação e falha determinística sem o lock | `NotificacoesLembretesNativeTest.concorrenciaEntreAlarmeReceiverEInvalidacaoRespeitaLockCompartilhado` |
 | 5 | Privacidade / Docs | Documentação afirmava ausência de dados de conta no armazenamento nativo e alarmes, mas `issuer`/`subject` eram persistidos como `escopoConta` | Substituído envio de `issuer`/`subject` para a camada nativa por identificador local opaco aleatório (`escopo_opaco` gerado via `Random.secure()` em `estado_notificacoes_escopo`), preservando isolamento de sessão e texto estritamente genérico; documentação corrigida | `notificacoes_lembretes_test.dart` (`camada nativa recebe apenas identificador local opaco, sem expor issuer ou subject`); `design.md`; `revisoes.md` |
 
-## Evidências de verificação final executadas
+## Rodada 5 — Finalização após a 4ª revisão independente (Codex sobre `3a00279..1a517cb`, branch `fix/mobile-lembretes-finalizacao`)
+
+A decisão arquitetural (Alternativa B), a implementação Kotlin, os escopos opacos, a autorização persistente, o lock compartilhado e a reconstrução transacional foram **preservados sem alteração**. Schema 7 e backup formato 4 inalterados. Mudança restrita a `notificacoes_lembretes.dart` (Dart) e seus testes.
+
+| # | Área | Achado | Correção | Evidência |
+| --- | --- | --- | --- | --- |
+| 1 | Confiabilidade / Reconstrução | `_reavaliarPorOdometroInterno` usava `continue` quando `exibirAgora` retornava `false` (vencimento e antecedência) sem marcar falha; `reconciliarTodas` podia avançar `geracao_reconciliada` | Extraído `_publicarPorOdometro`: `exibirAgora == false`, sessão invalidada ou cancelamento incompleto de alarmes redundantes retornam `false`; falha de um lembrete não aborta os demais, mas invalida o resultado (`tudoOk = false`). `reavaliarPorOdometro` passou a absorver exceções de persistência sem propagar | `notificacoes_lembretes_test.dart`, grupo "falhas de publicação por odômetro…": 4 variantes `exibirAgora` (false/exceção × antecedência/vencimento) |
+| 2 | Confiabilidade / Recuperação | `_cancelarERemoverAlocacao` removia a linha local antes de `limparEmissao`; falha posterior deixava a marcação nativa de emissão sem referência (estágio bloqueado). `cancelarParaLembrete` ignorava o resultado de `limparEmissao` | Nova ordem **cancelar → limpar emissão → remover linha** (`_cancelarLimparERemoverAlocacao` por estágio e `_cancelarELimparLembrete` por lembrete: só remove linhas após todos os cancelamentos e a limpeza). Em falha as linhas permanecem e a próxima reconciliação (ou nova chamada) repete de forma idempotente. `cancelarParaLembrete` agora retorna `bool` | testes de exclusão, conclusão, `agendarParaLembrete` de concluído, odômetro não pertinente e lembrete inativo, todos com recuperação após reinicialização simulada |
+
+### Matriz de operações, falhas, estado persistido e recuperação
+
+| Operação | Falhas possíveis | Estado persistido que guia a recuperação | Mecanismo de recuperação | Tratamento |
+| --- | --- | --- | --- | --- |
+| `exibirAgora` (odômetro) | retorna `false` (permissão negada, sessão/geração inválida, emissão já registrada ainda não sincronizada); exceção | linha em `notificacoes_lembretes` (`entregue_em` nulo), `notificado*_em` nulo, `geracao_restauracao > geracao_reconciliada` | próxima reconciliação/reavaliação: sincroniza entregas confirmadas (marca `notificado*`), reaproveita a mesma alocação (`_obterOuAlocarId`) e repete | **falha recuperável**: `tudoOk=false`, reconstrução não confirmada; nunca marca notificado sem publicação |
+| `exibirAgora` dispensado | lembrete já notificado (`notificado*_em` ≠ nulo) ou sem critério de km atingido | `notificado*_em` | — | **dispensado legitimamente**: não chama a camada nativa |
+| `agendar` | `false`, exceção | linha sem `agendada_para` atualizado; marcador de reconstrução | reconciliação reagenda individualmente (comparação com `agendadosPendentesIds`) | falha recuperável (`tudoOk=false`) |
+| `cancelar` | `false`, exceção | linha mantida | reconciliação / `encerrarEscopo` / `cancelarTodas` como fallback | falha recuperável; linha nunca removida antes do sucesso |
+| `limparEmissao` | `false`, exceção | **linha local mantida** (referência) + marcação nativa de emissão | reconciliação (lembrete inativo, odômetro/data não pertinente) ou nova chamada de `cancelarParaLembrete`/`agendarParaLembrete` repetem cancelar+limpar (idempotentes) | falha recuperável; linha só é removida após `true` |
+| Remoção de alocação | exceção do Drift | linha permanece | idem | falha recuperável |
+| Cancelamento de alarmes por data redundantes após emissão por km | `cancelar` falha | linha da alocação por data | reconciliação (`!pendenteNoAgendador`/`jaEmitidoEstagio`) | falha recuperável (`tudoOk=false`); não limpa emissão, pois a marcação pertence ao estágio emitido |
+| Reconciliação / reconstrução pós-restauração | qualquer falha acima, `obterEstado`, `recuperarLimpezaPendente` | `geracao_restauracao`/`geracao_reconciliada` no Drift | repetição em cada reconciliação (inicialização, foco, fuso/relógio); reinicialização do processo preserva o marcador | `geracao_reconciliada` só avança sem nenhuma falha |
+| Conclusão / exclusão de lembrete | cancelamento ou limpeza falha | linhas mantidas; lembrete concluído/excluído sai de `listarTodosAtivos` | reconciliação trata "lembrete inativo" (passo 5) com `_cancelarELimparLembrete` | falha recuperável; `cancelarParaLembrete` retorna `false` |
+| Edição de lembrete (`agendarParaLembrete`) | falhas de `agendar`/`cancelar`/`limparEmissao` | linhas e `agendada_para` | reconciliação completa seguinte | falha recuperável (sem confirmar reconstrução) |
+| Atualização de odômetro (`reavaliarPorOdometro`) | falhas do passo odômetro, exceção do Drift | idem | próxima reavaliação/reconciliação | exceções absorvidas; sem propagação à interface |
+| Encerramento de sessão / troca de conta | falha de cancelamento ou de limpeza nativa | `limpezaPendente` persistido **na camada nativa** e linhas residuais no Drift | `recuperarLimpezaPendente` e limpeza de escopos alheios na reconciliação | inalterado (decisão Alternativa B); isolamento entre contas preservado (consultas sempre filtradas por `escopo_conta`) |
+
+### Evidência de regressão (falha antes, passa depois)
+
+- Sobre o código anterior (`1a517cb`, com apenas o ajuste de assinatura de `cancelarParaLembrete` para retornar `bool`) os testes novos produziram **6 falhas em 9**: `exibirAgora` retornando `false` na antecedência e no vencimento (geração reconciliada avançava), exclusão, conclusão, odômetro não pertinente e lembrete inativo (linha removida com a marcação nativa ainda presente). As variantes com exceção já passavam (já eram tratadas). O teste de `agendarParaLembrete` de concluído também cobre o caminho corrigido.
+- Após a correção: 9/9 novos testes passam.
+
+### Achado adicional registrado e NÃO corrigido (fora do escopo desta demanda)
+
+- Ao editar critérios de um lembrete já notificado por km (`LembretesLocais.salvar` zera `notificado*_em`), uma entrega confirmada anterior ainda presente na camada nativa é sincronizada **antes** de ser limpa e volta a marcar `notificado*_em`. A limpeza posterior da emissão nativa ocorre, mas o lembrete permanece marcado como notificado, podendo suprimir um aviso futuro do mesmo estágio. Comparar `entregue_em` com `atualizado_em` foi avaliado e descartado nesta rodada por introduzir risco de regressão (entregas não sincronizadas antes de uma edição). Recomenda-se decisão de projeto na revisão independente.
+
+### Evidências de validação da rodada (emulador `Pixel8`, `emulator-5554`; Samsung não utilizado)
+
+- `flutter analyze`: 0 issues. `flutter test`: **358/358** (349 anteriores + 9 novos).
+- Kotlin/Robolectric `:app:testDebugUnitTest`: **10/10**, sem alteração de código nativo.
+- `openspec validate mobile-lembretes-e-vencimentos --strict`: válido.
+- `:app:assembleDebug :app:assemblePessoal`: BUILD SUCCESSFUL. APK pessoal: apenas `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` e a permissão de receiver dinâmico próprio; sem `INTERNET` nem `SCHEDULE_EXACT_ALARM`; `LembreteAlarmeReceiver` e `LembreteBootReceiver` com `exported="false"`.
+- UAT (`integration_test/lembretes_uat_test.dart`, com `POST_NOTIFICATIONS` concedida ao pacote `.debug`, dados fictícios e banco em memória, sem migração): passou, inclusive `ESPERAR_PERMISSAO=true`; reboot real com sessão ativa (`preparar_ativo` → `verificar_pos_reboot_ativo`) e após logout (`preparar_logout` → `verificar_pos_reboot`) passaram.
+
+## Evidências de verificação final executadas (rodada 4, preservadas)
 
 - **Testes nativos Android (Kotlin/Robolectric)**: `.\gradlew.bat :app:testDebugUnitTest` → **10/10 testes passaram** (`BUILD SUCCESSFUL`), cobrindo: falha de `commit()` (fail-closed), falha de cancelamento de alarme e recuperação, rollback em falha do `AlarmManager`, alarme obsoleto com ID reutilizado, alarme duplicado preservando registro não sincronizado, concorrência determinística com `CountDownLatch` + `Thread.State.BLOCKED`, retorno `false` de `cancelar`/`limparEmissao`, boot ativo vs boot pós-logout, toque na notificação (intent explícita para `MainActivity` sem ação/dados/categorias/extras) e troca direta de conta.
 - **`flutter analyze`**: **0 issues** (`No issues found!`).

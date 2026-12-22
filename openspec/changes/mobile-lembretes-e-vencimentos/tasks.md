@@ -51,3 +51,12 @@
 - [x] 8.5 Registrar a decisão arquitetural aprovada (Alternativa B), o risco residual aceito e seus limites em `proposal.md`, `design.md`, `specs/lembretes/spec.md` e `revisoes.md`; registrar separadamente a limitação de autenticação (sem alterar o módulo de autenticação).
 - [x] 8.6 Teste do toque na notificação (intent explícita sem extras/ação/dados) e de troca direta de conta; validação final (Kotlin/Robolectric, `flutter analyze`, `flutter test`, `openspec validate --strict`, builds debug e pessoal, inspeção de permissões do APK pessoal, UAT e reboots no `emulator-5556`, toque real na notificação).
 - [x] 8.7 Organizar correções e decisão em commits locais na branch `feat/mobile-lembretes` (sem merge, push, rebase, arquivamento ou operação no Samsung).
+
+## 9. Finalização após a 4ª revisão independente (`fix/mobile-lembretes-finalizacao`)
+
+- [x] 9.1 Corrigir `_reavaliarPorOdometroInterno`: `exibirAgora == false` (vencimento e antecedência) passa a impedir a confirmação da reconstrução.
+- [x] 9.2 Preservar a alocação local como referência de recuperação até `cancelar` e `limparEmissao` concluírem (reconciliação, conclusão, exclusão, edição); `cancelarParaLembrete` passa a retornar `bool`.
+- [x] 9.3 Autorrevisão transversal (exibirAgora, agendar, cancelar, limparEmissao, remoção de alocações, reconciliação, reconstrução, conclusão/edição/exclusão e odômetro) e matriz de falhas em `revisoes.md`.
+- [x] 9.4 Testes de regressão (9 novos), demonstrando 6 falhas no código anterior e aprovação após a correção.
+- [x] 9.5 Validação: `flutter analyze`, `flutter test` (358), Kotlin/Robolectric (10), `openspec validate --strict`, builds debug e pessoal, permissões do APK pessoal, UAT e reboots no `emulator-5554`.
+- [ ] 9.6 Aguardar a revisão independente incremental do Codex; merge, push, rebase e arquivamento OpenSpec não autorizados nesta etapa.
