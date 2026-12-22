@@ -78,26 +78,26 @@ O aplicativo SHALL permitir concluir lembretes preservando o registro no histór
 - **THEN** a transação é revertida e o lembrete original permanece ativo
 
 ### Requirement: Notificações locais no Android (L3)
-O aplicativo SHALL agendar notificações locais inexatas no Android com IDs persistentes únicos por `(conta, lembrete, critério, estágio)` e fuso IANA real, fazendo prevalecer o primeiro critério atingido (deduplicação *best-effort*, sem garantia *exactly-once* do Android), reconciliando individualmente sem `cancelAll` indiscriminado, limpando notificações da conta anterior em logout/troca de conta sem recriação concorrente e degradando com segurança sem manter sessão ativa em falhas.
+O aplicativo SHALL agendar notificações locais inexatas via implementação nativa Android com autorização persistente de sessão, texto estritamente genérico, IDs positivos de 31 bits (`1..2147483647`), fuso IANA real e confirmação real de entrega (sem garantia *exactly-once*), bloqueando reagendamento no boot após logout e concluindo logout mesmo sob falhas externas.
 
-#### Scenario: Notificação na antecedência e no vencimento sem duplicata entre critérios
+#### Scenario: Notificação genérica com confirmação real de entrega e concorrência data × odômetro
 - **GIVEN** um lembrete por data e odômetro com antecedência configurada e horário `08:00`
-- **WHEN** o lembrete é salvo e, posteriormente, o odômetro atinge a antecedência ou o vencimento antes da data
-- **THEN** o primeiro critério atingido prevalece para aquele estágio, cancelando o agendamento futuro equivalente do outro critério e usando IDs persistentes únicos por `(conta, lembrete, critério, estágio)`
+- **WHEN** o alarme inexato por data atrasa além de `08:00` sem entrega confirmada e o odômetro atinge o critério antes do disparo atrasado
+- **THEN** o aplicativo não presume entrega pelo relógio, dispara imediatamente notificação estritamente genérica ("Você tem um lembrete. Abra o MeusVeiculos para consultar.") pelo critério de odômetro, persiste a emissão por lembrete e estágio, cancela o alarme atrasado e suprime eventual disparo tardio sem duplicar
 
 #### Scenario: Reavaliação por odômetro dispara notificação imediata com consulta otimizada
 - **GIVEN** um lembrete ativo por km com alvo 30.000 km e antecedência 200 km ainda não notificado
 - **WHEN** um lançamento de odômetro eleva o veículo para 29.850 km
-- **THEN** o aplicativo consulta apenas a leitura mais recente do veículo no escopo da conta (`LIMIT 1`), emite a notificação local de lembrete próximo e registra o evento como notificado
+- **THEN** o aplicativo consulta apenas a leitura mais recente do veículo no escopo da conta (`LIMIT 1`), emite a notificação local genérica e registra o evento como emitido
 
 #### Scenario: Permissão negada não bloqueia o aplicativo
 - **GIVEN** que a pessoa negou a permissão `POST_NOTIFICATIONS` no Android
 - **WHEN** ela cria, edita, consulta ou conclui lembretes
 - **THEN** todas as operações na interface e a persistência local funcionam normalmente sem erro bloqueante
 
-#### Scenario: Ciclo de vida, fuso horário, logout e falha de agendamento
-- **WHEN** um lembrete é editado, concluído, excluído, restaurado via backup, o fuso horário ou relógio muda, o dispositivo é reiniciado ou a pessoa faz logout ou troca de conta
-- **THEN** agendamentos obsoletos são cancelados individualmente, notificações entregues ainda pertinentes são preservadas durante reconciliação, notificações agendadas e entregues da conta anterior são canceladas no logout/troca de conta sem recriação por operações concorrentes em andamento, e falhas do plugin acionam fallback seguro sem reverter dados persistidos nem manter a sessão autenticada
+#### Scenario: Autorização persistente, logout, boot, fuso horário e limites de IDs
+- **WHEN** um lembrete é editado, concluído, excluído, restaurado via backup, o fuso horário ou relógio muda, o dispositivo é reiniciado ou a pessoa faz logout, expiração ou troca de conta (inclusive sob falha simultânea de cancelamento individual e geral)
+- **THEN** a autorização persistente na camada Android é revogada antes do cancelamento externo, o boot receiver não reagenda sessões encerradas, limpeza pendente persiste em disco para recuperação posterior, notificações entregues ainda pertinentes são preservadas, todos os IDs permanecem no intervalo positivo de 31 bits sem colisões e o logout conclui sem manter a sessão ativa
 
 ### Requirement: Integração opcional com manutenções (L4)
 O lembrete SHALL aceitar categoria de manutenção e vínculo opcional com manutenção do mesmo veículo e da mesma conta, oferecendo a ação "Registrar manutenção" ao concluir lembrete relacionado sem concluir lembretes automaticamente nem inventar datas ou intervalos.
