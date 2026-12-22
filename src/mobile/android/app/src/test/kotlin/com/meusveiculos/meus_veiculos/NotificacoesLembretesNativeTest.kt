@@ -20,6 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -62,20 +63,59 @@ class NotificacoesLembretesNativeTest {
     private class SharedPreferencesComFalha(
         private val delegate: SharedPreferences,
         var falharCommit: Boolean = false,
+        var aoComitar: ((Map<String, Any?>) -> Unit)? = null,
     ) : SharedPreferences by delegate {
         override fun edit(): SharedPreferences.Editor {
             val inner = delegate.edit()
+            val alteracoes = linkedMapOf<String, Any?>()
             return object : SharedPreferences.Editor {
-                override fun putString(key: String?, value: String?) = apply { inner.putString(key, value) }
-                override fun putStringSet(key: String?, values: MutableSet<String>?) =
-                    apply { inner.putStringSet(key, values) }
-                override fun putInt(key: String?, value: Int) = apply { inner.putInt(key, value) }
-                override fun putLong(key: String?, value: Long) = apply { inner.putLong(key, value) }
-                override fun putFloat(key: String?, value: Float) = apply { inner.putFloat(key, value) }
-                override fun putBoolean(key: String?, value: Boolean) = apply { inner.putBoolean(key, value) }
-                override fun remove(key: String?) = apply { inner.remove(key) }
-                override fun clear() = apply { inner.clear() }
-                override fun commit(): Boolean = if (falharCommit) false else inner.commit()
+                override fun putString(key: String?, value: String?) = apply {
+                    if (key != null) alteracoes[key] = value
+                    inner.putString(key, value)
+                }
+
+                override fun putStringSet(key: String?, values: MutableSet<String>?) = apply {
+                    if (key != null) alteracoes[key] = values
+                    inner.putStringSet(key, values)
+                }
+
+                override fun putInt(key: String?, value: Int) = apply {
+                    if (key != null) alteracoes[key] = value
+                    inner.putInt(key, value)
+                }
+
+                override fun putLong(key: String?, value: Long) = apply {
+                    if (key != null) alteracoes[key] = value
+                    inner.putLong(key, value)
+                }
+
+                override fun putFloat(key: String?, value: Float) = apply {
+                    if (key != null) alteracoes[key] = value
+                    inner.putFloat(key, value)
+                }
+
+                override fun putBoolean(key: String?, value: Boolean) = apply {
+                    if (key != null) alteracoes[key] = value
+                    inner.putBoolean(key, value)
+                }
+
+                override fun remove(key: String?) = apply {
+                    if (key != null) alteracoes.remove(key)
+                    inner.remove(key)
+                }
+
+                override fun clear() = apply {
+                    alteracoes.clear()
+                    inner.clear()
+                }
+
+                override fun commit(): Boolean {
+                    if (falharCommit) return false
+                    val ok = inner.commit()
+                    if (ok) aoComitar?.invoke(alteracoes.toMap())
+                    return ok
+                }
+
                 override fun apply() {
                     if (!falharCommit) inner.apply()
                 }
@@ -402,15 +442,27 @@ class NotificacoesLembretesNativeTest {
 
     @Test
     fun concorrenciaEntreAlarmeReceiverEInvalidacaoRespeitaLockCompartilhado() {
-        val plat = PlataformaInstrumentada(NotificacoesLembretesManager.plataforma)
+        val eventos = CopyOnWriteArrayList<String>()
+        val prefsReais =
+            context.getSharedPreferences("meusveiculos_notif_auth", Context.MODE_PRIVATE)
+        val entregaPersistida = CountDownLatch(1)
+        val prefsObs = SharedPreferencesComFalha(prefsReais) { alteracoes ->
+            if (alteracoes.containsKey("emissoes_json") && alteracoes["autorizado"] == null) {
+                eventos.add("entrega:registrada")
+                entregaPersistida.countDown()
+            } else if (alteracoes["autorizado"] == false) {
+                eventos.add("invalidacao:persistida")
+            }
+        }
+        val plat = PlataformaInstrumentada(NotificacoesLembretesManager.plataforma, prefsObs)
         NotificacoesLembretesManager.plataforma = plat
 
-        val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
+        val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-A")
         assertTrue(
             NotificacoesLembretesManager.agendar(
                 context = context,
                 id = 55,
-                escopoConta = "contaA",
+                escopoConta = "escopo-opaco-A",
                 geracaoSessao = geracao,
                 lembreteId = "lem-55",
                 estagio = "vencido",
@@ -422,48 +474,158 @@ class NotificacoesLembretesNativeTest {
                 horaMinutos = 480,
             ),
         )
+        eventos.clear()
 
-        val entrouPublicacao = CountDownLatch(1)
-        val invalidacaoIniciou = CountDownLatch(1)
-        val invalidacaoConcluiuAntesDoLock = AtomicBoolean(false)
+        val entrouSecaoCritica = CountDownLatch(1)
+        val liberarPublicacao = CountDownLatch(1)
+        val logoutIniciado = CountDownLatch(1)
+        val logoutConcluido = CountDownLatch(1)
+        val logoutFinalizou = AtomicBoolean(false)
 
         plat.aoPublicar = {
-            entrouPublicacao.countDown()
-            // Aguarda brevemente para garantir que a thread de invalidação tente
-            // adquirir o lock enquanto processarAlarmeRecebido está no meio.
-            invalidacaoIniciou.await(500, TimeUnit.MILLISECONDS)
-            Thread.sleep(60)
+            eventos.add("publicacao:inicio")
+            entrouSecaoCritica.countDown()
+            assertTrue(
+                "Barreira de liberação da publicação não foi acionada a tempo",
+                liberarPublicacao.await(5, TimeUnit.SECONDS),
+            )
+            eventos.add("publicacao:fim")
         }
 
         val intent = Intent(context, LembreteAlarmeReceiver::class.java).apply {
             action = NotificacoesLembretesManager.ACTION_DISPARAR_LEMBRETE
             putExtra(NotificacoesLembretesManager.EXTRA_ID, 55)
-            putExtra(NotificacoesLembretesManager.EXTRA_ESCOPO, "contaA")
+            putExtra(NotificacoesLembretesManager.EXTRA_ESCOPO, "escopo-opaco-A")
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, geracao)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-55")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "vencido")
         }
 
-        val tAlarme = Thread { LembreteAlarmeReceiver().onReceive(context, intent) }
-        val tLogout = Thread {
-            assertTrue(entrouPublicacao.await(2, TimeUnit.SECONDS))
-            invalidacaoIniciou.countDown()
-            NotificacoesLembretesManager.invalidarSessaoELimpar(context, "contaA", null)
-            invalidacaoConcluiuAntesDoLock.set(true)
-        }
+        val tAlarme = Thread({ LembreteAlarmeReceiver().onReceive(context, intent) }, "t-alarme")
+        val tLogout = Thread({
+            logoutIniciado.countDown()
+            NotificacoesLembretesManager.invalidarSessaoELimpar(context, "escopo-opaco-A", null)
+            eventos.add("logout:concluido")
+            logoutFinalizou.set(true)
+            logoutConcluido.countDown()
+        }, "t-logout")
 
+        // 1. Garante que a publicação entrou na seção crítica.
         tAlarme.start()
+        assertTrue(
+            "A publicação deveria ter entrado na seção crítica",
+            entrouSecaoCritica.await(2, TimeUnit.SECONDS),
+        )
+
+        // 2. Inicia a revogação enquanto a publicação ainda mantém o lock
+        //    e demonstra que a revogação fica bloqueada (não consegue concluir).
         tLogout.start()
+        assertTrue(logoutIniciado.await(2, TimeUnit.SECONDS))
+
+        val limiteEsperaBloqueioNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (tLogout.state != Thread.State.BLOCKED &&
+            !logoutFinalizou.get() &&
+            System.nanoTime() < limiteEsperaBloqueioNs
+        ) {
+            Thread.yield()
+        }
+        assertEquals(
+            "Sem lock compartilhado, a thread de revogação não ficaria BLOCKED durante a publicação",
+            Thread.State.BLOCKED,
+            tLogout.state,
+        )
+        assertFalse(
+            "Revogação não pode concluir enquanto a publicação está na seção crítica",
+            logoutConcluido.await(50, TimeUnit.MILLISECONDS),
+        )
+        assertFalse(logoutFinalizou.get())
+
+        // 3. Libera a publicação e verifica ordem determinística de conclusão.
+        liberarPublicacao.countDown()
         tAlarme.join(5_000)
         tLogout.join(5_000)
+        assertTrue(entregaPersistida.await(2, TimeUnit.SECONDS))
+        assertTrue(logoutConcluido.await(2, TimeUnit.SECONDS))
 
-        assertTrue(invalidacaoConcluiuAntesDoLock.get())
-        // Após ambas as threads concluírem, a sessão está revogada e o store
-        // NÃO contém registros regravados da sessão encerrada.
-        val store = NotificacoesLembretesStore(context)
+        val idxPubInicio = eventos.indexOf("publicacao:inicio")
+        val idxPubFim = eventos.indexOf("publicacao:fim")
+        val idxEntrega = eventos.indexOf("entrega:registrada")
+        val idxInval = eventos.indexOf("invalidacao:persistida")
+        val idxLogoutFim = eventos.indexOf("logout:concluido")
+        assertTrue("Eventos inesperados: $eventos", idxPubInicio >= 0)
+        assertTrue("Ordem esperada publicacao:inicio < publicacao:fim ($eventos)", idxPubInicio < idxPubFim)
+        assertTrue("Ordem esperada publicacao:fim < entrega:registrada ($eventos)", idxPubFim < idxEntrega)
+        assertTrue("Ordem esperada entrega:registrada < invalidacao:persistida ($eventos)", idxEntrega < idxInval)
+        assertTrue("Ordem esperada invalidacao:persistida < logout:concluido ($eventos)", idxInval < idxLogoutFim)
+
+        // 4. Após revogação, sessão está revogada e NENHUMA nova publicação é autorizada.
+        val store = NotificacoesLembretesStore(prefsObs)
         assertFalse(store.autorizado)
         assertTrue(store.listarAgendamentos().isEmpty())
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+
+        plat.aoPublicar = null
+        val publicacoesAntes = plat.publicacoesChamadas.get()
+        LembreteAlarmeReceiver().onReceive(context, intent)
+        val exibiuImediato = NotificacoesLembretesManager.exibirAgora(
+            context = context,
+            id = 56,
+            escopoConta = "escopo-opaco-A",
+            geracaoSessao = geracao,
+            lembreteId = "lem-56",
+            estagio = "proximo",
+        )
+        assertFalse(exibiuImediato)
+        assertEquals(publicacoesAntes, plat.publicacoesChamadas.get())
+    }
+
+    @Test
+    fun cancelarELimparEmissaoRetornamFalseQuandoCamadaNativaFalha() {
+        val prefsReais =
+            context.getSharedPreferences("meusveiculos_notif_auth", Context.MODE_PRIVATE)
+        val prefsFalha = SharedPreferencesComFalha(prefsReais)
+        val plat = PlataformaInstrumentada(NotificacoesLembretesManager.plataforma, prefsFalha)
+        NotificacoesLembretesManager.plataforma = plat
+
+        val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-X")
+        assertTrue(
+            NotificacoesLembretesManager.agendar(
+                context = context,
+                id = 61,
+                escopoConta = "escopo-opaco-X",
+                geracaoSessao = geracao,
+                lembreteId = "lem-61",
+                estagio = "proximo",
+                dispararEmUtcMs = System.currentTimeMillis() + 60_000L,
+                fusoIana = "America/Sao_Paulo",
+                dataAno = 2027,
+                dataMes = 5,
+                dataDia = 20,
+                horaMinutos = 480,
+            ),
+        )
+        assertTrue(
+            NotificacoesLembretesManager.exibirAgora(
+                context = context,
+                id = 62,
+                escopoConta = "escopo-opaco-X",
+                geracaoSessao = geracao,
+                lembreteId = "lem-62",
+                estagio = "vencido",
+            ),
+        )
+
+        plat.falharCancelarAlarme = true
+        assertFalse(NotificacoesLembretesManager.cancelar(context, 61))
+        plat.falharCancelarAlarme = false
+
+        prefsFalha.falharCommit = true
+        assertFalse(NotificacoesLembretesManager.cancelar(context, 61))
+        assertFalse(NotificacoesLembretesManager.limparEmissao(context, "escopo-opaco-X", "lem-62", null))
+
+        prefsFalha.falharCommit = false
+        assertTrue(NotificacoesLembretesManager.cancelar(context, 61))
+        assertTrue(NotificacoesLembretesManager.limparEmissao(context, "escopo-opaco-X", "lem-62", null))
     }
 
     @Test
@@ -514,5 +676,108 @@ class NotificacoesLembretesNativeTest {
         LembreteBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertEquals(0, shadowOf(alarmManager).scheduledAlarms.size)
         assertFalse(NotificacoesLembretesStore(context).autorizado)
+    }
+
+    @Test
+    fun toqueNaNotificacaoAbreAppPeloFluxoNormalSemExtrasNemDadosDeSessao() {
+        val plat = PlataformaInstrumentada(NotificacoesLembretesManager.plataforma)
+        NotificacoesLembretesManager.plataforma = plat
+
+        val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-T")
+        assertTrue(
+            NotificacoesLembretesManager.exibirAgora(
+                context = context,
+                id = 71,
+                escopoConta = "escopo-opaco-T",
+                geracaoSessao = geracao,
+                lembreteId = "lem-71",
+                estagio = "vencido",
+            ),
+        )
+
+        val notificacao = shadowOf(notificationManager).allNotifications.single()
+        // Texto estritamente genérico.
+        assertEquals(
+            NotificacoesLembretesManager.TITULO_GENERICO,
+            notificacao.extras.getCharSequence(Notification.EXTRA_TITLE),
+        )
+        assertEquals(
+            NotificacoesLembretesManager.CORPO_GENERICO,
+            notificacao.extras.getCharSequence(Notification.EXTRA_TEXT),
+        )
+        // O toque abre a MainActivity de forma explícita, sem ação, dados, categorias ou extras:
+        // nenhuma conta, rota ou registro pode ser restaurado/navegado a partir da notificação.
+        val intentToque = shadowOf(notificacao.contentIntent).savedIntent
+        assertEquals(MainActivity::class.java.name, intentToque.component?.className)
+        assertEquals(null, intentToque.action)
+        assertEquals(null, intentToque.data)
+        assertTrue(intentToque.categories.isNullOrEmpty())
+        assertTrue(
+            "Intent do toque não pode carregar extras: ${intentToque.extras?.keySet()}",
+            intentToque.extras == null || intentToque.extras!!.isEmpty,
+        )
+        assertEquals(0, notificacao.actions?.size ?: 0)
+    }
+
+    @Test
+    fun trocaDeContaRevogaAnteriorBloqueiaAlarmeObsoletoEPermiteApenasNovoEscopo() {
+        val plat = PlataformaInstrumentada(NotificacoesLembretesManager.plataforma)
+        NotificacoesLembretesManager.plataforma = plat
+
+        val gA = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-A")
+        assertTrue(
+            NotificacoesLembretesManager.agendar(
+                context = context,
+                id = 91,
+                escopoConta = "escopo-opaco-A",
+                geracaoSessao = gA,
+                lembreteId = "lem-A",
+                estagio = "proximo",
+                dispararEmUtcMs = System.currentTimeMillis() + 60_000L,
+                fusoIana = "America/Sao_Paulo",
+                dataAno = 2027,
+                dataMes = 5,
+                dataDia = 1,
+                horaMinutos = 480,
+            ),
+        )
+
+        // Troca direta de conta: A -> B em uma única invalidação.
+        val resp = NotificacoesLembretesManager.invalidarSessaoELimpar(
+            context,
+            "escopo-opaco-A",
+            "escopo-opaco-B",
+        )
+        assertEquals("limpo", resp["resultado"])
+        val store = NotificacoesLembretesStore(context)
+        assertEquals("escopo-opaco-B", store.escopoAtivo)
+        assertTrue(store.geracaoSessao > gA)
+        assertTrue(store.listarAgendamentos().isEmpty())
+
+        // Alarme obsoleto da conta A não publica nada.
+        val intentA = Intent(context, LembreteAlarmeReceiver::class.java).apply {
+            action = NotificacoesLembretesManager.ACTION_DISPARAR_LEMBRETE
+            putExtra(NotificacoesLembretesManager.EXTRA_ID, 91)
+            putExtra(NotificacoesLembretesManager.EXTRA_ESCOPO, "escopo-opaco-A")
+            putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, gA)
+            putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-A")
+            putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "proximo")
+        }
+        LembreteAlarmeReceiver().onReceive(context, intentA)
+        assertEquals(0, plat.publicacoesChamadas.get())
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+
+        // Tentativas com escopo A (ainda que com geração nova) também são recusadas.
+        assertFalse(
+            NotificacoesLembretesManager.exibirAgora(
+                context, 92, "escopo-opaco-A", store.geracaoSessao, "lem-A2", "proximo",
+            ),
+        )
+        // O novo escopo B opera normalmente.
+        assertTrue(
+            NotificacoesLembretesManager.exibirAgora(
+                context, 93, "escopo-opaco-B", store.geracaoSessao, "lem-B", "proximo",
+            ),
+        )
     }
 }

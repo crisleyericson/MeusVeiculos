@@ -45,6 +45,25 @@ void main() {
       final provedorFuso = ProvedorFusoHorarioAndroid();
       await agendador.inicializar();
 
+      if (modoReboot == 'preparar_notificacao_toque') {
+        // Publica uma notificação genérica real e a deixa na bandeja para o
+        // teste manual de toque (adb/uiautomator) com o app real (lib/main.dart).
+        await agendador.cancelarTodas();
+        final geracao = await agendador.ativarSessao('escopo-uat-toque');
+        expect(geracao, greaterThan(0));
+        final exibiu = await agendador.exibirAgora(
+          id: 7001,
+          escopoConta: 'escopo-uat-toque',
+          geracaoSessao: geracao,
+          lembreteId: 'lem-uat-toque',
+          estagio: EstagioNotificacao.vencido,
+          titulo: tituloNotificacaoGenerica,
+          corpo: corpoNotificacaoGenerica,
+        );
+        expect(exibiu, isTrue);
+        return;
+      }
+
       if (modoReboot == 'preparar_logout') {
         // Agenda em conta autenticada e encerra a sessão antes do reboot real do emulador.
         final banco = BancoLocal.comExecutor(NativeDatabase.memory());

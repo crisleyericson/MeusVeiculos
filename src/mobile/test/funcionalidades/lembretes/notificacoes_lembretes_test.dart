@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meus_veiculos/funcionalidades/backup/dados/backup_local.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dados/lembretes_locais.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dados/notificacoes_lembretes.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dominio/lembretes.dart';
@@ -70,7 +71,6 @@ class _AgendadorFake implements AgendadorNotificacoes {
   int geracaoSessao = 0;
   bool autorizado = false;
   bool limpezaPendente = false;
-  bool reconstrucaoPendente = false;
 
   final agendadas = <int, _RegistroFake>{};
   final entregues = <int, _RegistroFake>{};
@@ -82,6 +82,8 @@ class _AgendadorFake implements AgendadorNotificacoes {
   bool falhar = false;
   bool falharAgendar = false;
   bool falharCancelarIndividual = false;
+  bool retornarFalseCancelar = false;
+  bool retornarFalseLimparEmissao = false;
   bool falharCancelarTodas = false;
   bool falharLimpezaNativa = false;
   bool permissao = true;
@@ -255,13 +257,15 @@ class _AgendadorFake implements AgendadorNotificacoes {
   }
 
   @override
-  Future<void> cancelar(int id) async {
+  Future<bool> cancelar(int id) async {
     if (falhar || falharCancelarIndividual) {
       throw StateError('erro simulado ao cancelar');
     }
+    if (retornarFalseCancelar) return false;
     canceladas.add(id);
     agendadas.remove(id);
     entregues.remove(id);
+    return true;
   }
 
   @override
@@ -275,11 +279,12 @@ class _AgendadorFake implements AgendadorNotificacoes {
   }
 
   @override
-  Future<void> limparEmissao({
+  Future<bool> limparEmissao({
     required String escopoConta,
     required String lembreteId,
     EstagioNotificacao? estagio,
   }) async {
+    if (retornarFalseLimparEmissao) return false;
     if (estagio != null) {
       emissoes.remove(_chaveEmissao(escopoConta, lembreteId, estagio));
     } else {
@@ -287,11 +292,7 @@ class _AgendadorFake implements AgendadorNotificacoes {
         (k, _) => k.startsWith('$escopoConta\u001e$lembreteId\u001e'),
       );
     }
-  }
-
-  @override
-  Future<void> definirReconstrucaoPendente(bool pendente) async {
-    reconstrucaoPendente = pendente;
+    return true;
   }
 
   @override
@@ -302,7 +303,6 @@ class _AgendadorFake implements AgendadorNotificacoes {
       geracaoSessao: geracaoSessao,
       autorizado: autorizado,
       limpezaPendente: limpezaPendente,
-      reconstrucaoPendente: reconstrucaoPendente,
       agendadosPendentesIds: {
         for (final r in agendadas.values)
           if (r.entregueEm == null) r.id,
@@ -980,12 +980,12 @@ void main() {
         expect(idNotificacaoAndroidValido(novoId), isTrue);
         expect(idsAntes.contains(novoId), isFalse);
       }
-      expect(agendador.reconstrucaoPendente, isFalse);
+      expect(await servico.possuiReconstrucaoPendente(), isFalse);
     },
   );
 
   test(
-    'pendência de reconstrução pós-restauração persiste entre reinicializações do serviço',
+    'pendência transacional de reconstrução sobrevive a morte abrupta após commit da restauração, falhas da camada nativa (false/exceção) e reinicialização',
     () async {
       await lembretes.salvar(
         veiculoId,
@@ -997,26 +997,140 @@ void main() {
       );
       await servico.reconciliarTodas();
       final idsAntes = agendador.agendadas.keys.toSet();
+      expect(idsAntes, hasLength(2));
 
-      agendador.falharAgendar = true;
-      await servico.reconstruirAposRestauracao();
-      expect(agendador.reconstrucaoPendente, isTrue);
+      // Exporta e restaura SEM passar callback aoRestaurar (simula encerramento
+      // abrupto do processo imediatamente após o commit da transação de backup).
+      final exportado = await BackupLocal(veiculos).exportar();
+      final backupSemCallback = BackupLocal(veiculos);
+      await backupSemCallback.restaurar(
+        backupSemCallback.ler(exportado.bytes),
+        substituir: true,
+      );
 
-      // Simula reinicialização do app com nova instância de serviço e coordenador.
-      agendador.falharAgendar = false;
-      final novoServico = ServicoNotificacoesLembretes(
+      // Marcador transacional já está gravado no Drift mesmo sem callback!
+      expect(await servico.possuiReconstrucaoPendente(), isTrue);
+
+      // 1. Nova inicialização com falha por retorno `false` em cancelar() ->
+      //    NÃO pode ignorar `false` nem concluir a reconstrução.
+      agendador.retornarFalseCancelar = true;
+      final aposReinicio1 = ServicoNotificacoesLembretes(
         lembretes,
         agendador,
         agora: () => DateTime(2026, 12, 22, 12),
         fusoHorario: _ProvedorFusoFake('America/Sao_Paulo'),
         coordenador: CoordenadorSessaoNotificacoes(),
       );
-      await novoServico.reconciliarTodas();
-      expect(agendador.reconstrucaoPendente, isFalse);
+      await aposReinicio1.reconciliarTodas();
+      expect(await aposReinicio1.possuiReconstrucaoPendente(), isTrue);
+
+      // 2. Nova tentativa com falha por retorno `false` em limparEmissao() ->
+      //    mantém marcador pendente.
+      agendador.retornarFalseCancelar = false;
+      agendador.retornarFalseLimparEmissao = true;
+      await aposReinicio1.reconciliarTodas();
+      expect(await aposReinicio1.possuiReconstrucaoPendente(), isTrue);
+
+      // 3. Nova tentativa com falha em agendar() -> mantém marcador pendente.
+      agendador.retornarFalseLimparEmissao = false;
+      agendador.falharAgendar = true;
+      await aposReinicio1.reconciliarTodas();
+      expect(await aposReinicio1.possuiReconstrucaoPendente(), isTrue);
+
+      // 4. Nova inicialização após recuperação da camada nativa -> reconstrói
+      //    de forma idempotente com novos IDs válidos e conclui marcador no Drift.
+      agendador.falharAgendar = false;
+      final aposReinicio2 = ServicoNotificacoesLembretes(
+        lembretes,
+        agendador,
+        agora: () => DateTime(2026, 12, 22, 12),
+        fusoHorario: _ProvedorFusoFake('America/Sao_Paulo'),
+        coordenador: CoordenadorSessaoNotificacoes(),
+      );
+      await aposReinicio2.reconciliarTodas();
+      expect(await aposReinicio2.possuiReconstrucaoPendente(), isFalse);
+      expect(aposReinicio2.reconstrucaoPendente, isFalse);
       expect(agendador.agendadas, hasLength(2));
       for (final id in agendador.agendadas.keys) {
         expect(idsAntes.contains(id), isFalse);
+        expect(idNotificacaoAndroidValido(id), isTrue);
       }
+    },
+  );
+
+  test(
+    'camada nativa recebe apenas identificador local opaco, sem expor issuer ou subject',
+    () async {
+      const issuerA = 'https://auth.exemplo.com/realms/meusveiculos';
+      const subjectA = 'sub-usuario-confidencial-001';
+      const subjectB = 'sub-usuario-confidencial-002';
+
+      final repoA = VeiculoRepositorioLocal(
+        banco,
+        issuer: issuerA,
+        subject: subjectA,
+      );
+      final regA = RegistrosLocais(repoA);
+      final lembA = LembretesLocais(regA);
+      final coord = CoordenadorSessaoNotificacoes();
+      final servA = ServicoNotificacoesLembretes(
+        lembA,
+        agendador,
+        agora: () => DateTime(2026, 12, 22, 12),
+        fusoHorario: _ProvedorFusoFake('America/Sao_Paulo'),
+        coordenador: coord,
+      );
+      final vA = await repoA.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Carro A',
+          marca: 'VW',
+          modelo: 'Polo',
+          ano: 2024,
+          placaNormalizada: 'OPQ1A23',
+          odometroInicialKm: 10000,
+        ),
+      );
+      await lembA.salvar(
+        vA,
+        DadosLembrete(
+          titulo: 'Revisão confidencial',
+          dataAlvo: DateTime(2027, 7, 1),
+          antecedenciaDias: 7,
+        ),
+      );
+      coord.ativarEscopo(servA.escopoConta);
+      await servA.reconciliarTodas();
+
+      expect(agendador.escopoAtivo, isNotEmpty);
+      expect(agendador.escopoAtivo, isNot(contains(issuerA)));
+      expect(agendador.escopoAtivo, isNot(contains(subjectA)));
+      for (final reg in agendador.agendadas.values) {
+        expect(reg.escopoConta, equals(agendador.escopoAtivo));
+        expect(reg.escopoConta, isNot(contains(issuerA)));
+        expect(reg.escopoConta, isNot(contains(subjectA)));
+      }
+
+      // Outra conta recebe identificador local opaco distinto (isolamento preservado).
+      final escopoOpacoA = agendador.escopoAtivo;
+      await servA.encerrarSessao();
+      final repoB = VeiculoRepositorioLocal(
+        banco,
+        issuer: issuerA,
+        subject: subjectB,
+      );
+      final servB = ServicoNotificacoesLembretes(
+        LembretesLocais(RegistrosLocais(repoB)),
+        agendador,
+        agora: () => DateTime(2026, 12, 22, 12),
+        fusoHorario: _ProvedorFusoFake('America/Sao_Paulo'),
+        coordenador: coord,
+      );
+      coord.ativarEscopo(servB.escopoConta);
+      await servB.reconciliarTodas();
+      expect(agendador.escopoAtivo, isNotEmpty);
+      expect(agendador.escopoAtivo, isNot(equals(escopoOpacoA)));
+      expect(agendador.escopoAtivo, isNot(contains(issuerA)));
+      expect(agendador.escopoAtivo, isNot(contains(subjectB)));
     },
   );
 
@@ -1029,7 +1143,7 @@ void main() {
       // 1. Falha de ativarSessao (exceção) -> fail-closed, ação NÃO executa.
       agendador.falhar = true;
       var execucoes = 0;
-      final resFalha = await coord.executar('', agendador, (_, _) async {
+      final resFalha = await coord.executar(banco, '', agendador, (_, _, _) async {
         execucoes++;
         return 'ok';
       });
@@ -1040,7 +1154,7 @@ void main() {
       agendador.falhar = false;
       var tentativas = 0;
       await expectLater(
-        () => coord.executar('', agendador, (_, _) async {
+        () => coord.executar(banco, '', agendador, (_, _, _) async {
           tentativas++;
           throw StateError('erro interno da ação');
         }),

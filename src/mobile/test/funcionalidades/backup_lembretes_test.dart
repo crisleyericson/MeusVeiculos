@@ -599,4 +599,115 @@ void main() {
       expect(await lDest.buscarPorId(l1), isNull);
     },
   );
+
+  test(
+    'D-R1: registro local válido mantido não é recusado quando versão no backup tem vínculo ausente (mas substituir bloqueia)',
+    () async {
+      final vDest = VeiculoRepositorioLocal(bancoDestino);
+      final rDest = RegistrosLocais(
+        vDest,
+        agora: () => DateTime(2026, 12, 22, 12),
+      );
+      final mDest = ManutencoesLocais(rDest);
+      final lDest = LembretesLocais(rDest);
+
+      final vId = await cadastrarCarro(vDest);
+      final mLocal = await mDest.salvar(
+        vId,
+        DadosManutencao(
+          dataHora: DateTime(2026, 12, 22, 10),
+          km: 10500,
+          tipo: TipoManutencao.preventiva,
+          categoria: CategoriaManutencao.oleo,
+          totalCentavos: 20000,
+        ),
+      );
+      final lLocal = await lDest.salvar(
+        vId,
+        DadosLembrete(
+          titulo: 'Troca de óleo válida local',
+          dataAlvo: DateTime(2027, 3, 1),
+          manutencaoOrigemId: mLocal,
+        ),
+      );
+
+      final backupDest = BackupLocal(vDest);
+      final exportado = await backupDest.exportar();
+      final mapa =
+          jsonDecode(utf8.decode(exportado.bytes)) as Map<String, dynamic>;
+
+      // Versão correspondente no backup contém vínculos ausentes (manutenção e lembrete de origem inexistentes),
+      // além de um novo lembrete válido a ser importado.
+      final listaLembretes =
+          (mapa['lembretes'] as List).cast<Map<String, dynamic>>();
+      for (final item in listaLembretes) {
+        if (item['id'] == lLocal) {
+          item['manutencaoOrigemId'] = 'manutencao-ausente-no-backup';
+          item['lembreteOrigemId'] = 'lembrete-origem-ausente';
+        }
+      }
+      listaLembretes.add({
+        'id': 'lem-novo-valido',
+        'criadoEm': 1797940800,
+        'atualizadoEm': 1797940800,
+        'excluidoEm': null,
+        'veiculoId': vId,
+        'titulo': 'Lembrete novo importado',
+        'observacao': null,
+        'dataAlvo': 1803859200,
+        'horaNotificacaoMinutos': 480,
+        'odometroAlvoKm': null,
+        'antecedenciaDias': 7,
+        'antecedenciaKm': null,
+        'recorrenciaDias': null,
+        'recorrenciaMeses': null,
+        'recorrenciaKm': null,
+        'categoriaManutencao': null,
+        'manutencaoOrigemId': mLocal,
+        'manutencaoConclusaoId': null,
+        'lembreteOrigemId': null,
+        'concluidoEm': null,
+        'odometroConclusaoKm': null,
+        'notificadoProximoEm': null,
+        'notificadoVencidoEm': null,
+      });
+
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(mapa)));
+      final conteudo = backupDest.ler(bytes);
+
+      // Modo SUBSTITUIR: o registro do backup seria gravado com vínculo ausente -> BLOQUEADO!
+      final previaSubstituir = await backupDest.prever(
+        conteudo,
+        substituir: true,
+      );
+      expect(previaSubstituir.bloqueada, isTrue);
+      expect(
+        previaSubstituir.recusados.any(
+          (r) => r.origem == 'Lembrete' && r.motivo.contains('manutenção de origem'),
+        ),
+        isTrue,
+      );
+      await expectLater(
+        () => backupDest.restaurar(conteudo, substituir: true),
+        throwsA(isA<RestauracaoBloqueada>()),
+      );
+
+      // Modo MANTER: o registro local válido é mantido com seu vínculo local (mLocal),
+      // e o novo lembrete válido é importado com sucesso!
+      final previaManter = await backupDest.prever(conteudo, substituir: false);
+      expect(previaManter.bloqueada, isFalse);
+
+      final resumoManter = await backupDest.restaurar(
+        conteudo,
+        substituir: false,
+      );
+      expect(resumoManter.bloqueada, isFalse);
+
+      final mantido = await lDest.buscarPorId(lLocal);
+      expect(mantido, isNotNull);
+      expect(mantido!.manutencaoOrigemId, mLocal);
+      expect(mantido.lembreteOrigemId, isNull);
+      expect(await lDest.buscarPorId('lem-novo-valido'), isNotNull);
+    },
+  );
 }

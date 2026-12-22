@@ -45,7 +45,7 @@ class _AgendadorMudo implements AgendadorNotificacoes {
   }) async => true;
 
   @override
-  Future<void> cancelar(int id) async {}
+  Future<bool> cancelar(int id) async => true;
 
   @override
   Future<void> cancelarTodas() async {}
@@ -62,14 +62,11 @@ class _AgendadorMudo implements AgendadorNotificacoes {
   }) async => true;
 
   @override
-  Future<void> limparEmissao({
+  Future<bool> limparEmissao({
     required String escopoConta,
     required String lembreteId,
     EstagioNotificacao? estagio,
-  }) async {}
-
-  @override
-  Future<void> definirReconstrucaoPendente(bool pendente) async {}
+  }) async => true;
 
   @override
   Future<EstadoAgendador> obterEstado() async => const EstadoAgendador(

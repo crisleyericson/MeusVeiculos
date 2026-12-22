@@ -147,6 +147,9 @@ void main() {
           final depois = await _despejarTabelasV6(b);
           final lembretesLinhas = await b.select(b.lembretes).get();
           final notifLinhas = await b.select(b.notificacoesLembretes).get();
+          final estadoEscopoLinhas = await b
+              .select(b.estadoNotificacoesEscopo)
+              .get();
           final versao = (await b.customSelect('PRAGMA user_version').getSingle())
               .data
               .values
@@ -164,10 +167,12 @@ void main() {
           expect(depois, antes.dados);
           expect(lembretesLinhas, isEmpty);
           expect(notifLinhas, isEmpty);
+          expect(estadoEscopoLinhas, isEmpty);
           expect(indices, contains('lembretes_veiculo_idx'));
           expect(indices, contains('lembretes_origem_unica'));
           expect(indices, contains('notificacoes_lembretes_chave_unica'));
           expect(indices, contains('notificacoes_lembretes_escopo_idx'));
+          expect(indices, contains('estado_notificacoes_escopo_opaco_unico'));
         } finally {
           await b.close();
         }
@@ -191,6 +196,7 @@ void main() {
     test('DeveMigrarDoSchema1Para7PreservandoVeiculoExistente', () async {
       final arquivo = File('${diretorioTemporario.path}/mig_1_7.sqlite');
       var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      await b.customStatement('DROP TABLE estado_notificacoes_escopo');
       await b.customStatement('DROP TABLE notificacoes_lembretes');
       await b.customStatement('DROP TABLE lembretes');
       await b.customStatement('DROP TABLE manutencoes');
