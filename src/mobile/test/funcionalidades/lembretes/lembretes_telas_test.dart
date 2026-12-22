@@ -21,14 +21,28 @@ import 'package:meus_veiculos/nucleo/visual/tema.dart';
 
 class _AgendadorMudo implements AgendadorNotificacoes {
   @override
-  Future<void> agendar({
+  Future<int> ativarSessao(String escopoConta) async => 1;
+
+  @override
+  Future<({ResultadoLimpezaNotificacoes resultado, int geracaoSessao})>
+  invalidarSessao({String? escopoAnterior, String? proximoEscopo}) async =>
+      (resultado: ResultadoLimpezaNotificacoes.limpo, geracaoSessao: 2);
+
+  @override
+  Future<bool> recuperarLimpezaPendente() async => true;
+
+  @override
+  Future<bool> agendar({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required DateTime quando,
+    required String fusoIana,
     required String titulo,
     required String corpo,
-    required DateTime quando,
-    String? fusoIana,
-    String? payload,
-  }) async {}
+  }) async => true;
 
   @override
   Future<void> cancelar(int id) async {}
@@ -37,12 +51,30 @@ class _AgendadorMudo implements AgendadorNotificacoes {
   Future<void> cancelarTodas() async {}
 
   @override
-  Future<void> exibirAgora({
+  Future<bool> exibirAgora({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
     required String titulo,
     required String corpo,
-    String? payload,
+  }) async => true;
+
+  @override
+  Future<void> limparEmissao({
+    required String escopoConta,
+    required String lembreteId,
+    EstagioNotificacao? estagio,
   }) async {}
+
+  @override
+  Future<EstadoAgendador> obterEstado() async => const EstadoAgendador(
+    escopoAtivo: '',
+    geracaoSessao: 1,
+    autorizado: true,
+    limpezaPendente: false,
+  );
 
   @override
   Future<void> inicializar() async {}

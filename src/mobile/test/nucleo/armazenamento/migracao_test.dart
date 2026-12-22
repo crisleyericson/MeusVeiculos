@@ -1,22 +1,76 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart'
+    show GeneratedDatabase, MigrationStrategy, Table, TableInfo, Value;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dados/manutencoes_locais.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dados/registros_locais.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dominio/manutencoes.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dominio/registros.dart';
-import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
 import 'fixtures/base_fixture_migracao.dart';
 import 'fixtures/generated_migrations/schema.dart';
 import 'fixtures/generated_migrations/schema_v1.dart' as v1;
 import 'fixtures/generated_migrations/schema_v2.dart' as v2;
+
+class _LeitorCruV6 extends GeneratedDatabase {
+  _LeitorCruV6(super.e);
+
+  @override
+  int get schemaVersion => 6;
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (_) async {},
+    onUpgrade: (_, _, _) async {},
+  );
+}
+
+Future<Map<String, List<String>>> _despejarTabelasV6(
+  GeneratedDatabase db,
+) async {
+  const tabelas = [
+    'veiculos',
+    'veiculo_combustiveis',
+    'leituras_odometro',
+    'abastecimentos',
+    'postos',
+    'manutencoes',
+  ];
+  return {
+    for (final t in tabelas)
+      t: [
+        for (final row in await db
+            .customSelect('SELECT * FROM $t ORDER BY id')
+            .get())
+          jsonEncode(row.data),
+      ],
+  };
+}
+
+Future<({int versao, Set<String> tabelas, Map<String, List<String>> dados})>
+_inspecionarBancoV6(File arquivo) async {
+  final db = _LeitorCruV6(NativeDatabase(arquivo));
+  try {
+    final versao = (await db.customSelect('PRAGMA user_version').getSingle())
+        .data
+        .values
+        .first as int;
+    final tabelas = {
+      for (final row in await db
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get())
+        row.data['name'] as String,
+    };
+    final dados = await _despejarTabelasV6(db);
+    return (versao: versao, tabelas: tabelas, dados: dados);
+  } finally {
+    await db.close();
+  }
+}
 
 void main() {
   group('Durabilidade real do BancoLocal (schemaVersion 1)', () {
@@ -53,99 +107,86 @@ void main() {
       },
     );
 
-    test('DeveMigrarDoSchema6Para7PreservandoTodosOsRegistrosExistentes', () async {
-      final arquivo = File('${diretorioTemporario.path}/mig_6_7.sqlite');
-      var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
-      try {
-        final v = VeiculoRepositorioLocal(b);
-        final r = RegistrosLocais(v, agora: () => DateTime(2026, 12, 22, 12));
-        final m = ManutencoesLocais(r);
-        final veiculoId = await v.cadastrar(
-          CadastroVeiculo(
-            apelido: 'Carro',
-            marca: 'Fiat',
-            modelo: 'Pulse',
-            ano: 2024,
-            placaNormalizada: 'ABC1D23',
-            odometroInicialKm: 10000,
-            dataLeituraInicial: DateTime(2026, 12, 20),
-            combustiveis: {Combustivel.gasolinaComum, Combustivel.etanol},
-          ),
+    test(
+      'DeveMigrarDoSchema6RealDoCommitBfc9849Para7PreservandoTodosOsRegistros',
+      () async {
+        final fixture = File(
+          'test/nucleo/armazenamento/fixtures/banco_v6_bfc9849.sqlite',
         );
-        final postoId = await r.salvarPosto(nome: 'Posto Central');
-        await r.salvarAbastecimento(
-          veiculoId,
-          DadosAbastecimento(
-            dataHora: DateTime(2026, 12, 21, 9),
-            km: 10300,
-            combustivel: Combustivel.gasolinaComum,
-            quantidadeMilesimos: 30000,
-            precoMilesimos: 6000,
-            totalCentavos: 18000,
-            tanqueCheio: true,
-            postoId: postoId,
-          ),
+        expect(
+          fixture.existsSync(),
+          isTrue,
+          reason:
+              'Fixture binária real produzida pelo código histórico da 1.4.0 (bfc9849) deve existir.',
         );
-        await m.salvar(
-          veiculoId,
-          DadosManutencao(
-            dataHora: DateTime(2026, 12, 22, 10),
-            km: 10500,
-            tipo: TipoManutencao.preventiva,
-            categoria: CategoriaManutencao.oleo,
-            totalCentavos: 20000,
-          ),
-        );
+        final arquivo = File('${diretorioTemporario.path}/mig_6_7_real.sqlite');
+        fixture.copySync(arquivo.path);
 
-        Future<Map<String, List<String>>> despejo(BancoLocal db) async {
-          const tabelas = [
-            'veiculos',
-            'veiculo_combustiveis',
-            'leituras_odometro',
-            'abastecimentos',
-            'postos',
-            'manutencoes',
+        // Abre uma inspeção crua antes da migração para comprovar que o arquivo
+        // é genuinamente v6 (sem lembretes nem notificacoes_lembretes).
+        // Nota: usamos Database/sqlite3 indiretamente apenas após abrir, ou
+        // verificamos no primeiro upgrade usando uma cópia de referência?
+        // Para capturar o despejo pré-migração sem disparar onUpgrade do BancoLocal,
+        // lemos via drift NativeDatabase em um banco somente-leitura? Melhor:
+        // vamos abrir com schemaVersion = 6 via classe auxiliar ou verificar
+        // diretamente com o banco v6 antes da migração.
+        final antes = await _inspecionarBancoV6(arquivo);
+        expect(antes.versao, 6);
+        expect(antes.tabelas, isNot(contains('lembretes')));
+        expect(antes.tabelas, isNot(contains('notificacoes_lembretes')));
+        expect(antes.dados['veiculos'], hasLength(1));
+        expect(antes.dados['veiculo_combustiveis'], hasLength(2));
+        expect(antes.dados['leituras_odometro'], hasLength(3));
+        expect(antes.dados['abastecimentos'], hasLength(1));
+        expect(antes.dados['postos'], hasLength(1));
+        expect(antes.dados['manutencoes'], hasLength(1));
+
+        // Agora abre com o BancoLocal atual (schema 7) executando a migração real 6 -> 7.
+        final b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+        try {
+          final depois = await _despejarTabelasV6(b);
+          final lembretesLinhas = await b.select(b.lembretes).get();
+          final notifLinhas = await b.select(b.notificacoesLembretes).get();
+          final versao = (await b.customSelect('PRAGMA user_version').getSingle())
+              .data
+              .values
+              .first;
+          final indices = [
+            for (final row in await b
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE type = 'index'",
+                )
+                .get())
+              row.data['name'] as String,
           ];
-          return {
-            for (final t in tabelas)
-              t: [
-                for (final row in await db
-                    .customSelect('SELECT * FROM $t ORDER BY id')
-                    .get())
-                  jsonEncode(row.data),
-              ],
-          };
+
+          expect(versao, 7);
+          expect(depois, antes.dados);
+          expect(lembretesLinhas, isEmpty);
+          expect(notifLinhas, isEmpty);
+          expect(indices, contains('lembretes_veiculo_idx'));
+          expect(indices, contains('lembretes_origem_unica'));
+          expect(indices, contains('notificacoes_lembretes_chave_unica'));
+          expect(indices, contains('notificacoes_lembretes_escopo_idx'));
+        } finally {
+          await b.close();
         }
 
-        final antes = await despejo(b);
-        expect(antes['veiculos'], hasLength(1));
-        expect(antes['veiculo_combustiveis'], hasLength(2));
-        expect(antes['leituras_odometro'], hasLength(3));
-        expect(antes['abastecimentos'], hasLength(1));
-        expect(antes['postos'], hasLength(1));
-        expect(antes['manutencoes'], hasLength(1));
-        await b.customStatement('DROP TABLE notificacoes_lembretes');
-        await b.customStatement('DROP TABLE lembretes');
-        await b.customStatement('PRAGMA user_version = 6');
-        await b.close();
-
-        b = BancoLocal.comExecutor(NativeDatabase(arquivo));
-        final depois = await despejo(b);
-        final lembretesLinhas = await b.select(b.lembretes).get();
-        final notifLinhas = await b.select(b.notificacoesLembretes).get();
-        final versao = (await b.customSelect('PRAGMA user_version').getSingle())
-            .data
-            .values
-            .first;
-
-        expect(versao, 7);
-        expect(depois, antes);
-        expect(lembretesLinhas, isEmpty);
-        expect(notifLinhas, isEmpty);
-      } finally {
-        await b.close();
-      }
-    });
+        // Reabrir o banco já migrado preserva tudo sem reexecutar migração destrutiva.
+        final reaberto = BancoLocal.comExecutor(NativeDatabase(arquivo));
+        try {
+          final versaoReaberta =
+              (await reaberto.customSelect('PRAGMA user_version').getSingle())
+                  .data
+                  .values
+                  .first;
+          expect(versaoReaberta, 7);
+          expect(await _despejarTabelasV6(reaberto), antes.dados);
+        } finally {
+          await reaberto.close();
+        }
+      },
+    );
 
     test('DeveMigrarDoSchema1Para7PreservandoVeiculoExistente', () async {
       final arquivo = File('${diretorioTemporario.path}/mig_1_7.sqlite');

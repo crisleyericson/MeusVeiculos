@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dados/lembretes_locais.dart';
@@ -13,22 +14,32 @@ import 'package:meus_veiculos/nucleo/identidade/armazenamento_tokens.dart';
 import 'package:meus_veiculos/nucleo/identidade/configuracao_ambiente.dart';
 import 'package:meus_veiculos/nucleo/identidade/servico_sessao.dart';
 
-class _NotificacaoAgendada {
-  _NotificacaoAgendada({
+class _RegistroFake {
+  _RegistroFake({
     required this.id,
+    required this.escopoConta,
+    required this.geracaoSessao,
+    required this.lembreteId,
+    required this.criterio,
+    required this.estagio,
     required this.titulo,
     required this.corpo,
-    required this.quando,
+    this.quando,
     this.fusoIana,
-    this.payload,
+    this.entregueEm,
   });
 
   final int id;
+  final String escopoConta;
+  final int geracaoSessao;
+  final String lembreteId;
+  final CriterioNotificacao criterio;
+  final EstagioNotificacao estagio;
   final String titulo;
   final String corpo;
   final DateTime? quando;
   final String? fusoIana;
-  final String? payload;
+  DateTime? entregueEm;
 }
 
 class _ProvedorFusoFake implements ProvedorFusoHorario {
@@ -51,18 +62,37 @@ class _ProvedorFusoFake implements ProvedorFusoHorario {
   }
 }
 
+/// Fake fiel à camada nativa Android (`NotificacoesLembretesStore` +
+/// `LembreteAlarmeReceiver` + `LembreteBootReceiver`), persistindo autorização,
+/// geração de sessão, controle de emissão e `limpezaPendente`.
 class _AgendadorFake implements AgendadorNotificacoes {
-  final agendadas = <int, _NotificacaoAgendada>{};
-  final entregues = <int, _NotificacaoAgendada>{};
-  final exibidas = <_NotificacaoAgendada>[];
+  String escopoAtivo = '';
+  int geracaoSessao = 0;
+  bool autorizado = false;
+  bool limpezaPendente = false;
+
+  final agendadas = <int, _RegistroFake>{};
+  final entregues = <int, _RegistroFake>{};
+  final exibidas = <_RegistroFake>[];
+  final emissoes = <String, DateTime>{};
   final canceladas = <int>[];
+  final reagendadasNoBoot = <int>[];
+
   bool falhar = false;
+  bool falharAgendar = false;
   bool falharCancelarIndividual = false;
   bool falharCancelarTodas = false;
+  bool falharLimpezaNativa = false;
   bool permissao = true;
   int cancelAllChamadas = 0;
   int agendarChamadas = 0;
   Future<void> Function()? antesDeAgendar;
+
+  String _chaveEmissao(
+    String escopo,
+    String lembreteId,
+    EstagioNotificacao estagio,
+  ) => '$escopo\u001e$lembreteId\u001e${estagio.name}';
 
   @override
   Future<void> inicializar() async {
@@ -76,44 +106,151 @@ class _AgendadorFake implements AgendadorNotificacoes {
   }
 
   @override
-  Future<void> agendar({
-    required int id,
-    required String titulo,
-    required String corpo,
-    required DateTime quando,
-    String? fusoIana,
-    String? payload,
-  }) async {
-    if (antesDeAgendar != null) await antesDeAgendar!();
+  Future<int> ativarSessao(String escopoConta) async {
     if (falhar) throw StateError('erro simulado');
-    agendarChamadas++;
-    agendadas[id] = _NotificacaoAgendada(
-      id: id,
-      titulo: titulo,
-      corpo: corpo,
-      quando: quando,
-      fusoIana: fusoIana,
-      payload: payload,
+    if (autorizado && escopoAtivo == escopoConta && geracaoSessao > 0) {
+      return geracaoSessao;
+    }
+    geracaoSessao++;
+    escopoAtivo = escopoConta;
+    autorizado = true;
+    agendadas.removeWhere(
+      (_, r) => r.escopoConta != escopoConta || r.geracaoSessao != geracaoSessao,
+    );
+    return geracaoSessao;
+  }
+
+  @override
+  Future<({ResultadoLimpezaNotificacoes resultado, int geracaoSessao})>
+  invalidarSessao({String? escopoAnterior, String? proximoEscopo}) async {
+    // Sempre revoga autorização ANTES de tentar cancelar no SO.
+    geracaoSessao++;
+    autorizado = proximoEscopo != null;
+    escopoAtivo = proximoEscopo ?? '';
+    limpezaPendente = true;
+    if (escopoAnterior != null) {
+      emissoes.removeWhere((k, _) => k.startsWith('$escopoAnterior\u001e'));
+    } else {
+      emissoes.clear();
+    }
+    if (falhar || falharLimpezaNativa) {
+      return (
+        resultado: ResultadoLimpezaNotificacoes.falhaPendente,
+        geracaoSessao: geracaoSessao,
+      );
+    }
+    if (falharCancelarIndividual && falharCancelarTodas) {
+      return (
+        resultado: ResultadoLimpezaNotificacoes.falhaPendente,
+        geracaoSessao: geracaoSessao,
+      );
+    }
+    if (falharCancelarIndividual) {
+      cancelAllChamadas++;
+      agendadas.clear();
+      entregues.clear();
+      limpezaPendente = false;
+      return (
+        resultado: ResultadoLimpezaNotificacoes.limpoPorFallback,
+        geracaoSessao: geracaoSessao,
+      );
+    }
+    agendadas.clear();
+    entregues.clear();
+    limpezaPendente = false;
+    return (
+      resultado: ResultadoLimpezaNotificacoes.limpo,
+      geracaoSessao: geracaoSessao,
     );
   }
 
   @override
-  Future<void> exibirAgora({
+  Future<bool> recuperarLimpezaPendente() async {
+    if (falhar || falharLimpezaNativa || falharCancelarTodas) return false;
+    if (limpezaPendente) {
+      cancelAllChamadas++;
+      agendadas.clear();
+      entregues.clear();
+      limpezaPendente = false;
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> agendar({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required DateTime quando,
+    required String fusoIana,
     required String titulo,
     required String corpo,
-    String? payload,
   }) async {
-    if (falhar) throw StateError('erro simulado');
-    final notif = _NotificacaoAgendada(
+    if (antesDeAgendar != null) await antesDeAgendar!();
+    if (falhar || falharAgendar) throw StateError('erro simulado');
+    if (!idNotificacaoAndroidValido(id)) return false;
+    if (!autorizado ||
+        escopoConta != escopoAtivo ||
+        geracaoSessao != this.geracaoSessao) {
+      return false;
+    }
+    if (emissoes.containsKey(_chaveEmissao(escopoConta, lembreteId, estagio))) {
+      return false;
+    }
+    agendarChamadas++;
+    agendadas[id] = _RegistroFake(
       id: id,
+      escopoConta: escopoConta,
+      geracaoSessao: geracaoSessao,
+      lembreteId: lembreteId,
+      criterio: CriterioNotificacao.data,
+      estagio: estagio,
       titulo: titulo,
       corpo: corpo,
-      quando: null,
-      payload: payload,
+      quando: quando,
+      fusoIana: fusoIana,
     );
-    exibidas.add(notif);
-    entregues[id] = notif;
+    return true;
+  }
+
+  @override
+  Future<bool> exibirAgora({
+    required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required String titulo,
+    required String corpo,
+  }) async {
+    if (falhar) throw StateError('erro simulado');
+    if (!idNotificacaoAndroidValido(id)) return false;
+    if (!autorizado ||
+        limpezaPendente ||
+        escopoConta != escopoAtivo ||
+        geracaoSessao != this.geracaoSessao) {
+      return false;
+    }
+    final chave = _chaveEmissao(escopoConta, lembreteId, estagio);
+    if (emissoes.containsKey(chave)) return false;
+    final agora = DateTime.now();
+    final reg = _RegistroFake(
+      id: id,
+      escopoConta: escopoConta,
+      geracaoSessao: geracaoSessao,
+      lembreteId: lembreteId,
+      criterio: CriterioNotificacao.odometro,
+      estagio: estagio,
+      titulo: titulo,
+      corpo: corpo,
+      entregueEm: agora,
+    );
+    exibidas.add(reg);
+    entregues[id] = reg;
+    emissoes[chave] = agora;
+    return true;
   }
 
   @override
@@ -134,6 +271,95 @@ class _AgendadorFake implements AgendadorNotificacoes {
     cancelAllChamadas++;
     agendadas.clear();
     entregues.clear();
+  }
+
+  @override
+  Future<void> limparEmissao({
+    required String escopoConta,
+    required String lembreteId,
+    EstagioNotificacao? estagio,
+  }) async {
+    if (estagio != null) {
+      emissoes.remove(_chaveEmissao(escopoConta, lembreteId, estagio));
+    } else {
+      emissoes.removeWhere(
+        (k, _) => k.startsWith('$escopoConta\u001e$lembreteId\u001e'),
+      );
+    }
+  }
+
+  @override
+  Future<EstadoAgendador> obterEstado() async {
+    if (falhar) throw StateError('erro simulado');
+    return EstadoAgendador(
+      escopoAtivo: escopoAtivo,
+      geracaoSessao: geracaoSessao,
+      autorizado: autorizado,
+      limpezaPendente: limpezaPendente,
+      agendadosPendentesIds: {
+        for (final r in agendadas.values)
+          if (r.entregueEm == null) r.id,
+      },
+      entregasConfirmadas: [
+        for (final r in entregues.values)
+          if (r.entregueEm != null)
+            EntregaConfirmada(
+              id: r.id,
+              escopoConta: r.escopoConta,
+              lembreteId: r.lembreteId,
+              criterio: r.criterio,
+              estagio: r.estagio,
+              entregueEm: r.entregueEm!,
+            ),
+      ],
+    );
+  }
+
+  /// Simula o `LembreteAlarmeReceiver.onReceive` quando um alarme do AlarmManager
+  /// dispara (inclusive atrasado ou após falha de cancelamento).
+  bool simularDisparoAlarme(int id, {required DateTime instante}) {
+    final reg = agendadas[id];
+    if (reg == null) return false;
+    if (!autorizado ||
+        limpezaPendente ||
+        reg.escopoConta != escopoAtivo ||
+        reg.geracaoSessao != geracaoSessao) {
+      agendadas.remove(id);
+      return false;
+    }
+    final chave = _chaveEmissao(reg.escopoConta, reg.lembreteId, reg.estagio);
+    if (emissoes.containsKey(chave) || reg.entregueEm != null) {
+      agendadas.remove(id);
+      return false;
+    }
+    reg.entregueEm = instante;
+    emissoes[chave] = instante;
+    agendadas.remove(id);
+    entregues[id] = reg;
+    exibidas.add(reg);
+    return true;
+  }
+
+  /// Simula o `LembreteBootReceiver.onReceive` após reboot do dispositivo.
+  void simularBoot() {
+    reagendadasNoBoot.clear();
+    if (limpezaPendente && !falharLimpezaNativa && !falharCancelarTodas) {
+      agendadas.clear();
+      entregues.clear();
+      limpezaPendente = false;
+    }
+    if (!autorizado || limpezaPendente) {
+      agendadas.clear();
+      return;
+    }
+    agendadas.removeWhere(
+      (_, r) => r.escopoConta != escopoAtivo || r.geracaoSessao != geracaoSessao,
+    );
+    for (final r in agendadas.values) {
+      if (r.entregueEm == null) {
+        reagendadasNoBoot.add(r.id);
+      }
+    }
   }
 }
 
@@ -158,16 +384,16 @@ class _ArmazenamentoMemoria implements ArmazenamentoTokens {
   Future<String?> lerAccessToken() async => accessToken;
 
   @override
-  Future<String?> lerEmail() async => null;
-
-  @override
   Future<DateTimeOffset?> lerExpiracao() async => expiracao;
 
   @override
-  Future<(String, String)?> lerIdentidade() async => identidade;
+  Future<String?> lerEmail() async => 'teste@exemplo.invalid';
 
   @override
   Future<String?> lerIdToken() async => idToken;
+
+  @override
+  Future<(String, String)?> lerIdentidade() async => identidade;
 
   @override
   Future<String?> lerRefreshToken() async => refreshToken;
@@ -185,10 +411,10 @@ class _ArmazenamentoMemoria implements ArmazenamentoTokens {
   @override
   Future<void> salvar({
     required String accessToken,
-    String? refreshToken,
-    String? idToken,
-    DateTimeOffset? expiracao,
-    String? email,
+    required String? refreshToken,
+    required String? idToken,
+    required DateTimeOffset? expiracao,
+    required String? email,
     String? issuer,
     String? subject,
   }) async {
@@ -211,36 +437,36 @@ void main() {
   late RegistrosLocais registros;
   late LembretesLocais lembretes;
   late _AgendadorFake agendador;
-  late _ProvedorFusoFake fuso;
+  late _ProvedorFusoFake provedorFuso;
   late CoordenadorSessaoNotificacoes coordenador;
   late ServicoNotificacoesLembretes servico;
   late String veiculoId;
-  var relogio = DateTime(2026, 12, 22, 7, 0);
+  late DateTime agora;
 
   setUp(() async {
-    relogio = DateTime(2026, 12, 22, 7, 0);
+    agora = DateTime(2026, 12, 22, 12, 0);
     banco = BancoLocal.comExecutor(NativeDatabase.memory());
     veiculos = VeiculoRepositorioLocal(banco);
-    registros = RegistrosLocais(veiculos, agora: () => relogio);
+    registros = RegistrosLocais(veiculos, agora: () => agora);
     lembretes = LembretesLocais(registros);
     agendador = _AgendadorFake();
-    fuso = _ProvedorFusoFake('America/Sao_Paulo');
+    provedorFuso = _ProvedorFusoFake('America/Sao_Paulo');
     coordenador = CoordenadorSessaoNotificacoes();
     servico = ServicoNotificacoesLembretes(
       lembretes,
       agendador,
-      agora: () => relogio,
-      fusoHorario: fuso,
+      agora: () => agora,
+      fusoHorario: provedorFuso,
       coordenador: coordenador,
     );
     veiculoId = await veiculos.cadastrar(
       CadastroVeiculo(
-        apelido: 'Pulse',
+        apelido: 'Pulse Secreto',
         marca: 'Fiat',
         modelo: 'Pulse',
         ano: 2024,
         placaNormalizada: 'ABC1D23',
-        odometroInicialKm: 20000,
+        odometroInicialKm: 10000,
         dataLeituraInicial: DateTime(2026, 12, 20),
       ),
     );
@@ -248,358 +474,505 @@ void main() {
 
   tearDown(() => banco.close());
 
-  test('aloca IDs persistentes únicos diferenciando conta, lembrete, critério e estágio', () async {
-    final id1 = await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'IPVA',
-        dataAlvo: DateTime(2027, 1, 15),
-        horaNotificacaoMinutos: 9 * 60 + 30,
-        antecedenciaDias: 5,
-      ),
-    );
-    final salvo = (await lembretes.buscarPorId(id1))!;
+  test(
+    'emite notificações estritamente genéricas sem expor veículo, placa, título ou km',
+    () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Troca de óleo sigilosa',
+          dataAlvo: DateTime(2027, 1, 10),
+          horaNotificacaoMinutos: 9 * 60 + 30,
+          odometroAlvoKm: 11000,
+          antecedenciaDias: 7,
+          antecedenciaKm: 200,
+        ),
+      );
+      final salvo = (await lembretes.buscarPorId(id))!;
+      await servico.agendarParaLembrete(salvo, nomeVeiculo: 'Pulse Secreto');
 
-    await servico.agendarParaLembrete(salvo, nomeVeiculo: 'Pulse');
-    expect(agendador.agendadas, hasLength(2));
+      expect(agendador.agendadas, hasLength(2));
+      for (final r in agendador.agendadas.values) {
+        expect(r.titulo, tituloNotificacaoGenerica);
+        expect(r.corpo, corpoNotificacaoGenerica);
+        expect(r.titulo, isNot(contains('Pulse')));
+        expect(r.titulo, isNot(contains('ABC1D23')));
+        expect(r.titulo, isNot(contains('sigilosa')));
+        expect(r.corpo, isNot(contains('11.000')));
+        expect(r.corpo, isNot(contains('óleo')));
+      }
 
-    final alocacoes = await banco.select(banco.notificacoesLembretes).get();
-    expect(alocacoes, hasLength(2));
-    expect(alocacoes.map((a) => a.id).toSet(), hasLength(2));
-    expect(alocacoes.every((a) => a.id > 0), isTrue);
-    expect(alocacoes.map((a) => a.estagio).toSet(), {'proximo', 'vencido'});
-    expect(alocacoes.every((a) => a.criterio == 'data'), isTrue);
-    expect(alocacoes.every((a) => a.fusoHorario == 'America/Sao_Paulo'), isTrue);
+      // Disparo por odômetro também é estritamente genérico.
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10850,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId, nomeVeiculo: 'Pulse Secreto');
+      expect(agendador.exibidas, hasLength(1));
+      expect(agendador.exibidas.single.titulo, tituloNotificacaoGenerica);
+      expect(agendador.exibidas.single.corpo, corpoNotificacaoGenerica);
+    },
+  );
 
-    final idProx = alocacoes.firstWhere((a) => a.estagio == 'proximo').id;
-    final idVenc = alocacoes.firstWhere((a) => a.estagio == 'vencido').id;
-    expect(agendador.agendadas[idProx]!.quando, DateTime(2027, 1, 10, 9, 30));
-    expect(agendador.agendadas[idVenc]!.quando, DateTime(2027, 1, 15, 9, 30));
+  test(
+    'não considera aviso entregue apenas porque o horário previsto passou e trata alarme atrasado com odômetro atingido',
+    () async {
+      agora = DateTime(2026, 12, 22, 7, 0);
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Revisão',
+          dataAlvo: DateTime(2026, 12, 22),
+          horaNotificacaoMinutos: 8 * 60,
+          odometroAlvoKm: 10500,
+          antecedenciaDias: null,
+          antecedenciaKm: null,
+        ),
+      );
+      await servico.reconciliarTodas();
+      expect(agendador.agendadas, hasLength(1));
+      final idAlarmeData = agendador.agendadas.keys.single;
 
-    await servico.cancelarParaLembrete(id1);
-    expect(agendador.agendadas, isEmpty);
-    expect(await banco.select(banco.notificacoesLembretes).get(), isEmpty);
-  });
+      // Relógio avança para 08:05, mas o alarme inexato atrasou e NÃO disparou!
+      agora = DateTime(2026, 12, 22, 8, 5);
+      await servico.reconciliarTodas();
 
-  test('primeiro critério atingido prevalece para cada estágio sem duplicar notificações', () async {
-    final id = await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'Troca de óleo',
-        dataAlvo: DateTime(2027, 2, 15),
-        antecedenciaDias: 7,
-        odometroAlvoKm: 21000,
-        antecedenciaKm: 200,
-      ),
-    );
-    final salvo = (await lembretes.buscarPorId(id))!;
-    await servico.agendarParaLembrete(salvo, nomeVeiculo: 'Pulse');
-    expect(agendador.agendadas, hasLength(2));
+      // Não pode marcar como entregue por suposição de relógio nem cancelar o alarme pendente.
+      final aposReconciliar = (await lembretes.buscarPorId(id))!;
+      expect(aposReconciliar.notificadoVencidoEm, isNull);
+      expect(agendador.agendadas.containsKey(idAlarmeData), isTrue);
 
-    // Odômetro atinge 'proximo' (20.850 km) antes da data: dispara imediata por km
-    // e cancela o agendamento futuro de antecedência por data, mantendo vencimento por data.
-    await registros.registrarLeitura(
-      veiculoId,
-      km: 20850,
-      dataHora: DateTime(2026, 12, 22, 6, 30),
-    );
-    await servico.reavaliarPorOdometro(veiculoId, nomeVeiculo: 'Pulse');
-    expect(agendador.exibidas, hasLength(1));
-    expect(agendador.agendadas, hasLength(1));
-    expect(agendador.agendadas.values.single.corpo, 'Lembrete vence hoje.');
+      // Às 08:06, o usuário registra 10.500 km enquanto o alarme por data ainda está atrasado.
+      agora = DateTime(2026, 12, 22, 8, 6);
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10500,
+        dataHora: DateTime(2026, 12, 22, 8, 6),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
 
-    // Reconciliação não reagenda 'proximo' por data e preserva a entregue por odômetro.
-    await servico.reconciliarTodas();
-    expect(agendador.cancelAllChamadas, 0);
-    expect(agendador.agendadas, hasLength(1));
-    expect(agendador.entregues, hasLength(1));
+      // Odômetro deve disparar imediatamente, persistir controle de emissão e
+      // cancelar o alarme atrasado por data.
+      expect(agendador.exibidas, hasLength(1));
+      expect(agendador.exibidas.single.criterio, CriterioNotificacao.odometro);
+      expect(agendador.agendadas.containsKey(idAlarmeData), isFalse);
+      final aposKm = (await lembretes.buscarPorId(id))!;
+      expect(aposKm.notificadoVencidoEm, isNotNull);
 
-    // Odômetro atinge 'vencido' (21.050 km) antes da data: dispara imediata por km
-    // e cancela o agendamento futuro de vencimento por data.
-    await registros.registrarLeitura(
-      veiculoId,
-      km: 21050,
-      dataHora: DateTime(2026, 12, 22, 6, 45),
-    );
-    await servico.reavaliarPorOdometro(veiculoId, nomeVeiculo: 'Pulse');
-    expect(agendador.exibidas, hasLength(2));
-    expect(agendador.agendadas, isEmpty);
-  });
+      // Mesmo se o alarme atrasado tentasse disparar por corrida no SO, não duplica.
+      expect(
+        agendador.simularDisparoAlarme(idAlarmeData, instante: agora),
+        isFalse,
+      );
+      expect(agendador.exibidas, hasLength(1));
+    },
+  );
 
-  test('quando data atinge estágio primeiro, odômetro não dispara duplicata', () async {
-    relogio = DateTime(2027, 2, 10, 9, 0); // dentro da antecedência de 7 dias de 15/02
-    await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'Revisão',
-        dataAlvo: DateTime(2027, 2, 15),
-        antecedenciaDias: 7,
-        horaNotificacaoMinutos: 8 * 60,
-        odometroAlvoKm: 21000,
-        antecedenciaKm: 200,
-      ),
-    );
+  test(
+    'quando alarme por data realmente entrega antes do odômetro, sincroniza confirmação e suprime duplicata por odômetro',
+    () async {
+      agora = DateTime(2026, 12, 22, 7, 0);
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Filtro de ar',
+          dataAlvo: DateTime(2026, 12, 22),
+          horaNotificacaoMinutos: 8 * 60,
+          odometroAlvoKm: 10500,
+          antecedenciaDias: null,
+          antecedenciaKm: null,
+        ),
+      );
+      await servico.reconciliarTodas();
+      final idAlarmeData = agendador.agendadas.keys.single;
 
-    await registros.registrarLeitura(
-      veiculoId,
-      km: 20850,
-      dataHora: DateTime(2027, 2, 10, 8, 30),
-    );
-    await servico.reavaliarPorOdometro(veiculoId, nomeVeiculo: 'Pulse');
-    expect(agendador.exibidas, isEmpty);
-  });
+      // Alarme por data dispara de verdade às 08:03.
+      agora = DateTime(2026, 12, 22, 8, 3);
+      expect(
+        agendador.simularDisparoAlarme(idAlarmeData, instante: agora),
+        isTrue,
+      );
+      expect(agendador.exibidas, hasLength(1));
 
-  test('reconciliarTodas reconcilia individualmente sem cancelAll, preserva entregues pertinentes e reagenda em mudança de fuso', () async {
-    final id = await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'Licenciamento',
-        dataAlvo: DateTime(2027, 3, 1),
-        antecedenciaDias: 7,
-      ),
-    );
+      // Às 08:10, odômetro atinge 10.500 km -> sincroniza entrega real e não duplica.
+      agora = DateTime(2026, 12, 22, 8, 10);
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10500,
+        dataHora: DateTime(2026, 12, 22, 8, 10),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
 
-    await servico.reconciliarTodas();
-    expect(agendador.cancelAllChamadas, 0);
-    expect(agendador.agendadas, hasLength(2));
-    final chamadasIniciais = agendador.agendarChamadas;
+      expect(agendador.exibidas, hasLength(1));
+      final salvo = (await lembretes.buscarPorId(id))!;
+      expect(salvo.notificadoVencidoEm, isNotNull);
+    },
+  );
 
-    // Segunda reconciliação sem mudanças: não cancela nem reagenda.
-    await servico.reconciliarTodas();
-    expect(agendador.cancelAllChamadas, 0);
-    expect(agendador.agendarChamadas, chamadasIniciais);
+  test(
+    'preserva notificações entregues pertinentes na reconciliação e cancela quando edição volta para emDia',
+    () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Pneus',
+          odometroAlvoKm: 10500,
+          antecedenciaKm: 200,
+        ),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10350,
+        dataHora: DateTime(2026, 12, 22, 10),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      expect(agendador.entregues, hasLength(1));
+      final idEntregue = agendador.entregues.keys.single;
 
-    // Mudança de fuso IANA real (America/Sao_Paulo -> America/New_York):
-    // reagenda individualmente com o novo fuso, sem cancelAll.
-    fuso.fuso = 'America/New_York';
-    await servico.reconciliarTodas();
-    expect(agendador.cancelAllChamadas, 0);
-    expect(agendador.agendarChamadas, chamadasIniciais + 2);
-    expect(
-      agendador.agendadas.values.every((n) => n.fusoIana == 'America/New_York'),
-      isTrue,
-    );
+      // Reconciliação rotineira (foreground) preserva a notificação entregue pertinente.
+      await servico.reconciliarTodas();
+      expect(agendador.entregues.containsKey(idEntregue), isTrue);
+      expect(agendador.canceladas, isNot(contains(idEntregue)));
 
-    // Ao excluir o lembrete, a reconciliação cancela individualmente as obsoletas.
-    await lembretes.excluir(id);
-    await servico.reconciliarTodas();
-    expect(agendador.cancelAllChamadas, 0);
-    expect(agendador.agendadas, isEmpty);
-  });
+      // Edita apenas observação (continua pertinente): preserva notificação entregue.
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Pneus',
+          observacao: 'Conferir calibragem',
+          odometroAlvoKm: 10500,
+          antecedenciaKm: 200,
+        ),
+        id: id,
+      );
+      await servico.agendarParaLembrete((await lembretes.buscarPorId(id))!);
+      expect(agendador.entregues.containsKey(idEntregue), isTrue);
 
-  test('resolverLocalizacaoFuso usa identificador IANA real e suporta aliases', () {
-    expect(resolverLocalizacaoFuso('America/New_York').name, 'America/New_York');
-    expect(resolverLocalizacaoFuso('Europe/Lisbon').name, 'Europe/Lisbon');
-    expect(resolverLocalizacaoFuso('America/Manaus').name, 'America/Manaus');
-    expect(resolverLocalizacaoFuso('Brazil/East').name, 'America/Sao_Paulo');
-    expect(resolverLocalizacaoFuso('UTC').name, 'UTC');
-  });
+      // Edita meta para 20.000 km (volta para emDia): cancela notificação obsoleta.
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Pneus',
+          odometroAlvoKm: 20000,
+          antecedenciaKm: 200,
+        ),
+        id: id,
+      );
+      await servico.agendarParaLembrete((await lembretes.buscarPorId(id))!);
+      expect(agendador.entregues.containsKey(idEntregue), isFalse);
+      expect(agendador.canceladas, contains(idEntregue));
+    },
+  );
 
-  test('logout e troca de conta cancelam agendadas e entregues da conta anterior', () async {
-    final repoA = VeiculoRepositorioLocal(
-      banco,
-      issuer: 'https://id.exemplo',
-      subject: 'conta-a',
-    );
-    final regA = RegistrosLocais(repoA, agora: () => relogio);
-    final lembA = LembretesLocais(regA);
-    final servA = ServicoNotificacoesLembretes(
-      lembA,
-      agendador,
-      agora: () => relogio,
-      fusoHorario: fuso,
-      coordenador: coordenador,
-    );
-    final vA = await repoA.cadastrar(
-      CadastroVeiculo(
-        apelido: 'Carro A',
-        marca: 'Fiat',
-        modelo: 'Pulse',
-        ano: 2024,
-        placaNormalizada: 'AAA1A11',
-        odometroInicialKm: 20850,
-        dataLeituraInicial: DateTime(2026, 12, 20),
-      ),
-    );
-    await lembA.salvar(
-      vA,
-      DadosLembrete(
-        titulo: 'Segredo A',
-        dataAlvo: DateTime(2027, 4, 1),
-        odometroAlvoKm: 21000,
-        antecedenciaKm: 200,
-      ),
-    );
+  test(
+    'logout durante agendamento concorrente revoga autorização persistente e impede recriação',
+    () async {
+      final veiculosA = VeiculoRepositorioLocal(
+        banco,
+        issuer: 'https://auth.exemplo',
+        subject: 'usr-a',
+      );
+      final registrosA = RegistrosLocais(veiculosA, agora: () => agora);
+      final lembretesA = LembretesLocais(registrosA);
+      final servicoA = ServicoNotificacoesLembretes(
+        lembretesA,
+        agendador,
+        agora: () => agora,
+        fusoHorario: provedorFuso,
+        coordenador: coordenador,
+      );
+      final vA = await veiculosA.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Carro A',
+          marca: 'Fiat',
+          modelo: 'Argo',
+          ano: 2024,
+          placaNormalizada: 'AAA1A11',
+          odometroInicialKm: 10000,
+        ),
+      );
+      final id = await lembretesA.salvar(
+        vA,
+        DadosLembrete(
+          titulo: 'IPVA Conta A',
+          dataAlvo: DateTime(2027, 1, 20),
+          antecedenciaDias: 7,
+        ),
+      );
 
-    coordenador.ativarEscopo(servA.escopoConta);
-    await servA.reconciliarTodas();
-    // 1 agendada (data vencimento) + 1 entregue imediata (odômetro próximo).
-    expect(agendador.agendadas, hasLength(1));
-    expect(agendador.entregues, hasLength(1));
+      final inicioAgendamento = Completer<void>();
+      final liberarAgendamento = Completer<void>();
+      agendador.antesDeAgendar = () async {
+        if (!inicioAgendamento.isCompleted) inicioAgendamento.complete();
+        await liberarAgendamento.future;
+      };
 
-    // Troca de conta A -> conta B.
-    final repoB = VeiculoRepositorioLocal(
-      banco,
-      issuer: 'https://id.exemplo',
-      subject: 'conta-b',
-    );
-    final regB = RegistrosLocais(repoB, agora: () => relogio);
-    final lembB = LembretesLocais(regB);
-    final servB = ServicoNotificacoesLembretes(
-      lembB,
-      agendador,
-      agora: () => relogio,
-      fusoHorario: fuso,
-      coordenador: coordenador,
-    );
-    final vB = await repoB.cadastrar(
-      CadastroVeiculo(
-        apelido: 'Carro B',
-        marca: 'Fiat',
-        modelo: 'Argo',
-        ano: 2023,
-        odometroInicialKm: 10000,
-        placaNormalizada: 'BBB2B22',
-      ),
-    );
-    await lembB.salvar(
-      vB,
-      DadosLembrete(titulo: 'Aviso B', dataAlvo: DateTime(2027, 5, 1)),
-    );
+      final futuroAgendamento = servicoA.agendarParaLembrete(
+        (await lembretesA.buscarPorId(id))!,
+      );
+      await inicioAgendamento.future;
 
-    final resultado = await servA.encerrarSessao(
-      proximoEscopo: servB.escopoConta,
-    );
-    expect(resultado, ResultadoLimpezaNotificacoes.limpo);
-    expect(agendador.agendadas, isEmpty);
-    expect(agendador.entregues, isEmpty);
+      // Logout ocorre no meio do agendamento concorrente.
+      final futuroLogout = servicoA.encerrarSessao(proximoEscopo: null);
+      liberarAgendamento.complete();
 
-    await servB.reconciliarTodas();
-    expect(agendador.agendadas, hasLength(1));
-    expect(agendador.agendadas.values.single.titulo, contains('Aviso B'));
-  });
+      await futuroAgendamento;
+      final resLogout = await futuroLogout;
 
-  test('concorrência: logout durante agendamento em andamento impede recriação após saída', () async {
-    final repoA = VeiculoRepositorioLocal(
-      banco,
-      issuer: 'https://id.exemplo',
-      subject: 'conta-concorrente',
-    );
-    final regA = RegistrosLocais(repoA, agora: () => relogio);
-    final lembA = LembretesLocais(regA);
-    final servA = ServicoNotificacoesLembretes(
-      lembA,
-      agendador,
-      agora: () => relogio,
-      fusoHorario: fuso,
-      coordenador: coordenador,
-    );
-    final vA = await repoA.cadastrar(
-      CadastroVeiculo(
-        apelido: 'Concorrente',
-        marca: 'Fiat',
-        modelo: 'Pulse',
-        ano: 2024,
-        odometroInicialKm: 15000,
-        placaNormalizada: 'CCC3C33',
-      ),
-    );
-    final id = await lembA.salvar(
-      vA,
-      DadosLembrete(
-        titulo: 'Privado',
-        dataAlvo: DateTime(2027, 6, 1),
-        antecedenciaDias: 7,
-      ),
-    );
-    final salvo = (await lembA.buscarPorId(id))!;
+      expect(resLogout, ResultadoLimpezaNotificacoes.limpo);
+      expect(agendador.autorizado, isFalse);
+      expect(agendador.agendadas, isEmpty);
+      expect(agendador.entregues, isEmpty);
+    },
+  );
 
-    coordenador.ativarEscopo(servA.escopoConta);
-    final iniciouAgendar = Completer<void>();
-    final liberarAgendar = Completer<void>();
-    agendador.antesDeAgendar = () async {
-      if (!iniciouAgendar.isCompleted) iniciouAgendar.complete();
-      await liberarAgendar.future;
-    };
+  test(
+    'falha simultânea de cancelamento individual e geral ainda conclui logout, revoga autorização e recupera após reinicialização',
+    () async {
+      final armazenamento = _ArmazenamentoMemoria();
+      final veiculosA = VeiculoRepositorioLocal(
+        banco,
+        issuer: ConfiguracaoAmbiente.desenvolvimento.issuer,
+        subject: 'usr-1',
+      );
+      final registrosA = RegistrosLocais(veiculosA, agora: () => agora);
+      final lembretesA = LembretesLocais(registrosA);
+      final servicoA = ServicoNotificacoesLembretes(
+        lembretesA,
+        agendador,
+        agora: () => agora,
+        fusoHorario: provedorFuso,
+        coordenador: coordenador,
+      );
+      final vA = await veiculosA.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Carro Conta',
+          marca: 'VW',
+          modelo: 'Polo',
+          ano: 2024,
+          placaNormalizada: 'BBB2B22',
+          odometroInicialKm: 10000,
+        ),
+      );
+      await lembretesA.salvar(
+        vA,
+        DadosLembrete(
+          titulo: 'Seguro',
+          dataAlvo: DateTime(2027, 2, 10),
+          antecedenciaDias: 7,
+        ),
+      );
+      await servicoA.reconciliarTodas();
+      expect(agendador.agendadas, hasLength(2));
+      final idsAntigos = agendador.agendadas.keys.toList();
 
-    // Inicia agendamento (ficará suspenso no primeiro agendar).
-    final futuroAgendar = servA.agendarParaLembrete(salvo, nomeVeiculo: 'Concorrente');
-    await iniciouAgendar.future;
+      // Simula falha simultânea de cancelamento individual, geral e limpeza nativa.
+      agendador.falharCancelarIndividual = true;
+      agendador.falharCancelarTodas = true;
+      agendador.falharLimpezaNativa = true;
 
-    // Logout ocorre concorrentemente enquanto agendarParaLembrete ainda está em voo.
-    final futuroLogout = servA.encerrarSessao(proximoEscopo: '');
-    liberarAgendar.complete();
+      final sessao = ServicoSessao(
+        armazenamento: armazenamento,
+        ambiente: ConfiguracaoAmbiente.desenvolvimento,
+        aoEncerrarSessao: (anterior) async {
+          if (anterior != null) {
+            await servicoA.encerrarSessao(proximoEscopo: null);
+          }
+        },
+      );
+      await sessao.inicializar();
+      expect(sessao.identidade, isNotNull);
 
-    await Future.wait([futuroAgendar, futuroLogout]);
-    // Nenhuma notificação pode sobreviver após o logout!
-    expect(agendador.agendadas, isEmpty);
-    expect(agendador.entregues, isEmpty);
-  });
+      // Logout DEVE concluir normalmente mesmo com falha total do cancelamento externo!
+      await sessao.sair();
+      expect(sessao.identidade, isNull);
+      expect(sessao.estado, EstadoSessao.anonimo);
+      expect(armazenamento.limpo, isTrue);
 
-  test('falha de cancelamento individual aciona fallback seguro e falha total não lança nem bloqueia logout', () async {
-    final repoA = VeiculoRepositorioLocal(
-      banco,
-      issuer: 'https://id.exemplo',
-      subject: 'conta-falha',
-    );
-    final regA = RegistrosLocais(repoA, agora: () => relogio);
-    final lembA = LembretesLocais(regA);
-    final servA = ServicoNotificacoesLembretes(
-      lembA,
-      agendador,
-      agora: () => relogio,
-      fusoHorario: fuso,
-      coordenador: coordenador,
-    );
-    final vA = await repoA.cadastrar(
-      CadastroVeiculo(
-        apelido: 'Falha',
-        marca: 'Fiat',
-        modelo: 'Pulse',
-        ano: 2024,
-        odometroInicialKm: 12000,
-        placaNormalizada: 'DDD4D44',
-      ),
-    );
-    await lembA.salvar(
-      vA,
-      DadosLembrete(titulo: 'Confidencial', dataAlvo: DateTime(2027, 7, 1)),
-    );
+      // Autorização já foi revogada em disco e limpezaPendente foi persistida!
+      expect(agendador.autorizado, isFalse);
+      expect(agendador.limpezaPendente, isTrue);
 
-    coordenador.ativarEscopo(servA.escopoConta);
-    await servA.reconciliarTodas();
-    expect(agendador.agendadas, hasLength(1));
+      // Mesmo que um alarme antigo dispare antes da recuperação, é bloqueado!
+      for (final idAntigo in idsAntigos) {
+        expect(
+          agendador.simularDisparoAlarme(idAntigo, instante: agora),
+          isFalse,
+        );
+      }
+      expect(agendador.exibidas, isEmpty);
 
-    // Cenário 1: falha no cancelamento individual → aciona fallback cancelarTodas().
-    agendador.falharCancelarIndividual = true;
-    final resFallback = await servA.encerrarSessao(proximoEscopo: '');
-    expect(resFallback, ResultadoLimpezaNotificacoes.limpoPorFallback);
-    expect(agendador.cancelAllChamadas, 1);
-    expect(agendador.agendadas, isEmpty);
+      // Reboot do dispositivo com sessão encerrada NÃO reagenda nada!
+      agendador.simularBoot();
+      expect(agendador.reagendadasNoBoot, isEmpty);
+      expect(agendador.agendadas, isEmpty);
 
-    // Cenário 2: falha tanto no individual quanto no fallback → retorna falhaPendente sem lançar.
-    agendador.falharCancelarIndividual = false;
-    coordenador.ativarEscopo(servA.escopoConta);
-    await servA.reconciliarTodas();
-    agendador.falharCancelarIndividual = true;
-    agendador.falharCancelarTodas = true;
-    final resPendente = await servA.encerrarSessao(proximoEscopo: '');
-    expect(resPendente, ResultadoLimpezaNotificacoes.falhaPendente);
-    expect(coordenador.limpezaPendente, isTrue);
+      // Simula reinicialização do app (novo Coordenador e novo Servico) após
+      // o plugin/sistema voltar a responder: recupera limpeza pendente!
+      agendador.falharCancelarIndividual = false;
+      agendador.falharCancelarTodas = false;
+      agendador.falharLimpezaNativa = false;
 
-    // Cenário 3: ServicoSessao.sair() nunca mantém sessão autenticada se limpeza lançar erro.
-    final armazenamento = _ArmazenamentoMemoria();
-    final sessao = ServicoSessao(
-      ambiente: ConfiguracaoAmbiente.desenvolvimento,
-      armazenamento: armazenamento,
-      aoEncerrarSessao: (_) async => throw StateError('falha limpeza plugin'),
-    );
-    await sessao.inicializar();
-    expect(sessao.estado, EstadoSessao.autenticado);
+      final novoCoordenador = CoordenadorSessaoNotificacoes();
+      final novoServicoLocal = ServicoNotificacoesLembretes(
+        lembretes,
+        agendador,
+        agora: () => agora,
+        fusoHorario: provedorFuso,
+        coordenador: novoCoordenador,
+      );
+      await novoServicoLocal.reconciliarTodas();
 
-    await sessao.sair();
-    expect(sessao.estado, EstadoSessao.anonimo);
-    expect(sessao.identidade, isNull);
-    expect(armazenamento.limpo, isTrue);
-  });
+      expect(agendador.limpezaPendente, isFalse);
+      final linhasOutrosEscopos =
+          await (banco.select(banco.notificacoesLembretes)
+                ..where((t) => t.escopoConta.equals('').not()))
+              .get();
+      expect(linhasOutrosEscopos, isEmpty);
+    },
+  );
+
+  test(
+    'reboot após encerramento de sessão não reagenda notificações encerradas e reboot com sessão ativa preserva válidas',
+    () async {
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Licenciamento',
+          dataAlvo: DateTime(2027, 3, 15),
+          antecedenciaDias: 7,
+        ),
+      );
+      await servico.reconciliarTodas();
+      expect(agendador.agendadas, hasLength(2));
+
+      // Reboot com sessão ativa reagenda as notificações válidas.
+      agendador.simularBoot();
+      expect(agendador.reagendadasNoBoot, hasLength(2));
+
+      // Encerra sessão e simula reboot: nada pode ser reagendado.
+      await servico.encerrarSessao(proximoEscopo: null);
+      agendador.simularBoot();
+      expect(agendador.reagendadasNoBoot, isEmpty);
+      expect(agendador.agendadas, isEmpty);
+    },
+  );
+
+  test(
+    'mudança de fuso horário IANA e horário do dispositivo reagenda individualmente sem cancelAll',
+    () async {
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Inspeção',
+          dataAlvo: DateTime(2027, 1, 25),
+          horaNotificacaoMinutos: 8 * 60,
+          antecedenciaDias: 7,
+        ),
+      );
+      await servico.reconciliarTodas();
+      expect(agendador.agendarChamadas, 2);
+      expect(agendador.cancelAllChamadas, 0);
+      expect(
+        agendador.agendadas.values.every(
+          (r) => r.fusoIana == 'America/Sao_Paulo',
+        ),
+        isTrue,
+      );
+
+      // Mesmas condições -> reconciliação idempotente não reagenda nem cancela.
+      await servico.reconciliarTodas();
+      expect(agendador.agendarChamadas, 2);
+      expect(agendador.cancelAllChamadas, 0);
+
+      // Muda o fuso horário IANA (ex.: viagem para Manaus).
+      provedorFuso.simularMudanca('America/Manaus');
+      await servico.reconciliarTodas();
+      expect(agendador.agendarChamadas, 4);
+      expect(agendador.cancelAllChamadas, 0);
+      expect(
+        agendador.agendadas.values.every((r) => r.fusoIana == 'America/Manaus'),
+        isTrue,
+      );
+
+      // Mudança de relógio do dispositivo para o futuro (passa da antecedência,
+      // mantendo apenas o vencimento futuro).
+      agora = DateTime(2027, 1, 20, 10, 0);
+      await servico.reconciliarTodas();
+      expect(agendador.cancelAllChamadas, 0);
+    },
+  );
+
+  test(
+    'garante limites dos identificadores Android positivos de 31 bits sem colisões ou truncamento',
+    () async {
+      expect(idNotificacaoAndroidValido(0), isFalse);
+      expect(idNotificacaoAndroidValido(-1), isFalse);
+      expect(idNotificacaoAndroidValido(1), isTrue);
+      expect(idNotificacaoAndroidValido(maxIdNotificacaoAndroid), isTrue);
+      expect(idNotificacaoAndroidValido(maxIdNotificacaoAndroid + 1), isFalse);
+
+      // Força o sqlite_sequence no limite máximo de 31 bits (2147483647)
+      // para validar que a próxima alocação NÃO ultrapassa 31 bits nem colide.
+      await banco.customStatement(
+        "INSERT INTO notificacoes_lembretes (id, escopo_conta, lembrete_id, criterio, estagio) "
+        "VALUES ($maxIdNotificacaoAndroid, 'outra', 'lem-limite', 'data', 'vencido')",
+      );
+
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Teste limite 31 bits',
+          dataAlvo: DateTime(2027, 4, 10),
+          antecedenciaDias: 7,
+        ),
+      );
+      await servico.reconciliarTodas();
+
+      expect(agendador.agendadas, hasLength(2));
+      for (final id in agendador.agendadas.keys) {
+        expect(idNotificacaoAndroidValido(id), isTrue);
+        expect(id, isNot(equals(maxIdNotificacaoAndroid)));
+      }
+      expect(agendador.agendadas.keys.toSet(), hasLength(2));
+    },
+  );
+
+  test(
+    'reconstrução de identificadores após restauração recupera automaticamente após falha inicial',
+    () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'Balanceamento',
+          dataAlvo: DateTime(2027, 5, 1),
+          antecedenciaDias: 7,
+        ),
+      );
+      await servico.reconciliarTodas();
+      final idsAntes = agendador.agendadas.keys.toSet();
+      expect(idsAntes, hasLength(2));
+
+      // Simula falha durante a reconstrução pós-restauração.
+      agendador.falharAgendar = true;
+      await servico.reconstruirAposRestauracao();
+      expect(servico.reconstrucaoPendente, isTrue);
+
+      // Na próxima reconciliação (com agendador saudável), recupera e reconstrói.
+      agendador.falharAgendar = false;
+      await servico.reconciliarTodas();
+      expect(servico.reconstrucaoPendente, isFalse);
+      expect(agendador.agendadas, hasLength(2));
+      expect(
+        agendador.agendadas.values.every((r) => r.lembreteId == id),
+        isTrue,
+      );
+      // Todos os IDs reconstruídos são novos e válidos em 31 bits.
+      for (final novoId in agendador.agendadas.keys) {
+        expect(idNotificacaoAndroidValido(novoId), isTrue);
+        expect(idsAntes.contains(novoId), isFalse);
+      }
+    },
+  );
 }

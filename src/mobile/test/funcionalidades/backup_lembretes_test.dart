@@ -493,4 +493,110 @@ void main() {
     // Nada foi gravado para a conta alvo.
     expect(await contaAlvo.listarAtivos(), isEmpty);
   });
+
+  test(
+    'restauração diferencia mantidos, substituídos e importados nos modos manter e substituir',
+    () async {
+      // Prepara estado local no destino: veículo V1, origem L0 (concluído),
+      // sucessor L1 (excluído localmente) e sucessor L2 (ativo localmente).
+      final vDest = VeiculoRepositorioLocal(bancoDestino);
+      final rDest = RegistrosLocais(
+        vDest,
+        agora: () => DateTime(2026, 12, 22, 12),
+      );
+      final lDest = LembretesLocais(rDest);
+      final vId = await cadastrarCarro(vDest);
+      final l0 = await lDest.salvar(
+        vId,
+        DadosLembrete(
+          titulo: 'Origem L0',
+          dataAlvo: DateTime(2026, 12, 20),
+          recorrenciaDias: 30,
+        ),
+      );
+      final conc = await lDest.concluir(
+        l0,
+        DadosConclusaoLembrete(dataConclusao: DateTime(2026, 12, 20)),
+      );
+      final l1 = conc.proximo!.id;
+      // Exclui L1 localmente e cria L2 como novo sucessor ativo de L0.
+      await lDest.excluir(l1);
+      final l2 = 'lem-l2-ativo';
+      await bancoDestino.into(bancoDestino.lembretes).insert(
+        LembretesCompanion.insert(
+          id: l2,
+          veiculoId: vId,
+          titulo: 'Sucessor ativo L2',
+        ).copyWith(
+          dataAlvo: Value(DateTime(2027, 2, 1)),
+          lembreteOrigemId: Value(l0),
+        ),
+      );
+
+      // Backup contém L1 como ATIVO (apontando para L0) + um novo lembrete L3 importado.
+      final exportado = await BackupLocal(vDest).exportar();
+      final mapa =
+          jsonDecode(utf8.decode(exportado.bytes)) as Map<String, dynamic>;
+      final listaLembretes = (mapa['lembretes'] as List).cast<Map<String, dynamic>>();
+      for (final item in listaLembretes) {
+        if (item['id'] == l1) {
+          item['excluidoEm'] = null; // No backup, L1 está ativo!
+        }
+      }
+      listaLembretes.add({
+        'id': 'lem-l3-importado',
+        'criadoEm': 1797940800,
+        'atualizadoEm': 1797940800,
+        'excluidoEm': null,
+        'veiculoId': vId,
+        'titulo': 'Lembrete L3 importado',
+        'observacao': null,
+        'dataAlvo': 1803859200,
+        'horaNotificacaoMinutos': 480,
+        'odometroAlvoKm': null,
+        'antecedenciaDias': 7,
+        'antecedenciaKm': null,
+        'recorrenciaDias': null,
+        'recorrenciaMeses': null,
+        'recorrenciaKm': null,
+        'categoriaManutencao': null,
+        'manutencaoOrigemId': null,
+        'manutencaoConclusaoId': null,
+        'lembreteOrigemId': null,
+        'concluidoEm': null,
+        'odometroConclusaoKm': null,
+        'notificadoProximoEm': null,
+        'notificadoVencidoEm': null,
+      });
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(mapa)));
+      final backupDest = BackupLocal(vDest);
+      final conteudo = backupDest.ler(bytes);
+
+      // Modo SUBSTITUIR: L1 (ativo) substituiria o excluído e colidiria com L2 (ativo) -> BLOQUEADO!
+      final previaSubstituir = await backupDest.prever(
+        conteudo,
+        substituir: true,
+      );
+      expect(previaSubstituir.bloqueada, isTrue);
+      expect(
+        previaSubstituir.recusados.any((r) => r.origem == 'Lembrete'),
+        isTrue,
+      );
+      await expectLater(
+        () => backupDest.restaurar(conteudo, substituir: true),
+        throwsA(isA<RestauracaoBloqueada>()),
+      );
+
+      // Modo MANTER: L1 local (excluído) é MANTIDO, L2 continua único ativo para L0,
+      // e L3 é IMPORTADO com sucesso!
+      final resumoManter = await backupDest.restaurar(
+        conteudo,
+        substituir: false,
+      );
+      expect(resumoManter.bloqueada, isFalse);
+      expect(await lDest.buscarPorId('lem-l3-importado'), isNotNull);
+      // L1 permanece excluído (mantido).
+      expect(await lDest.buscarPorId(l1), isNull);
+    },
+  );
 }

@@ -14,8 +14,12 @@ import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
 class _AgendadorGravador implements AgendadorNotificacoes {
   final agendadas = <int, DateTime>{};
-  final exibidas = <({int id, String titulo, String corpo})>[];
+  final exibidas = <({int id, String titulo, String corpo, String lembreteId})>[];
   int reconciliacoes = 0;
+  int _geracao = 0;
+  String _escopo = '';
+  bool _autorizado = false;
+  bool falharAgendar = false;
 
   @override
   Future<void> inicializar() async {}
@@ -24,25 +28,60 @@ class _AgendadorGravador implements AgendadorNotificacoes {
   Future<bool> solicitarPermissao() async => true;
 
   @override
-  Future<void> agendar({
-    required int id,
-    required String titulo,
-    required String corpo,
-    required DateTime quando,
-    String? fusoIana,
-    String? payload,
-  }) async {
-    agendadas[id] = quando;
+  Future<int> ativarSessao(String escopoConta) async {
+    if (!_autorizado || _escopo != escopoConta) {
+      _geracao++;
+      _escopo = escopoConta;
+      _autorizado = true;
+    }
+    return _geracao;
   }
 
   @override
-  Future<void> exibirAgora({
+  Future<({ResultadoLimpezaNotificacoes resultado, int geracaoSessao})>
+  invalidarSessao({String? escopoAnterior, String? proximoEscopo}) async {
+    _geracao++;
+    _escopo = proximoEscopo ?? '';
+    _autorizado = proximoEscopo != null;
+    agendadas.clear();
+    return (
+      resultado: ResultadoLimpezaNotificacoes.limpo,
+      geracaoSessao: _geracao,
+    );
+  }
+
+  @override
+  Future<bool> recuperarLimpezaPendente() async => true;
+
+  @override
+  Future<bool> agendar({
     required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required DateTime quando,
+    required String fusoIana,
     required String titulo,
     required String corpo,
-    String? payload,
   }) async {
-    exibidas.add((id: id, titulo: titulo, corpo: corpo));
+    if (falharAgendar) throw StateError('falha simulada');
+    agendadas[id] = quando;
+    return true;
+  }
+
+  @override
+  Future<bool> exibirAgora({
+    required int id,
+    required String escopoConta,
+    required int geracaoSessao,
+    required String lembreteId,
+    required EstagioNotificacao estagio,
+    required String titulo,
+    required String corpo,
+  }) async {
+    exibidas.add((id: id, titulo: titulo, corpo: corpo, lembreteId: lembreteId));
+    return true;
   }
 
   @override
@@ -55,6 +94,22 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     reconciliacoes++;
     agendadas.clear();
   }
+
+  @override
+  Future<void> limparEmissao({
+    required String escopoConta,
+    required String lembreteId,
+    EstagioNotificacao? estagio,
+  }) async {}
+
+  @override
+  Future<EstadoAgendador> obterEstado() async => EstadoAgendador(
+    escopoAtivo: _escopo,
+    geracaoSessao: _geracao,
+    autorizado: _autorizado,
+    limpezaPendente: false,
+    agendadosPendentesIds: agendadas.keys.toSet(),
+  );
 }
 
 void main() {
@@ -119,7 +174,8 @@ void main() {
       dataHora: DateTime(2026, 12, 22, 9),
     );
     expect(agendador.exibidas, hasLength(1));
-    expect(agendador.exibidas.single.titulo, 'Rodízio');
+    expect(agendador.exibidas.single.titulo, tituloNotificacaoGenerica);
+    expect(agendador.exibidas.single.corpo, corpoNotificacaoGenerica);
 
     // Novo lembrete de óleo atingido via abastecimento (11.100 km -> vencido em ambos).
     await lembretes.salvar(
@@ -169,7 +225,8 @@ void main() {
       ),
     );
     expect(agendador.exibidas, hasLength(4));
-    expect(agendador.exibidas.last.titulo, 'Filtro de ar');
+    expect(agendador.exibidas.last.titulo, tituloNotificacaoGenerica);
+    expect(agendador.exibidas.last.corpo, corpoNotificacaoGenerica);
 
     await manutencoes.excluir(manId);
     await manutencoes.desfazerExclusao(manId);
@@ -199,11 +256,20 @@ void main() {
     );
     final backupDestino = BackupLocal(
       repoDestino,
-      aoRestaurar: servDestino.reconciliarTodas,
+      aoRestaurar: servDestino.reconstruirAposRestauracao,
     );
 
+    // Primeira restauração com falha na reconstrução: backup é preservado e
+    // reconstrução fica pendente para recuperação posterior.
+    agDestino.falharAgendar = true;
     await backupDestino.restaurar(backupDestino.ler(exportado.bytes));
-    // Reconciliação individual sem cancelAll indiscriminado.
+    expect(servDestino.reconstrucaoPendente, isTrue);
+    expect(agDestino.agendadas, isEmpty);
+
+    // Recuperação posterior reconstrói todos os IDs e agendamentos.
+    agDestino.falharAgendar = false;
+    await servDestino.reconciliarTodas();
+    expect(servDestino.reconstrucaoPendente, isFalse);
     expect(agDestino.reconciliacoes, 0);
     expect(agDestino.agendadas, hasLength(2));
   });

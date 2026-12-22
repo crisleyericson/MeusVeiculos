@@ -51,6 +51,8 @@ obj/
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
+# Fixture fictícia de migração 6 -> 7 produzida pelo código histórico da 1.4.0 (bfc9849).
+!src/mobile/test/nucleo/armazenamento/fixtures/banco_v6_bfc9849.sqlite
 *.dump
 *.sql.gz
 *.bak

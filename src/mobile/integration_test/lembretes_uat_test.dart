@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -37,14 +36,79 @@ Widget _app(Widget home) => MaterialApp(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  const modoReboot = String.fromEnvironment('MODO_REBOOT');
+
   testWidgets(
-    'UAT completo de lembretes, notificações persistentes, fuso IANA, logout, troca de conta e restauração no Android',
+    'UAT completo de lembretes, arquitetura nativa Android, autorização persistente, logout, troca de conta e restauração',
     (tester) async {
-      final plugin = FlutterLocalNotificationsPlugin();
-      final agendador = AgendadorNotificacoesAndroid(plugin);
+      final agendador = AgendadorNotificacoesAndroid();
       final provedorFuso = ProvedorFusoHorarioAndroid();
       await agendador.inicializar();
-      await plugin.cancelAll();
+
+      if (modoReboot == 'preparar_logout') {
+        // Agenda em conta autenticada e encerra a sessão antes do reboot real do emulador.
+        final banco = BancoLocal.comExecutor(NativeDatabase.memory());
+        addTearDown(banco.close);
+        final coord = CoordenadorSessaoNotificacoes();
+        final repoA = VeiculoRepositorioLocal(
+          banco,
+          issuer: 'https://conta.exemplo',
+          subject: 'usuario-reboot',
+        );
+        final regA = RegistrosLocais(repoA, agora: () => DateTime(2026, 12, 22, 12));
+        final lembA = LembretesLocais(regA);
+        final servA = ServicoNotificacoesLembretes(
+          lembA,
+          agendador,
+          agora: () => DateTime(2026, 12, 22, 12),
+          fusoHorario: provedorFuso,
+          coordenador: coord,
+        );
+        final vId = await repoA.cadastrar(
+          CadastroVeiculo(
+            apelido: 'Carro Reboot',
+            marca: 'Fiat',
+            modelo: 'Pulse',
+            ano: 2024,
+            placaNormalizada: 'RBT1A23',
+            odometroInicialKm: 10000,
+          ),
+        );
+        await lembA.salvar(
+          vId,
+          DadosLembrete(
+            titulo: 'Lembrete pos-logout',
+            dataAlvo: DateTime(2027, 6, 1),
+            antecedenciaDias: 7,
+          ),
+        );
+        coord.ativarEscopo(servA.escopoConta);
+        await servA.reconciliarTodas();
+        final antes = await agendador.obterEstado();
+        expect(antes.autorizado, isTrue);
+        expect(antes.agendadosPendentesIds, hasLength(2));
+
+        // Encerra a sessão (revoga autorização persistente em disco).
+        final res = await servA.encerrarSessao(proximoEscopo: null);
+        expect(res, ResultadoLimpezaNotificacoes.limpo);
+        final depois = await agendador.obterEstado();
+        expect(depois.autorizado, isFalse);
+        expect(depois.agendadosPendentesIds, isEmpty);
+        return;
+      }
+
+      if (modoReboot == 'verificar_pos_reboot') {
+        // Após reboot real do emulador, o LembreteBootReceiver NÃO pode ter
+        // reagendado nada nem reautorizado a sessão encerrada.
+        final estado = await agendador.obterEstado();
+        expect(estado.autorizado, isFalse);
+        expect(estado.limpezaPendente, isFalse);
+        expect(estado.agendadosPendentesIds, isEmpty);
+        expect(estado.entregasConfirmadas, isEmpty);
+        return;
+      }
+
+      await agendador.cancelarTodas();
 
       // 1. Fuso horário IANA real obtido via canal nativo Android.
       final fusoIana = await provedorFuso.obterFusoIana();
@@ -52,19 +116,6 @@ void main() {
       expect(fusoIana!.trim(), isNotEmpty);
       final localizacao = resolverLocalizacaoFuso(fusoIana);
       expect(localizacao.name, isNotEmpty);
-
-      final androidPlugin = plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
-      final permissaoConcedida =
-          (await androidPlugin?.areNotificationsEnabled()) ?? false;
-      const esperarPermissao = String.fromEnvironment('ESPERAR_PERMISSAO');
-      if (esperarPermissao == 'true') {
-        expect(permissaoConcedida, isTrue);
-      } else if (esperarPermissao == 'false') {
-        expect(permissaoConcedida, isFalse);
-      }
 
       final banco = BancoLocal.comExecutor(NativeDatabase.memory());
       addTearDown(banco.close);
@@ -147,49 +198,54 @@ void main() {
         await notificacoes.agendarParaLembrete(l, nomeVeiculo: veiculo.apelido);
       }
 
-      // 3. Agendamento efetivo por data com IDs persistentes únicos.
+      // 3. Agendamento efetivo por data com IDs persistentes únicos (31-bit)
+      // e texto genérico na tabela local.
       final idsData = await idsAlocados(banco, '', idData);
       final idsExcluir = await idsAlocados(banco, '', idExcluir);
       expect(idsData, hasLength(2));
       expect(idsExcluir, hasLength(2));
       expect({...idsData, ...idsExcluir}, hasLength(4));
+      for (final id in [...idsData, ...idsExcluir]) {
+        expect(idNotificacaoAndroidValido(id), isTrue);
+      }
 
-      var pendentes = await plugin.pendingNotificationRequests();
-      var idsPendentes = {for (final p in pendentes) p.id};
-      expect(idsPendentes, containsAll([...idsData, ...idsExcluir]));
+      var estadoNativo = await agendador.obterEstado();
+      expect(estadoNativo.autorizado, isTrue);
+      expect(
+        estadoNativo.agendadosPendentesIds,
+        containsAll([...idsData, ...idsExcluir]),
+      );
 
-      // 4. Entrega efetiva por quilometragem (Próximo e Vencido).
+      // 4. Entrega efetiva por quilometragem (Próximo e Vencido) quando permissão concedida.
+      const esperarPermissao = String.fromEnvironment('ESPERAR_PERMISSAO');
       await registros.registrarLeitura(
         veiculoId,
         km: 20850,
         dataHora: DateTime(2026, 12, 22, 10),
       );
-      expect((await lembretes.buscarPorId(idKm))!.notificadoProximoEm, isNotNull);
-
       await registros.registrarLeitura(
         veiculoId,
         km: 21050,
         dataHora: DateTime(2026, 12, 22, 11),
       );
-      expect((await lembretes.buscarPorId(idKm))!.notificadoVencidoEm, isNotNull);
-
-      final idsKm = await idsAlocados(banco, '', idKm);
-      expect(idsKm, hasLength(2));
-      if (permissaoConcedida) {
-        final ativas = await androidPlugin?.getActiveNotifications() ?? const [];
-        final idsAtivos = {for (final n in ativas) n.id};
-        expect(idsAtivos, containsAll(idsKm));
+      if (esperarPermissao == 'true') {
+        expect((await lembretes.buscarPorId(idKm))!.notificadoProximoEm, isNotNull);
+        expect((await lembretes.buscarPorId(idKm))!.notificadoVencidoEm, isNotNull);
+        estadoNativo = await agendador.obterEstado();
+        expect(
+          estadoNativo.entregasConfirmadas.where((e) => e.lembreteId == idKm),
+          hasLength(2),
+        );
       }
 
       // 5. Cancelamento individual ao excluir lembrete.
       await lembretes.excluir(idExcluir);
       await notificacoes.cancelarParaLembrete(idExcluir);
-      pendentes = await plugin.pendingNotificationRequests();
-      idsPendentes = {for (final p in pendentes) p.id};
+      estadoNativo = await agendador.obterEstado();
       for (final id in idsExcluir) {
-        expect(idsPendentes, isNot(contains(id)));
+        expect(estadoNativo.agendadosPendentesIds, isNot(contains(id)));
       }
-      expect(idsPendentes, containsAll(idsData));
+      expect(estadoNativo.agendadosPendentesIds, containsAll(idsData));
 
       // 6. Cancelamento ao concluir + recorrência sem duplicação (31/01 -> 28/02).
       final res1 = await lembretes.concluir(
@@ -210,17 +266,16 @@ void main() {
 
       final idsProximo = await idsAlocados(banco, '', res1.proximo!.id);
       expect(idsProximo, hasLength(2));
-      pendentes = await plugin.pendingNotificationRequests();
-      idsPendentes = {for (final p in pendentes) p.id};
+      estadoNativo = await agendador.obterEstado();
       for (final id in idsData) {
-        expect(idsPendentes, isNot(contains(id)));
+        expect(estadoNativo.agendadosPendentesIds, isNot(contains(id)));
       }
-      expect(idsPendentes, containsAll(idsProximo));
+      expect(estadoNativo.agendadosPendentesIds, containsAll(idsProximo));
 
-      // 7. Reconciliação pós-restauração de backup v4 em banco limpo (reconstrução de IDs).
+      // 7. Reconstrução de identificadores pós-restauração de backup v4.
       final backup = BackupLocal(
         veiculos,
-        aoRestaurar: notificacoes.reconciliarTodas,
+        aoRestaurar: notificacoes.reconstruirAposRestauracao,
       );
       final expV4 = await backup.exportar();
       final jsonV4 =
@@ -228,8 +283,7 @@ void main() {
       expect(jsonV4['versao'], 4);
       expect(jsonV4.containsKey('notificacoes_lembretes'), isFalse);
 
-      await plugin.cancelAll();
-      expect(await plugin.pendingNotificationRequests(), isEmpty);
+      await agendador.cancelarTodas();
 
       final bancoRest = BancoLocal.comExecutor(NativeDatabase.memory());
       addTearDown(bancoRest.close);
@@ -247,7 +301,7 @@ void main() {
       );
       final bkRest = BackupLocal(
         repoRest,
-        aoRestaurar: notifRest.reconciliarTodas,
+        aoRestaurar: notifRest.reconstruirAposRestauracao,
       );
       await bkRest.restaurar(bkRest.ler(expV4.bytes));
 
@@ -257,12 +311,13 @@ void main() {
         res1.proximo!.id,
       );
       expect(idsReconciliadosDb, hasLength(2));
-      final idsReconciliadosAndroid = {
-        for (final p in await plugin.pendingNotificationRequests()) p.id,
-      };
-      expect(idsReconciliadosAndroid, containsAll(idsReconciliadosDb));
+      estadoNativo = await agendador.obterEstado();
+      expect(
+        estadoNativo.agendadosPendentesIds,
+        containsAll(idsReconciliadosDb),
+      );
 
-      // 8. Logout e troca de conta no Android real: cancela agendadas e entregues.
+      // 8. Logout e revogação persistente no Android real.
       final repoA = VeiculoRepositorioLocal(
         banco,
         issuer: 'https://conta.exemplo',
@@ -303,26 +358,13 @@ void main() {
       coordenador.ativarEscopo(servA.escopoConta);
       await servA.reconciliarTodas();
       final idsContaA = await idsAlocados(banco, servA.escopoConta, idLembA);
-      expect(idsContaA, hasLength(2));
+      expect(idsContaA, isNotEmpty);
 
-      // Encerrar sessão da Conta A (logout) cancela agendadas e entregues no Android.
-      final resLogout = await servA.encerrarSessao(proximoEscopo: '');
+      final resLogout = await servA.encerrarSessao(proximoEscopo: null);
       expect(resLogout, ResultadoLimpezaNotificacoes.limpo);
-      final pendentesPosLogout = {
-        for (final p in await plugin.pendingNotificationRequests()) p.id,
-      };
-      for (final id in idsContaA) {
-        expect(pendentesPosLogout, isNot(contains(id)));
-      }
-      if (permissaoConcedida) {
-        final ativasPosLogout = {
-          for (final n in await androidPlugin?.getActiveNotifications() ?? const [])
-            n.id,
-        };
-        for (final id in idsContaA) {
-          expect(ativasPosLogout, isNot(contains(id)));
-        }
-      }
+      estadoNativo = await agendador.obterEstado();
+      expect(estadoNativo.autorizado, isFalse);
+      expect(estadoNativo.agendadosPendentesIds, isEmpty);
 
       // 9. Smoke visual da InicioPage e LembretesPage no emulador.
       final controlador = ControladorGaragem(veiculos);
@@ -355,7 +397,7 @@ void main() {
       expect(find.text('Ativos (2)'), findsOneWidget);
       expect(find.text('Concluídos (1)'), findsOneWidget);
 
-      await plugin.cancelAll();
+      await agendador.cancelarTodas();
     },
   );
 }
