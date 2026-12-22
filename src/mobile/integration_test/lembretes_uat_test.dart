@@ -18,7 +18,8 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dados/registros_locais.da
 import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio_local.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/manutencoes.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
-import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
+    hide Veiculo;
 import 'package:meus_veiculos/nucleo/visual/tema.dart';
 
 Widget _app(Widget home) => MaterialApp(
@@ -51,6 +52,14 @@ void main() {
         await agendador.cancelarTodas();
         final geracao = await agendador.ativarSessao('escopo-uat-toque');
         expect(geracao, greaterThan(0));
+        expect(
+          await agendador.autorizarRevisao(
+            escopoConta: 'escopo-uat-toque',
+            lembreteId: 'lem-uat-toque',
+            revisao: 1,
+          ),
+          isTrue,
+        );
         final exibiu = await agendador.exibirAgora(
           id: 7001,
           escopoConta: 'escopo-uat-toque',
@@ -59,6 +68,7 @@ void main() {
           estagio: EstagioNotificacao.vencido,
           titulo: tituloNotificacaoGenerica,
           corpo: corpoNotificacaoGenerica,
+          revisao: 1,
         );
         expect(exibiu, ResultadoExibicao.publicada);
         return;
@@ -74,7 +84,10 @@ void main() {
           issuer: 'https://conta.exemplo',
           subject: 'usuario-reboot',
         );
-        final regA = RegistrosLocais(repoA, agora: () => DateTime(2026, 12, 22, 12));
+        final regA = RegistrosLocais(
+          repoA,
+          agora: () => DateTime(2026, 12, 22, 12),
+        );
         final lembA = LembretesLocais(regA);
         final servA = ServicoNotificacoesLembretes(
           lembA,
@@ -138,7 +151,10 @@ void main() {
           issuer: 'https://conta.exemplo',
           subject: 'usuario-reboot-ativo',
         );
-        final regA = RegistrosLocais(repoA, agora: () => DateTime(2026, 12, 22, 12));
+        final regA = RegistrosLocais(
+          repoA,
+          agora: () => DateTime(2026, 12, 22, 12),
+        );
         final lembA = LembretesLocais(regA);
         final servA = ServicoNotificacoesLembretes(
           lembA,
@@ -182,7 +198,10 @@ void main() {
         expect(estado.limpezaPendente, isFalse);
         expect(estado.agendadosPendentesIds, hasLength(2));
         // Limpa ao final para não deixar alarmes residuais no emulador.
-        await agendador.invalidarSessao(escopoAnterior: estado.escopoAtivo, proximoEscopo: null);
+        await agendador.invalidarSessao(
+          escopoAnterior: estado.escopoAtivo,
+          proximoEscopo: null,
+        );
         return;
       }
 
@@ -307,8 +326,14 @@ void main() {
         dataHora: DateTime(2026, 12, 22, 11),
       );
       if (esperarPermissao == 'true') {
-        expect((await lembretes.buscarPorId(idKm))!.notificadoProximoEm, isNotNull);
-        expect((await lembretes.buscarPorId(idKm))!.notificadoVencidoEm, isNotNull);
+        expect(
+          (await lembretes.buscarPorId(idKm))!.notificadoProximoEm,
+          isNotNull,
+        );
+        expect(
+          (await lembretes.buscarPorId(idKm))!.notificadoVencidoEm,
+          isNotNull,
+        );
         estadoNativo = await agendador.obterEstado();
         expect(
           estadoNativo.entregasConfirmadas.where((e) => e.lembreteId == idKm),
@@ -351,10 +376,7 @@ void main() {
       expect(estadoNativo.agendadosPendentesIds, containsAll(idsProximo));
 
       // 7. Reconstrução de identificadores pós-restauração de backup v4.
-      final backup = BackupLocal(
-        veiculos,
-        aoRestaurar: notificacoes.reconstruirAposRestauracao,
-      );
+      final backup = BackupLocal(veiculos, protocolo: notificacoes);
       final expV4 = await backup.exportar();
       final jsonV4 =
           jsonDecode(utf8.decode(expV4.bytes)) as Map<String, dynamic>;
@@ -377,10 +399,7 @@ void main() {
         agora: () => DateTime(2026, 12, 22, 12),
         fusoHorario: provedorFuso,
       );
-      final bkRest = BackupLocal(
-        repoRest,
-        aoRestaurar: notifRest.reconstruirAposRestauracao,
-      );
+      final bkRest = BackupLocal(repoRest, protocolo: notifRest);
       await bkRest.restaurar(bkRest.ler(expV4.bytes));
 
       final idsReconciliadosDb = await idsAlocados(

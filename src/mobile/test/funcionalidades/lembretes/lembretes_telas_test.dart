@@ -2,6 +2,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'mixin_sem_restauracao.dart';
+
 import 'package:meus_veiculos/funcionalidades/inicio/apresentacao/inicio_page.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/apresentacao/cadastro_lembrete_page.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/apresentacao/card_proximos_lembretes.dart';
@@ -16,10 +19,13 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dados/veiculo_repositorio
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/manutencoes.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
-import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart' hide Veiculo;
+import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
+    hide Veiculo;
 import 'package:meus_veiculos/nucleo/visual/tema.dart';
 
-class _AgendadorMudo implements AgendadorNotificacoes {
+class _AgendadorMudo
+    with SemProtocoloRestauracao
+    implements AgendadorNotificacoes {
   @override
   Future<int> ativarSessao(String escopoConta) async => 1;
 
@@ -42,13 +48,14 @@ class _AgendadorMudo implements AgendadorNotificacoes {
     required String fusoIana,
     required String titulo,
     required String corpo,
+    required int revisao,
   }) async => true;
 
   @override
   Future<bool> cancelar(int id) async => true;
 
   @override
-  Future<void> cancelarTodas() async {}
+  Future<bool> cancelarTodas() async => true;
 
   @override
   Future<ResultadoExibicao> exibirAgora({
@@ -59,6 +66,7 @@ class _AgendadorMudo implements AgendadorNotificacoes {
     required EstagioNotificacao estagio,
     required String titulo,
     required String corpo,
+    required int revisao,
   }) async => ResultadoExibicao.publicada;
 
   @override
@@ -66,7 +74,34 @@ class _AgendadorMudo implements AgendadorNotificacoes {
     required String escopoConta,
     required String lembreteId,
     EstagioNotificacao? estagio,
+    int? revisao,
   }) async => true;
+
+  @override
+  Future<bool> iniciarTransicao({
+    required String escopoConta,
+    required String lembreteId,
+    required int revisaoPendente,
+  }) async => true;
+
+  @override
+  Future<bool> autorizarRevisao({
+    required String escopoConta,
+    required String lembreteId,
+    required int revisao,
+  }) async => true;
+
+  @override
+  Future<bool> sincronizarAutorizacoes({
+    required String escopoConta,
+    required Map<String, int> vigentes,
+  }) async => true;
+
+  @override
+  Future<ResultadoIntencao> resolverIntencao({
+    required int id,
+    required bool descartar,
+  }) async => ResultadoIntencao.inexistente;
 
   @override
   Future<EstadoAgendador> obterEstado() async => const EstadoAgendador(
@@ -132,171 +167,188 @@ void main() {
 
   tearDown(() => banco.close());
 
-  testWidgets('CadastroLembretePage valida e salva lembrete por odômetro com padrões', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        CadastroLembretePage(
-          registros: registros,
-          veiculo: veiculo,
-          notificacoes: notificacoes,
+  testWidgets(
+    'CadastroLembretePage valida e salva lembrete por odômetro com padrões',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          CadastroLembretePage(
+            registros: registros,
+            veiculo: veiculo,
+            notificacoes: notificacoes,
+          ),
         ),
-      ),
-    );
+      );
 
-    // Tenta salvar sem título.
-    await tester.tap(find.byKey(const Key('botao_salvar_lembrete')));
-    await tester.pumpAndSettle();
-    expect(find.text('Informe o título do lembrete.'), findsOneWidget);
+      // Tenta salvar sem título.
+      await tester.tap(find.byKey(const Key('botao_salvar_lembrete')));
+      await tester.pumpAndSettle();
+      expect(find.text('Informe o título do lembrete.'), findsOneWidget);
 
-    // Preenche título e odômetro alvo e salva.
-    await tester.enterText(
-      find.byKey(const Key('campo_titulo_lembrete')),
-      'Troca de óleo',
-    );
-    await tester.enterText(
-      find.byKey(const Key('campo_odometro_alvo_lembrete')),
-      '25000',
-    );
-    await tester.tap(find.byKey(const Key('botao_salvar_lembrete')));
-    await tester.pumpAndSettle();
+      // Preenche título e odômetro alvo e salva.
+      await tester.enterText(
+        find.byKey(const Key('campo_titulo_lembrete')),
+        'Troca de óleo',
+      );
+      await tester.enterText(
+        find.byKey(const Key('campo_odometro_alvo_lembrete')),
+        '25000',
+      );
+      await tester.tap(find.byKey(const Key('botao_salvar_lembrete')));
+      await tester.pumpAndSettle();
 
-    final ativos = await lembretes.listarAtivos(veiculo.id);
-    expect(ativos, hasLength(1));
-    expect(ativos.single.titulo, 'Troca de óleo');
-    expect(ativos.single.odometroAlvoKm, 25000);
-    expect(ativos.single.antecedenciaKm, 200);
-    expect(ativos.single.horaNotificacaoMinutos, 480);
-  });
+      final ativos = await lembretes.listarAtivos(veiculo.id);
+      expect(ativos, hasLength(1));
+      expect(ativos.single.titulo, 'Troca de óleo');
+      expect(ativos.single.odometroAlvoKm, 25000);
+      expect(ativos.single.antecedenciaKm, 200);
+      expect(ativos.single.horaNotificacaoMinutos, 480);
+    },
+  );
 
-  testWidgets('LembretesPage conclui lembrete recorrente, separa concluídos e permite desfazer exclusão', (tester) async {
-    await lembretes.salvar(
-      veiculo.id,
-      DadosLembrete(
-        titulo: 'Revisão periódica',
-        dataAlvo: DateTime(2026, 12, 25),
-        odometroAlvoKm: 20100,
-        antecedenciaDias: 7,
-        antecedenciaKm: 200,
-        recorrenciaKm: 5000,
-      ),
-    );
-
-    await tester.pumpWidget(
-      _app(
-        LembretesPage(
-          registros: registros,
-          veiculo: veiculo,
-          notificacoes: notificacoes,
-          agora: () => DateTime(2026, 12, 22),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Revisão periódica'), findsOneWidget);
-    expect(find.text('Próximo'), findsAtLeastNWidgets(1));
-
-    // Concluir recorrente.
-    await tester.tap(find.byTooltip('Concluir'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('botao_confirmar_conclusao_lembrete')));
-    await tester.pumpAndSettle();
-
-    // Agora há 1 ativo (sucessor) e 1 concluído.
-    expect(find.text('Ativos (1)'), findsOneWidget);
-    expect(find.text('Concluídos (1)'), findsOneWidget);
-
-    // Excluir o ativo e desfazer pelo SnackBar.
-    await tester.tap(find.byTooltip('Excluir'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ativos (0)'), findsOneWidget);
-    expect(find.text('Desfazer'), findsOneWidget);
-
-    await tester.tap(find.text('Desfazer'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ativos (1)'), findsOneWidget);
-  });
-
-  testWidgets('InicioPage exibe CardProximosLembretes com até 3 prioritários e sem concluídos', (tester) async {
-    for (var i = 1; i <= 4; i++) {
+  testWidgets(
+    'LembretesPage conclui lembrete recorrente, separa concluídos e permite desfazer exclusão',
+    (tester) async {
       await lembretes.salvar(
         veiculo.id,
         DadosLembrete(
-          titulo: 'Lembrete $i',
-          dataAlvo: DateTime(2026, 12, 20 + i),
+          titulo: 'Revisão periódica',
+          dataAlvo: DateTime(2026, 12, 25),
+          odometroAlvoKm: 20100,
           antecedenciaDias: 7,
+          antecedenciaKm: 200,
+          recorrenciaKm: 5000,
         ),
       );
-    }
-    final concluidoId = await lembretes.salvar(
-      veiculo.id,
-      DadosLembrete(
-        titulo: 'Já concluído',
-        dataAlvo: DateTime(2026, 12, 1),
-      ),
-    );
-    await lembretes.concluir(
-      concluidoId,
-      DadosConclusaoLembrete(dataConclusao: DateTime(2026, 12, 1)),
-    );
 
-    final controlador = ControladorGaragem(veiculos);
-    addTearDown(controlador.dispose);
-    await controlador.carregar();
-
-    await tester.pumpWidget(
-      _app(
-        InicioPage(
-          controlador: controlador,
-          repositorio: veiculos,
-          registros: registros,
-          aoAbrirGaragem: () {},
+      await tester.pumpWidget(
+        _app(
+          LembretesPage(
+            registros: registros,
+            veiculo: veiculo,
+            notificacoes: notificacoes,
+            agora: () => DateTime(2026, 12, 22),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(chaveCardProximosLembretes), findsOneWidget);
-    expect(find.text('Lembrete 1'), findsOneWidget);
-    expect(find.text('Lembrete 2'), findsOneWidget);
-    expect(find.text('Lembrete 3'), findsOneWidget);
-    expect(find.text('Lembrete 4'), findsNothing);
-    expect(find.text('Já concluído'), findsNothing);
-    expect(find.byKey(const Key('botao_ver_todos_lembretes')), findsOneWidget);
-  });
+      expect(find.text('Revisão periódica'), findsOneWidget);
+      expect(find.text('Próximo'), findsAtLeastNWidgets(1));
 
-  testWidgets('ManutencaoPage oferece ação não bloqueante para criar lembrete após salvar', (tester) async {
-    await tester.pumpWidget(
-      _app(
-        Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: ElevatedButton(
-                onPressed: () => abrirManutencao(
-                  context,
-                  registros: registros,
-                  veiculo: veiculo,
-                  categoriaInicial: CategoriaManutencao.oleo,
-                  descricaoInicial: 'Troca de óleo 5W30',
-                  kmInicial: 20500,
+      // Concluir recorrente.
+      await tester.tap(find.byTooltip('Concluir'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('botao_confirmar_conclusao_lembrete')),
+      );
+      await tester.pumpAndSettle();
+
+      // Agora há 1 ativo (sucessor) e 1 concluído.
+      expect(find.text('Ativos (1)'), findsOneWidget);
+      expect(find.text('Concluídos (1)'), findsOneWidget);
+
+      // Excluir o ativo e desfazer pelo SnackBar.
+      await tester.tap(find.byTooltip('Excluir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ativos (0)'), findsOneWidget);
+      expect(find.text('Desfazer'), findsOneWidget);
+
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ativos (1)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InicioPage exibe CardProximosLembretes com até 3 prioritários e sem concluídos',
+    (tester) async {
+      for (var i = 1; i <= 4; i++) {
+        await lembretes.salvar(
+          veiculo.id,
+          DadosLembrete(
+            titulo: 'Lembrete $i',
+            dataAlvo: DateTime(2026, 12, 20 + i),
+            antecedenciaDias: 7,
+          ),
+        );
+      }
+      final concluidoId = await lembretes.salvar(
+        veiculo.id,
+        DadosLembrete(titulo: 'Já concluído', dataAlvo: DateTime(2026, 12, 1)),
+      );
+      await lembretes.concluir(
+        concluidoId,
+        DadosConclusaoLembrete(dataConclusao: DateTime(2026, 12, 1)),
+      );
+
+      final controlador = ControladorGaragem(veiculos);
+      addTearDown(controlador.dispose);
+      await controlador.carregar();
+
+      await tester.pumpWidget(
+        _app(
+          InicioPage(
+            controlador: controlador,
+            repositorio: veiculos,
+            registros: registros,
+            aoAbrirGaragem: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(chaveCardProximosLembretes), findsOneWidget);
+      expect(find.text('Lembrete 1'), findsOneWidget);
+      expect(find.text('Lembrete 2'), findsOneWidget);
+      expect(find.text('Lembrete 3'), findsOneWidget);
+      expect(find.text('Lembrete 4'), findsNothing);
+      expect(find.text('Já concluído'), findsNothing);
+      expect(
+        find.byKey(const Key('botao_ver_todos_lembretes')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'ManutencaoPage oferece ação não bloqueante para criar lembrete após salvar',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => abrirManutencao(
+                    context,
+                    registros: registros,
+                    veiculo: veiculo,
+                    categoriaInicial: CategoriaManutencao.oleo,
+                    descricaoInicial: 'Troca de óleo 5W30',
+                    kmInicial: 20500,
+                  ),
+                  child: const Text('Abrir manutenção'),
                 ),
-                child: const Text('Abrir manutenção'),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Abrir manutenção'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir manutenção'));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('campo_total')), '15000');
-    await tester.ensureVisible(find.byKey(const Key('salvar_manutencao')));
-    await tester.tap(find.byKey(const Key('salvar_manutencao')));
-    await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('campo_total')), '15000');
+      await tester.ensureVisible(find.byKey(const Key('salvar_manutencao')));
+      await tester.tap(find.byKey(const Key('salvar_manutencao')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Criar lembrete para a próxima manutenção?'), findsOneWidget);
-    expect(find.text('Criar lembrete'), findsOneWidget);
-  });
+      expect(
+        find.text('Criar lembrete para a próxima manutenção?'),
+        findsOneWidget,
+      );
+      expect(find.text('Criar lembrete'), findsOneWidget);
+    },
+  );
 }

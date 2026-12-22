@@ -1,5 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'mixin_sem_restauracao.dart';
+
 import 'package:meus_veiculos/funcionalidades/backup/dados/backup_local.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dados/lembretes_locais.dart';
 import 'package:meus_veiculos/funcionalidades/lembretes/dados/notificacoes_lembretes.dart';
@@ -12,9 +15,12 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dominio/registros.dart';
 import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositorio.dart';
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
-class _AgendadorGravador implements AgendadorNotificacoes {
+class _AgendadorGravador
+    with SemProtocoloRestauracao
+    implements AgendadorNotificacoes {
   final agendadas = <int, DateTime>{};
-  final exibidas = <({int id, String titulo, String corpo, String lembreteId})>[];
+  final exibidas =
+      <({int id, String titulo, String corpo, String lembreteId})>[];
   int reconciliacoes = 0;
   int _geracao = 0;
   String _escopo = '';
@@ -64,6 +70,7 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     required String fusoIana,
     required String titulo,
     required String corpo,
+    required int revisao,
   }) async {
     if (falharAgendar) throw StateError('falha simulada');
     agendadas[id] = quando;
@@ -79,8 +86,14 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     required EstagioNotificacao estagio,
     required String titulo,
     required String corpo,
+    required int revisao,
   }) async {
-    exibidas.add((id: id, titulo: titulo, corpo: corpo, lembreteId: lembreteId));
+    exibidas.add((
+      id: id,
+      titulo: titulo,
+      corpo: corpo,
+      lembreteId: lembreteId,
+    ));
     return ResultadoExibicao.publicada;
   }
 
@@ -91,9 +104,10 @@ class _AgendadorGravador implements AgendadorNotificacoes {
   }
 
   @override
-  Future<void> cancelarTodas() async {
+  Future<bool> cancelarTodas() async {
     reconciliacoes++;
     agendadas.clear();
+    return true;
   }
 
   @override
@@ -101,7 +115,34 @@ class _AgendadorGravador implements AgendadorNotificacoes {
     required String escopoConta,
     required String lembreteId,
     EstagioNotificacao? estagio,
+    int? revisao,
   }) async => true;
+
+  @override
+  Future<bool> iniciarTransicao({
+    required String escopoConta,
+    required String lembreteId,
+    required int revisaoPendente,
+  }) async => true;
+
+  @override
+  Future<bool> autorizarRevisao({
+    required String escopoConta,
+    required String lembreteId,
+    required int revisao,
+  }) async => true;
+
+  @override
+  Future<bool> sincronizarAutorizacoes({
+    required String escopoConta,
+    required Map<String, int> vigentes,
+  }) async => true;
+
+  @override
+  Future<ResultadoIntencao> resolverIntencao({
+    required int id,
+    required bool descartar,
+  }) async => ResultadoIntencao.inexistente;
 
   @override
   Future<EstadoAgendador> obterEstado() async => EstadoAgendador(
@@ -181,11 +222,7 @@ void main() {
     // Novo lembrete de óleo atingido via abastecimento (11.100 km -> vencido em ambos).
     await lembretes.salvar(
       veiculoId,
-      DadosLembrete(
-        titulo: 'Óleo',
-        odometroAlvoKm: 11100,
-        antecedenciaKm: 100,
-      ),
+      DadosLembrete(titulo: 'Óleo', odometroAlvoKm: 11100, antecedenciaKm: 100),
     );
     final abastId = await registros.salvarAbastecimento(
       veiculoId,
@@ -234,46 +271,46 @@ void main() {
     expect(agendador.exibidas, hasLength(4));
   });
 
-  test('restauração de backup reconcilia notificações dos lembretes restaurados', () async {
-    await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'IPVA',
-        dataAlvo: DateTime(2027, 1, 20),
-        antecedenciaDias: 7,
-      ),
-    );
-    final exportado = await BackupLocal(veiculos).exportar();
+  test(
+    'restauração de backup reconcilia notificações dos lembretes restaurados',
+    () async {
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(
+          titulo: 'IPVA',
+          dataAlvo: DateTime(2027, 1, 20),
+          antecedenciaDias: 7,
+        ),
+      );
+      final exportado = await BackupLocal(veiculos).exportar();
 
-    final bancoDestino = BancoLocal.comExecutor(NativeDatabase.memory());
-    addTearDown(bancoDestino.close);
-    final repoDestino = VeiculoRepositorioLocal(bancoDestino);
-    final regDestino = RegistrosLocais(repoDestino, agora: () => agora);
-    final agDestino = _AgendadorGravador();
-    final servDestino = ServicoNotificacoesLembretes(
-      LembretesLocais(regDestino),
-      agDestino,
-      agora: () => agora,
-    );
-    final backupDestino = BackupLocal(
-      repoDestino,
-      aoRestaurar: servDestino.reconstruirAposRestauracao,
-    );
+      final bancoDestino = BancoLocal.comExecutor(NativeDatabase.memory());
+      addTearDown(bancoDestino.close);
+      final repoDestino = VeiculoRepositorioLocal(bancoDestino);
+      final regDestino = RegistrosLocais(repoDestino, agora: () => agora);
+      final agDestino = _AgendadorGravador();
+      final servDestino = ServicoNotificacoesLembretes(
+        LembretesLocais(regDestino),
+        agDestino,
+        agora: () => agora,
+      );
+      final backupDestino = BackupLocal(repoDestino, protocolo: servDestino);
 
-    // Primeira restauração com falha na reconstrução: backup é preservado e
-    // reconstrução fica pendente para recuperação posterior.
-    agDestino.falharAgendar = true;
-    await backupDestino.restaurar(backupDestino.ler(exportado.bytes));
-    expect(servDestino.reconstrucaoPendente, isTrue);
-    expect(agDestino.agendadas, isEmpty);
+      // Primeira restauração com falha na reconstrução: backup é preservado e
+      // reconstrução fica pendente para recuperação posterior.
+      agDestino.falharAgendar = true;
+      await backupDestino.restaurar(backupDestino.ler(exportado.bytes));
+      expect(servDestino.reconstrucaoPendente, isTrue);
+      expect(agDestino.agendadas, isEmpty);
 
-    // Recuperação posterior reconstrói todos os IDs e agendamentos.
-    agDestino.falharAgendar = false;
-    await servDestino.reconciliarTodas();
-    expect(servDestino.reconstrucaoPendente, isFalse);
-    expect(agDestino.reconciliacoes, 0);
-    expect(agDestino.agendadas, hasLength(2));
-  });
+      // Recuperação posterior reconstrói todos os IDs e agendamentos.
+      agDestino.falharAgendar = false;
+      await servDestino.reconciliarTodas();
+      expect(servDestino.reconstrucaoPendente, isFalse);
+      expect(agDestino.reconciliacoes, 0);
+      expect(agDestino.agendadas, hasLength(2));
+    },
+  );
 
   test('odometroAtual (LIMIT 1) respeita ordenação canônica e isolamento por conta e veículo', () async {
     final outroVeiculo = await veiculos.cadastrar(

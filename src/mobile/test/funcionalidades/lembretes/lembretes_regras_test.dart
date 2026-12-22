@@ -171,34 +171,34 @@ void main() {
       // 31/03/2027 + 1 mês → 30/04/2027
       expect(somarMesesCivil(DateTime(2027, 3, 31), 1), DateTime(2027, 4, 30));
       // 29/02/2028 + 12 meses → 28/02/2029
-      expect(
-        somarMesesCivil(DateTime(2028, 2, 29), 12),
-        DateTime(2029, 2, 28),
-      );
+      expect(somarMesesCivil(DateTime(2028, 2, 29), 12), DateTime(2029, 2, 28));
       // 31/08/2026 + 6 meses → 28/02/2027
       expect(somarMesesCivil(DateTime(2026, 8, 31), 6), DateTime(2027, 2, 28));
     });
 
-    test('calcula próximo vencimento a partir da data e km reais da conclusão', () {
-      final original = _lembrete(
-        dataAlvo: DateTime(2027, 1, 15),
-        odometroAlvoKm: 28000,
-        recorrenciaMeses: 6,
-        recorrenciaKm: 5000,
-      );
-      final proximo = calcularProximoVencimento(
-        original,
-        DadosConclusaoLembrete(
-          dataConclusao: DateTime(2027, 1, 31, 14, 0),
-          odometroConclusaoKm: 28400,
-        ),
-      );
-      expect(proximo, isNotNull);
-      expect(proximo!.dataAlvo, DateTime(2027, 7, 31));
-      expect(proximo.odometroAlvoKm, 33400);
-      expect(proximo.antecedenciaDias, antecedenciaPadraoDias);
-      expect(proximo.antecedenciaKm, antecedenciaPadraoKm);
-    });
+    test(
+      'calcula próximo vencimento a partir da data e km reais da conclusão',
+      () {
+        final original = _lembrete(
+          dataAlvo: DateTime(2027, 1, 15),
+          odometroAlvoKm: 28000,
+          recorrenciaMeses: 6,
+          recorrenciaKm: 5000,
+        );
+        final proximo = calcularProximoVencimento(
+          original,
+          DadosConclusaoLembrete(
+            dataConclusao: DateTime(2027, 1, 31, 14, 0),
+            odometroConclusaoKm: 28400,
+          ),
+        );
+        expect(proximo, isNotNull);
+        expect(proximo!.dataAlvo, DateTime(2027, 7, 31));
+        expect(proximo.odometroAlvoKm, 33400);
+        expect(proximo.antecedenciaDias, antecedenciaPadraoDias);
+        expect(proximo.antecedenciaKm, antecedenciaPadraoKm);
+      },
+    );
 
     test('exige odômetro real na conclusão quando recorrente por km', () {
       final original = _lembrete(odometroAlvoKm: 20000, recorrenciaKm: 5000);
@@ -248,36 +248,66 @@ void main() {
     });
   });
 
-  group('diferencaDiasCivis (horário de verão, virada de mês e ano bissexto)', () {
-    test('calcula diferença civil exata independentemente de horas/offset locais (DST 23h/25h)', () {
-      // Simula meias-noites e horários distintos em dias adjacentes (como ocorre
-      // em transições de horário de verão onde a diferença em horas é 23h ou 25h).
-      expect(
-        diferencaDiasCivis(DateTime(2026, 10, 19, 0, 0), DateTime(2026, 10, 18, 23, 59)),
-        1,
-      );
-      expect(
-        diferencaDiasCivis(DateTime(2026, 10, 18, 23, 59), DateTime(2026, 10, 18, 0, 0)),
-        0,
-      );
-      expect(
-        diferencaDiasCivis(DateTime(2026, 10, 17, 23, 0), DateTime(2026, 10, 18, 1, 0)),
-        -1,
-      );
-    });
+  group(
+    'diferencaDiasCivis (horário de verão, virada de mês e ano bissexto)',
+    () {
+      test('calcula diferença civil exata independentemente de horas/offset locais (DST 23h/25h)', () {
+        // Simula meias-noites e horários distintos em dias adjacentes (como ocorre
+        // em transições de horário de verão onde a diferença em horas é 23h ou 25h).
+        expect(
+          diferencaDiasCivis(
+            DateTime(2026, 10, 19, 0, 0),
+            DateTime(2026, 10, 18, 23, 59),
+          ),
+          1,
+        );
+        expect(
+          diferencaDiasCivis(
+            DateTime(2026, 10, 18, 23, 59),
+            DateTime(2026, 10, 18, 0, 0),
+          ),
+          0,
+        );
+        expect(
+          diferencaDiasCivis(
+            DateTime(2026, 10, 17, 23, 0),
+            DateTime(2026, 10, 18, 1, 0),
+          ),
+          -1,
+        );
+      });
 
-    test('trata virada de mês e ano bissexto corretamente', () {
-      // Ano não bissexto (2027): 28/02 -> 01/03 = 1 dia.
-      expect(diferencaDiasCivis(DateTime(2027, 3, 1), DateTime(2027, 2, 28)), 1);
-      // Ano bissexto (2028): 28/02 -> 01/03 = 2 dias; 29/02 -> 01/03 = 1 dia.
-      expect(diferencaDiasCivis(DateTime(2028, 3, 1), DateTime(2028, 2, 28)), 2);
-      expect(diferencaDiasCivis(DateTime(2028, 3, 1), DateTime(2028, 2, 29)), 1);
-      // 29/02/2028 + 12 meses = 28/02/2029.
-      expect(somarMesesCivil(DateTime(2028, 2, 29), 12), DateTime(2029, 2, 28));
-      // 31/01/2028 + 1 mês = 29/02/2028 (bissexto).
-      expect(somarMesesCivil(DateTime(2028, 1, 31), 1), DateTime(2028, 2, 29));
-      // 31/01/2027 + 1 mês = 28/02/2027 (não bissexto).
-      expect(somarMesesCivil(DateTime(2027, 1, 31), 1), DateTime(2027, 2, 28));
-    });
-  });
+      test('trata virada de mês e ano bissexto corretamente', () {
+        // Ano não bissexto (2027): 28/02 -> 01/03 = 1 dia.
+        expect(
+          diferencaDiasCivis(DateTime(2027, 3, 1), DateTime(2027, 2, 28)),
+          1,
+        );
+        // Ano bissexto (2028): 28/02 -> 01/03 = 2 dias; 29/02 -> 01/03 = 1 dia.
+        expect(
+          diferencaDiasCivis(DateTime(2028, 3, 1), DateTime(2028, 2, 28)),
+          2,
+        );
+        expect(
+          diferencaDiasCivis(DateTime(2028, 3, 1), DateTime(2028, 2, 29)),
+          1,
+        );
+        // 29/02/2028 + 12 meses = 28/02/2029.
+        expect(
+          somarMesesCivil(DateTime(2028, 2, 29), 12),
+          DateTime(2029, 2, 28),
+        );
+        // 31/01/2028 + 1 mês = 29/02/2028 (bissexto).
+        expect(
+          somarMesesCivil(DateTime(2028, 1, 31), 1),
+          DateTime(2028, 2, 29),
+        );
+        // 31/01/2027 + 1 mês = 28/02/2027 (não bissexto).
+        expect(
+          somarMesesCivil(DateTime(2027, 1, 31), 1),
+          DateTime(2027, 2, 28),
+        );
+      });
+    },
+  );
 }

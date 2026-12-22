@@ -23,10 +23,8 @@ class _LeitorCruV6 extends GeneratedDatabase {
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
-  MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (_) async {},
-    onUpgrade: (_, _, _) async {},
-  );
+  MigrationStrategy get migration =>
+      MigrationStrategy(onCreate: (_) async {}, onUpgrade: (_, _, _) async {});
 }
 
 Future<Map<String, List<String>>> _despejarTabelasV6(
@@ -43,9 +41,8 @@ Future<Map<String, List<String>>> _despejarTabelasV6(
   return {
     for (final t in tabelas)
       t: [
-        for (final row in await db
-            .customSelect('SELECT * FROM $t ORDER BY id')
-            .get())
+        for (final row
+            in await db.customSelect('SELECT * FROM $t ORDER BY id').get())
           jsonEncode(row.data),
       ],
   };
@@ -55,14 +52,19 @@ Future<({int versao, Set<String> tabelas, Map<String, List<String>> dados})>
 _inspecionarBancoV6(File arquivo) async {
   final db = _LeitorCruV6(NativeDatabase(arquivo));
   try {
-    final versao = (await db.customSelect('PRAGMA user_version').getSingle())
-        .data
-        .values
-        .first as int;
+    final versao =
+        (await db.customSelect('PRAGMA user_version').getSingle())
+                .data
+                .values
+                .first
+            as int;
     final tabelas = {
-      for (final row in await db
-          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
-          .get())
+      for (final row
+          in await db
+              .customSelect(
+                "SELECT name FROM sqlite_master WHERE type = 'table'",
+              )
+              .get())
         row.data['name'] as String,
     };
     final dados = await _despejarTabelasV6(db);
@@ -116,8 +118,7 @@ void main() {
         expect(
           fixture.existsSync(),
           isTrue,
-          reason:
-              'Fixture binária real produzida pelo código histórico da 1.4.0 (bfc9849) deve existir.',
+          reason: 'Fixture binária real produzida pelo código histórico da 1.4.0 (bfc9849) deve existir.',
         );
         final arquivo = File('${diretorioTemporario.path}/mig_6_7_real.sqlite');
         fixture.copySync(arquivo.path);
@@ -150,16 +151,18 @@ void main() {
           final estadoEscopoLinhas = await b
               .select(b.estadoNotificacoesEscopo)
               .get();
-          final versao = (await b.customSelect('PRAGMA user_version').getSingle())
-              .data
-              .values
-              .first;
+          final versao =
+              (await b.customSelect('PRAGMA user_version').getSingle())
+                  .data
+                  .values
+                  .first;
           final indices = [
-            for (final row in await b
-                .customSelect(
-                  "SELECT name FROM sqlite_master WHERE type = 'index'",
-                )
-                .get())
+            for (final row
+                in await b
+                    .customSelect(
+                      "SELECT name FROM sqlite_master WHERE type = 'index'",
+                    )
+                    .get())
               row.data['name'] as String,
           ];
 
@@ -174,14 +177,23 @@ void main() {
           expect(indices, contains('notificacoes_lembretes_escopo_idx'));
           expect(indices, contains('estado_notificacoes_escopo_opaco_unico'));
 
-          // Coluna de assinatura dos critérios criada (nula por padrão) e utilizável.
+          // Revisão dos critérios criada nas duas tabelas (schema 7 nunca publicado:
+          // não existe coluna de assinatura).
           final colunas = [
-            for (final row in await b
-                .customSelect('PRAGMA table_info(notificacoes_lembretes)')
-                .get())
+            for (final row
+                in await b
+                    .customSelect('PRAGMA table_info(notificacoes_lembretes)')
+                    .get())
               row.data['name'] as String,
           ];
-          expect(colunas, contains('assinatura_criterios'));
+          expect(colunas, contains('revisao_criterios'));
+          expect(colunas, isNot(contains('assinatura_criterios')));
+          final colunasLembretes = [
+            for (final row
+                in await b.customSelect('PRAGMA table_info(lembretes)').get())
+              row.data['name'] as String,
+          ];
+          expect(colunasLembretes, contains('revisao_criterios'));
           final idNovo = await b
               .into(b.notificacoesLembretes)
               .insert(
@@ -195,7 +207,8 @@ void main() {
           final nova = await (b.select(
             b.notificacoesLembretes,
           )..where((t) => t.id.equals(idNovo))).getSingle();
-          expect(nova.assinaturaCriterios, isNull);
+          // Revisão nula = formato anterior: sempre obsoleta.
+          expect(nova.revisaoCriterios, isNull);
           await (b.delete(
             b.notificacoesLembretes,
           )..where((t) => t.id.equals(idNovo))).go();

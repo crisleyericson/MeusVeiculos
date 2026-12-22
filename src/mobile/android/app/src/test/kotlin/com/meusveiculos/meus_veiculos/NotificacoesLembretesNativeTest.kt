@@ -50,6 +50,70 @@ class NotificacoesLembretesNativeTest {
             .commit()
     }
 
+    /** Autoriza a revisão do lembrete no espelho nativo (equivale ao N2 do protocolo). */
+    private fun autorizar(escopo: String, lembreteId: String, revisao: Long = 1L): Boolean =
+        NotificacoesLembretesManager.autorizarRevisao(context, escopo, lembreteId, revisao)
+
+    private fun agendarT(
+        context: Context,
+        id: Int,
+        escopoConta: String,
+        geracaoSessao: Long,
+        lembreteId: String,
+        estagio: String,
+        dispararEmUtcMs: Long,
+        fusoIana: String,
+        dataAno: Int,
+        dataMes: Int,
+        dataDia: Int,
+        horaMinutos: Int,
+        revisao: Long = 1L,
+    ): Boolean {
+        autorizar(escopoConta, lembreteId, revisao)
+        return NotificacoesLembretesManager.agendar(
+            context = context,
+            id = id,
+            escopoConta = escopoConta,
+            geracaoSessao = geracaoSessao,
+            lembreteId = lembreteId,
+            estagio = estagio,
+            dispararEmUtcMs = dispararEmUtcMs,
+            fusoIana = fusoIana,
+            dataAno = dataAno,
+            dataMes = dataMes,
+            dataDia = dataDia,
+            horaMinutos = horaMinutos,
+            revisao = revisao,
+        )
+    }
+
+    private fun exibirAgoraDetalhadoT(
+        context: Context,
+        id: Int,
+        escopoConta: String,
+        geracaoSessao: Long,
+        lembreteId: String,
+        estagio: String,
+        revisao: Long = 1L,
+    ): NotificacoesLembretesManager.ResultadoExibicao {
+        autorizar(escopoConta, lembreteId, revisao)
+        return NotificacoesLembretesManager.exibirAgoraDetalhado(
+            context, id, escopoConta, geracaoSessao, lembreteId, estagio, revisao,
+        )
+    }
+
+    private fun exibirAgoraT(
+        context: Context,
+        id: Int,
+        escopoConta: String,
+        geracaoSessao: Long,
+        lembreteId: String,
+        estagio: String,
+        revisao: Long = 1L,
+    ): Boolean = exibirAgoraDetalhadoT(
+        context, id, escopoConta, geracaoSessao, lembreteId, estagio, revisao,
+    ) == NotificacoesLembretesManager.ResultadoExibicao.PUBLICADA
+
     @After
     fun tearDown() {
         NotificacoesLembretesManager.restaurarPlataformaPadrao()
@@ -154,6 +218,24 @@ class NotificacoesLembretesNativeTest {
             return base.agendarAlarme(context, registro)
         }
 
+        var falharAgendarRetentativa = false
+        var retentativasAgendadas = mutableListOf<Pair<Int, Int>>()
+        var notificacaoAtivaOverride: Boolean? = null
+        var falharPublicar = false
+
+        override fun agendarRetentativa(
+            context: Context,
+            registro: NotificacoesLembretesStore.RegistroAgendamento,
+            tentativa: Int,
+        ): Boolean {
+            if (falharAgendarRetentativa) throw SecurityException("falha simulada na retentativa")
+            retentativasAgendadas.add(registro.id to tentativa)
+            return base.agendarRetentativa(context, registro, tentativa)
+        }
+
+        override fun notificacaoAtiva(context: Context, id: Int): Boolean =
+            notificacaoAtivaOverride ?: base.notificacaoAtiva(context, id)
+
         override fun cancelarAlarme(context: Context, id: Int) {
             cancelamentosAlarmeChamados.add(id)
             if (falharCancelarAlarme) throw IllegalStateException("falha simulada ao cancelar alarme")
@@ -163,6 +245,7 @@ class NotificacoesLembretesNativeTest {
         override fun publicarNotificacaoGenerica(context: Context, id: Int): Boolean {
             aoPublicar?.invoke()
             publicacoesChamadas.incrementAndGet()
+            if (falharPublicar) return false
             return base.publicarNotificacaoGenerica(context, id)
         }
 
@@ -191,7 +274,7 @@ class NotificacoesLembretesNativeTest {
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         assertTrue(geracao > 0L)
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 10,
                 escopoConta = "contaA",
@@ -225,6 +308,7 @@ class NotificacoesLembretesNativeTest {
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, geracao)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-1")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "proximo")
+            putExtra(NotificacoesLembretesManager.EXTRA_REVISAO, 1L)
         }
         LembreteAlarmeReceiver().onReceive(context, intentAlarme)
         assertEquals(0, plat.publicacoesChamadas.get())
@@ -251,7 +335,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 21,
                 escopoConta = "contaA",
@@ -295,7 +379,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         plat.falharAgendarAlarme = true
-        val agendou = NotificacoesLembretesManager.agendar(
+        val agendou = agendarT(
             context = context,
             id = 33,
             escopoConta = "contaA",
@@ -321,7 +405,7 @@ class NotificacoesLembretesNativeTest {
         // Conta A agenda com ID 42 na geração 1.
         val g1 = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 42,
                 escopoConta = "contaA",
@@ -342,7 +426,7 @@ class NotificacoesLembretesNativeTest {
         val g2 = NotificacoesLembretesManager.ativarSessao(context, "contaB")
         assertTrue(g2 > g1)
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 42,
                 escopoConta = "contaB",
@@ -368,6 +452,7 @@ class NotificacoesLembretesNativeTest {
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, g1)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-A")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "proximo")
+            putExtra(NotificacoesLembretesManager.EXTRA_REVISAO, 1L)
         }
         LembreteAlarmeReceiver().onReceive(context, intentObsoleto)
 
@@ -389,7 +474,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 7,
                 escopoConta = "contaA",
@@ -412,6 +497,7 @@ class NotificacoesLembretesNativeTest {
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, geracao)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-7")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "proximo")
+            putExtra(NotificacoesLembretesManager.EXTRA_REVISAO, 1L)
         }
 
         // Primeiro disparo publica notificação estritamente genérica e grava entrega.
@@ -459,7 +545,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-A")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 55,
                 escopoConta = "escopo-opaco-A",
@@ -499,6 +585,7 @@ class NotificacoesLembretesNativeTest {
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, geracao)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-55")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "vencido")
+            putExtra(NotificacoesLembretesManager.EXTRA_REVISAO, 1L)
         }
 
         val tAlarme = Thread({ LembreteAlarmeReceiver().onReceive(context, intent) }, "t-alarme")
@@ -567,7 +654,7 @@ class NotificacoesLembretesNativeTest {
         plat.aoPublicar = null
         val publicacoesAntes = plat.publicacoesChamadas.get()
         LembreteAlarmeReceiver().onReceive(context, intent)
-        val exibiuImediato = NotificacoesLembretesManager.exibirAgora(
+        val exibiuImediato = exibirAgoraT(
             context = context,
             id = 56,
             escopoConta = "escopo-opaco-A",
@@ -589,7 +676,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-X")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 61,
                 escopoConta = "escopo-opaco-X",
@@ -605,7 +692,7 @@ class NotificacoesLembretesNativeTest {
             ),
         )
         assertTrue(
-            NotificacoesLembretesManager.exibirAgora(
+            exibirAgoraT(
                 context = context,
                 id = 62,
                 escopoConta = "escopo-opaco-X",
@@ -636,7 +723,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "contaA")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 81,
                 escopoConta = "contaA",
@@ -685,7 +772,7 @@ class NotificacoesLembretesNativeTest {
 
         val geracao = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-T")
         assertTrue(
-            NotificacoesLembretesManager.exibirAgora(
+            exibirAgoraT(
                 context = context,
                 id = 71,
                 escopoConta = "escopo-opaco-T",
@@ -726,7 +813,7 @@ class NotificacoesLembretesNativeTest {
 
         val gA = NotificacoesLembretesManager.ativarSessao(context, "escopo-opaco-A")
         assertTrue(
-            NotificacoesLembretesManager.agendar(
+            agendarT(
                 context = context,
                 id = 91,
                 escopoConta = "escopo-opaco-A",
@@ -762,6 +849,7 @@ class NotificacoesLembretesNativeTest {
             putExtra(NotificacoesLembretesManager.EXTRA_GERACAO, gA)
             putExtra(NotificacoesLembretesManager.EXTRA_LEMBRETE_ID, "lem-A")
             putExtra(NotificacoesLembretesManager.EXTRA_ESTAGIO, "proximo")
+            putExtra(NotificacoesLembretesManager.EXTRA_REVISAO, 1L)
         }
         LembreteAlarmeReceiver().onReceive(context, intentA)
         assertEquals(0, plat.publicacoesChamadas.get())
@@ -769,13 +857,13 @@ class NotificacoesLembretesNativeTest {
 
         // Tentativas com escopo A (ainda que com geração nova) também são recusadas.
         assertFalse(
-            NotificacoesLembretesManager.exibirAgora(
+            exibirAgoraT(
                 context, 92, "escopo-opaco-A", store.geracaoSessao, "lem-A2", "proximo",
             ),
         )
         // O novo escopo B opera normalmente.
         assertTrue(
-            NotificacoesLembretesManager.exibirAgora(
+            exibirAgoraT(
                 context, 93, "escopo-opaco-B", store.geracaoSessao, "lem-B", "proximo",
             ),
         )
@@ -789,32 +877,32 @@ class NotificacoesLembretesNativeTest {
         // Sessão inválida (geração incorreta) e id inválido não publicam.
         assertEquals(
             R.getValue("SESSAO_INVALIDA"),
-            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao + 1, "lem-d", "proximo"),
+            exibirAgoraDetalhadoT(context, 70, "escopo-det", geracao + 1, "lem-d", "proximo"),
         )
         assertEquals(
             R.getValue("FALHA"),
-            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 0, "escopo-det", geracao, "lem-d", "proximo"),
+            exibirAgoraDetalhadoT(context, 0, "escopo-det", geracao, "lem-d", "proximo"),
         )
 
         // Sem permissão de notificação: não registra emissão e permite nova tentativa.
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         assertEquals(
             R.getValue("SEM_PERMISSAO"),
-            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
+            exibirAgoraDetalhadoT(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
         )
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
         // Publicada; repetir o mesmo estágio é "já registrada" e não duplica.
         assertEquals(
             R.getValue("PUBLICADA"),
-            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
+            exibirAgoraDetalhadoT(context, 70, "escopo-det", geracao, "lem-d", "proximo"),
         )
         assertEquals(
             R.getValue("JA_REGISTRADA"),
-            NotificacoesLembretesManager.exibirAgoraDetalhado(context, 71, "escopo-det", geracao, "lem-d", "proximo"),
+            exibirAgoraDetalhadoT(context, 71, "escopo-det", geracao, "lem-d", "proximo"),
         )
         assertEquals(1, shadowOf(notificationManager).allNotifications.size)
         // A API booleana permanece equivalente a "publicada".
-        assertFalse(NotificacoesLembretesManager.exibirAgora(context, 72, "escopo-det", geracao, "lem-d", "proximo"))
+        assertFalse(exibirAgoraT(context, 72, "escopo-det", geracao, "lem-d", "proximo"))
     }
 }

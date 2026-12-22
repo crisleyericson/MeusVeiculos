@@ -20,7 +20,10 @@ void main() {
   setUp(() async {
     banco = BancoLocal.comExecutor(NativeDatabase.memory());
     veiculos = VeiculoRepositorioLocal(banco);
-    registros = RegistrosLocais(veiculos, agora: () => DateTime(2026, 12, 22, 10));
+    registros = RegistrosLocais(
+      veiculos,
+      agora: () => DateTime(2026, 12, 22, 10),
+    );
     lembretes = LembretesLocais(registros);
     veiculoId = await veiculos.cadastrar(
       CadastroVeiculo(
@@ -121,91 +124,97 @@ void main() {
     expect(await lembretes.listarConcluidos(veiculoId), hasLength(1));
   });
 
-  test('falha na criação do próximo recorrente reverte conclusão atomicamente', () async {
-    final id = await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(
-        titulo: 'Alinhamento',
-        dataAlvo: DateTime(2027, 1, 10),
-        recorrenciaDias: 90,
-      ),
-    );
-
-    await expectLater(
-      () => lembretes.concluir(
-        id,
-        DadosConclusaoLembrete(dataConclusao: DateTime(2027, 1, 10)),
-        antesDeInserirProximo: () => throw StateError('falha simulada'),
-      ),
-      throwsStateError,
-    );
-
-    final ativos = await lembretes.listarAtivos(veiculoId);
-    expect(ativos, hasLength(1));
-    expect(ativos.single.id, id);
-    expect(ativos.single.concluido, isFalse);
-    expect(await lembretes.listarConcluidos(veiculoId), isEmpty);
-  });
-
-  test('isola lembretes e vínculos de manutenção por veículo e conta', () async {
-    final outroVeiculo = await veiculos.cadastrar(
-      CadastroVeiculo(
-        apelido: 'Moto',
-        marca: 'Honda',
-        modelo: 'CB 300F',
-        ano: 2024,
-        placaNormalizada: 'DEF4G56',
-        odometroInicialKm: 5000,
-        dataLeituraInicial: DateTime(2026, 12, 20),
-      ),
-    );
-    final manutencoes = ManutencoesLocais(registros);
-    final mOutro = await manutencoes.salvar(
-      outroVeiculo,
-      DadosManutencao(
-        dataHora: DateTime(2026, 12, 22, 9),
-        km: 5100,
-        tipo: TipoManutencao.preventiva,
-        categoria: CategoriaManutencao.oleo,
-        totalCentavos: 10000,
-      ),
-    );
-
-    // Vínculo com manutenção de outro veículo é recusado.
-    await expectLater(
-      () => lembretes.salvar(
+  test(
+    'falha na criação do próximo recorrente reverte conclusão atomicamente',
+    () async {
+      final id = await lembretes.salvar(
         veiculoId,
         DadosLembrete(
-          titulo: 'Próximo óleo',
-          odometroAlvoKm: 25000,
-          manutencaoOrigemId: mOutro,
+          titulo: 'Alinhamento',
+          dataAlvo: DateTime(2027, 1, 10),
+          recorrenciaDias: 90,
         ),
-      ),
-      throwsA(isA<RegistroInvalido>()),
-    );
+      );
 
-    // Isolamento entre contas.
-    final idLocal = await lembretes.salvar(
-      veiculoId,
-      DadosLembrete(titulo: 'Seguro', dataAlvo: DateTime(2027, 5, 1)),
-    );
-    final outraContaVeiculos = VeiculoRepositorioLocal(
-      banco,
-      issuer: 'https://auth.exemplo',
-      subject: 'user-2',
-    );
-    final outraContaLembretes = LembretesLocais(
-      RegistrosLocais(outraContaVeiculos),
-    );
+      await expectLater(
+        () => lembretes.concluir(
+          id,
+          DadosConclusaoLembrete(dataConclusao: DateTime(2027, 1, 10)),
+          antesDeInserirProximo: () => throw StateError('falha simulada'),
+        ),
+        throwsStateError,
+      );
 
-    expect(await outraContaLembretes.buscarPorId(idLocal), isNull);
-    expect(await outraContaLembretes.listarTodosAtivos(), isEmpty);
-    await expectLater(
-      () => outraContaLembretes.concluir(
-        idLocal,
-        DadosConclusaoLembrete(dataConclusao: DateTime(2026, 12, 22)),
-      ),
-      throwsA(isA<RegistroInvalido>()),
-    );
-  });
+      final ativos = await lembretes.listarAtivos(veiculoId);
+      expect(ativos, hasLength(1));
+      expect(ativos.single.id, id);
+      expect(ativos.single.concluido, isFalse);
+      expect(await lembretes.listarConcluidos(veiculoId), isEmpty);
+    },
+  );
+
+  test(
+    'isola lembretes e vínculos de manutenção por veículo e conta',
+    () async {
+      final outroVeiculo = await veiculos.cadastrar(
+        CadastroVeiculo(
+          apelido: 'Moto',
+          marca: 'Honda',
+          modelo: 'CB 300F',
+          ano: 2024,
+          placaNormalizada: 'DEF4G56',
+          odometroInicialKm: 5000,
+          dataLeituraInicial: DateTime(2026, 12, 20),
+        ),
+      );
+      final manutencoes = ManutencoesLocais(registros);
+      final mOutro = await manutencoes.salvar(
+        outroVeiculo,
+        DadosManutencao(
+          dataHora: DateTime(2026, 12, 22, 9),
+          km: 5100,
+          tipo: TipoManutencao.preventiva,
+          categoria: CategoriaManutencao.oleo,
+          totalCentavos: 10000,
+        ),
+      );
+
+      // Vínculo com manutenção de outro veículo é recusado.
+      await expectLater(
+        () => lembretes.salvar(
+          veiculoId,
+          DadosLembrete(
+            titulo: 'Próximo óleo',
+            odometroAlvoKm: 25000,
+            manutencaoOrigemId: mOutro,
+          ),
+        ),
+        throwsA(isA<RegistroInvalido>()),
+      );
+
+      // Isolamento entre contas.
+      final idLocal = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Seguro', dataAlvo: DateTime(2027, 5, 1)),
+      );
+      final outraContaVeiculos = VeiculoRepositorioLocal(
+        banco,
+        issuer: 'https://auth.exemplo',
+        subject: 'user-2',
+      );
+      final outraContaLembretes = LembretesLocais(
+        RegistrosLocais(outraContaVeiculos),
+      );
+
+      expect(await outraContaLembretes.buscarPorId(idLocal), isNull);
+      expect(await outraContaLembretes.listarTodosAtivos(), isEmpty);
+      await expectLater(
+        () => outraContaLembretes.concluir(
+          idLocal,
+          DadosConclusaoLembrete(dataConclusao: DateTime(2026, 12, 22)),
+        ),
+        throwsA(isA<RegistroInvalido>()),
+      );
+    },
+  );
 }
