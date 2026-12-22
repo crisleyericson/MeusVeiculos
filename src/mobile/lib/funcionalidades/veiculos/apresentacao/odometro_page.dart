@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/formatacao/capitalizacao.dart';
+import '../../../nucleo/formatacao/limites_data.dart';
 
 import '../../../nucleo/visual/tema.dart';
 import '../dados/registros_locais.dart';
@@ -224,7 +225,7 @@ class _OdometroPageState extends State<OdometroPage> {
     final nova = await showDatePicker(
       context: context,
       initialDate: leitura.dataHora,
-      firstDate: DateTime(1990),
+      firstDate: primeiraDataPermitida,
       lastDate: DateTime.now(),
     );
     if (nova == null) return;

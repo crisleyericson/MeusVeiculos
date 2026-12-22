@@ -21,12 +21,14 @@ import '../../veiculos/dominio/registros.dart';
 import '../../veiculos/dominio/veiculo.dart';
 import '../../veiculos/dominio/veiculo_repositorio.dart';
 import '../dominio/historico.dart';
+import '../../relatorios/apresentacao/relatorios_page.dart';
 import 'categorias.dart';
 import 'linha_do_tempo.dart';
 
 const chaveInicioPage = Key('inicio_page');
 const chaveInicioSeletor = Key('inicio_seletor_veiculo');
 const chaveInicioBuscar = Key('inicio_buscar');
+const chaveInicioRelatorios = Key('inicio_relatorios');
 const chaveInicioCampoBusca = Key('inicio_campo_busca');
 const chaveInicioSemLancamentos = Key('inicio_sem_lancamentos');
 const chaveInicioSemVeiculo = Key('inicio_sem_veiculo');
@@ -394,6 +396,18 @@ class InicioPageState extends State<InicioPage> {
               if (!_buscando) _busca.clear();
             }),
             aoDigitar: () => setState(() {}),
+            aoAbrirRelatorios: v == null
+                ? null
+                : () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => RelatoriosPage(
+                        controlador: widget.controlador,
+                        registros: widget.registros,
+                        veiculoInicialId: v.id,
+                      ),
+                    ),
+                  ),
           ),
           Expanded(child: _corpo(v)),
         ],
@@ -517,6 +531,7 @@ class _Cabecalho extends StatelessWidget {
     required this.aoEscolher,
     required this.aoBuscar,
     required this.aoDigitar,
+    required this.aoAbrirRelatorios,
   });
 
   final Veiculo? veiculo;
@@ -525,6 +540,7 @@ class _Cabecalho extends StatelessWidget {
   final VoidCallback? aoEscolher;
   final VoidCallback aoBuscar;
   final VoidCallback aoDigitar;
+  final VoidCallback? aoAbrirRelatorios;
 
   String get _subtitulo {
     final v = veiculo;
@@ -625,6 +641,13 @@ class _Cabecalho extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
+                  IconButton.filledTonal(
+                    key: chaveInicioRelatorios,
+                    tooltip: 'Relatórios',
+                    onPressed: aoAbrirRelatorios,
+                    icon: const Icon(Icons.bar_chart),
+                  ),
+                  const SizedBox(width: 4),
                   IconButton.filledTonal(
                     key: chaveInicioBuscar,
                     tooltip: buscando ? 'Fechar busca' : 'Buscar no histórico',

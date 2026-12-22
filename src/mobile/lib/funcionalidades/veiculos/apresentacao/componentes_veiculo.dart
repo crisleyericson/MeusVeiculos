@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../nucleo/formatacao/limites_data.dart';
 import '../../../nucleo/visual/tema.dart';
 import '../dominio/marcas.dart';
 import '../dominio/registros.dart';
@@ -91,7 +92,7 @@ class CampoDataHora extends StatelessWidget {
     final data = await showDatePicker(
       context: context,
       initialDate: valor,
-      firstDate: DateTime(1990),
+      firstDate: primeiraDataPermitida,
       lastDate: DateTime.now(),
     );
     if (data == null) return;
