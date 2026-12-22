@@ -66,3 +66,11 @@ Corrigido: (1) restauração de backup validava a ordem do odômetro na ordem da
 - [x] 6.1 Achado no UAT: o total calculado (peças + mão de obra) era mantido com o cursor no fim; digitar nele concatenava dígitos (`200,00` + `20000` → `20.000.200,00`).
 - [x] 6.2 Correção: `CampoNumero.selecionarAoFocar`; o total seleciona todo o conteúdo ao ganhar o foco **somente enquanto é calculado** (`!_totalManual`). Total digitado, máscara, soma automática e demais campos inalterados. Testes de regressão em `manutencao_telas_test.dart` (3 novos; o primeiro falha sem a correção). Confirmado no aparelho (debug): total calculado `119,83` + dígito `5` → `0,05`; total já digitado `0,05` + `7` → `0,57`.
 - [x] 6.3 `flutter analyze` sem problemas; 304 testes passando; `openspec validate --strict` válido; build pessoal 1.4.0+6 regenerado.
+
+## Entrega e aceite (22/12/2026)
+
+- [x] 7.1 UAT aprovado pela pessoa responsável. Limitação aceita: a colagem pela área de transferência (passo 13) não pôde ser exercitada fisicamente via adb; permanece coberta por teste de widget (`mascara_formularios_test`).
+- [x] 7.2 Atualização do aplicativo pessoal para 1.4.0+6 concluída por cima da instalação existente, com backup validado antes e dados preservados.
+- [x] 7.3 Importação de histórico externo no aplicativo pessoal concluída com sucesso: prévia conferida (sem registros recusados), modo "manter existentes", registros preexistentes idênticos antes e depois, sem vínculos órfãos nem veículos duplicados, e backup definitivo no formato 3 validado com duas cópias. Nenhum dado pessoal é registrado neste repositório.
+- [x] 7.4 Pendências futuras aceitas nesta entrega: logotipos de Avelloz, Dafra e Haojue (hoje exibem a inicial; ver `assets/marcas/ORIGEM.md`).
+- [x] 7.5 Estratégia de testes alterada: o Samsung fica reservado ao aplicativo pessoal oficial; UAT e testes destrutivos passam a ser feitos em emulador (ver `AGENTS.md` e `docs/coordenacao.md`).

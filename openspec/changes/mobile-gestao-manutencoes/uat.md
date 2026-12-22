@@ -71,3 +71,7 @@ Dados: instalação limpa (desinstalar/instalar o `.debug`) restaurada com o bac
 | 17 | OK (execução anterior). Arquivo da 1.3.1 aceito (0 adicionados, 1 mantido) | — |
 | 18 | OK. Modo avião: manutenção salva e backup salvo; configuração restaurada | 18a–18c |
 | Fix | Total calculado seleciona tudo ao ganhar o foco: `119,83` + `5` → `0,05`; total já digitado não é selecionado (`0,05` + `7` → `0,57`) | FIX-a–FIX-d |
+
+## Aprovação (22/12/2026)
+
+UAT aprovado. Limitação aceita: a colagem física pela área de transferência (passo 13) não é automatizável via adb e segue coberta por teste de widget. O app pessoal foi atualizado para 1.4.0+6 e recebeu a importação de histórico externo com sucesso (integridade validada; detalhes e dados pessoais fora do repositório). A partir desta entrega, o UAT roda em emulador; o Samsung fica só com o app pessoal oficial.
