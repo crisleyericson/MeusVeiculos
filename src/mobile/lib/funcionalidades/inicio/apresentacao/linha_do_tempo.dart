@@ -83,7 +83,7 @@ class CabecalhoMes extends StatelessWidget {
         ),
       if (resumo.distanciaKm != null)
         _Indicador(
-          'Percorrido',
+          resumo.distanciaEstimada ? 'Percorrido (estimado)' : 'Percorrido',
           formatarOdometro(resumo.distanciaKm),
           corDistancia,
         ),
