@@ -68,6 +68,23 @@ class RegistrosLocais {
             ..orderBy(_veiculos.ordemLeituras()))
           .get();
 
+  /// Leitura de odômetro mais recente do veículo no escopo da conta aberta,
+  /// com ordenação canônica e `LIMIT 1`.
+  Future<int?> odometroAtual(String veiculoId) async {
+    final linha =
+        await (_banco.select(_banco.leiturasOdometro)
+              ..where(
+                (t) =>
+                    t.veiculoId.equals(veiculoId) &
+                    t.excluidoEm.isNull() &
+                    _veiculos.escopoDe(t.issuer, t.subject),
+              )
+              ..orderBy(_veiculos.ordemLeituras())
+              ..limit(1))
+            .getSingleOrNull();
+    return linha?.km;
+  }
+
   /// Da mais recente para a mais antiga.
   Future<List<Leitura>> listarLeituras(String veiculoId) async => [
     for (final l in await _leituras(veiculoId))

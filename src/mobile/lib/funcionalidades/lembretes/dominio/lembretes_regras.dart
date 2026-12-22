@@ -7,6 +7,14 @@ import 'lembretes.dart';
 /// Normaliza um [DateTime] para data civil local (meia-noite).
 DateTime dataCivil(DateTime data) => DateTime(data.year, data.month, data.day);
 
+/// Diferença em dias civis entre [alvo] e [base] (`alvo - base`), imune a
+/// transições de horário de verão (dias locais com 23h ou 25h).
+int diferencaDiasCivis(DateTime alvo, DateTime base) {
+  final alvoUtc = DateTime.utc(alvo.year, alvo.month, alvo.day);
+  final baseUtc = DateTime.utc(base.year, base.month, base.day);
+  return alvoUtc.difference(baseUtc).inDays;
+}
+
 /// Último dia válido do mês civil [mes] (1..12) em [ano], tratando anos bissextos.
 int ultimoDiaDoMes(int ano, int mes) => DateTime(ano, mes + 1, 0).day;
 
@@ -94,8 +102,7 @@ AvaliacaoLembrete avaliarLembrete(
   int? diasRestantes;
   StatusLembrete? statusData;
   if (lembrete.dataAlvo != null) {
-    final alvoCivil = dataCivil(lembrete.dataAlvo!);
-    diasRestantes = alvoCivil.difference(hojeCivil).inDays;
+    diasRestantes = diferencaDiasCivis(lembrete.dataAlvo!, hojeCivil);
     if (diasRestantes <= 0) {
       statusData = StatusLembrete.vencido;
     } else if (lembrete.antecedenciaDias != null &&

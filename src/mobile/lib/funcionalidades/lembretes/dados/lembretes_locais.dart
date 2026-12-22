@@ -166,10 +166,19 @@ class LembretesLocais {
     final titulo = dados.titulo.trim();
     final observacao = RegistrosLocais.textoOpcional(dados.observacao);
 
-    final mudouKm =
+    final novaAntecedenciaDias = dataAlvo != null
+        ? dados.antecedenciaDias
+        : null;
+    final novaAntecedenciaKm = dados.odometroAlvoKm != null
+        ? dados.antecedenciaKm
+        : null;
+    final mudouCriterios =
         anterior != null &&
-        (anterior.odometroAlvoKm != dados.odometroAlvoKm ||
-            anterior.antecedenciaKm != dados.antecedenciaKm);
+        (anterior.dataAlvo != dataAlvo ||
+            anterior.horaNotificacaoMinutos != dados.horaNotificacaoMinutos ||
+            anterior.antecedenciaDias != novaAntecedenciaDias ||
+            anterior.odometroAlvoKm != dados.odometroAlvoKm ||
+            anterior.antecedenciaKm != novaAntecedenciaKm);
 
     final campos = LembretesCompanion(
       titulo: Value(titulo),
@@ -177,18 +186,20 @@ class LembretesLocais {
       dataAlvo: Value(dataAlvo),
       horaNotificacaoMinutos: Value(dados.horaNotificacaoMinutos),
       odometroAlvoKm: Value(dados.odometroAlvoKm),
-      antecedenciaDias: Value(dataAlvo != null ? dados.antecedenciaDias : null),
-      antecedenciaKm: Value(
-        dados.odometroAlvoKm != null ? dados.antecedenciaKm : null,
-      ),
+      antecedenciaDias: Value(novaAntecedenciaDias),
+      antecedenciaKm: Value(novaAntecedenciaKm),
       recorrenciaDias: Value(dados.recorrenciaDias),
       recorrenciaMeses: Value(dados.recorrenciaMeses),
       recorrenciaKm: Value(dados.recorrenciaKm),
       categoriaManutencao: Value(dados.categoriaManutencao?.name),
       manutencaoOrigemId: Value(dados.manutencaoOrigemId),
       atualizadoEm: Value(agora),
-      notificadoProximoEm: mudouKm ? const Value(null) : const Value.absent(),
-      notificadoVencidoEm: mudouKm ? const Value(null) : const Value.absent(),
+      notificadoProximoEm: mudouCriterios
+          ? const Value(null)
+          : const Value.absent(),
+      notificadoVencidoEm: mudouCriterios
+          ? const Value(null)
+          : const Value.absent(),
     );
 
     if (id == null) {

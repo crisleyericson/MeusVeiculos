@@ -6251,6 +6251,704 @@ class LembretesCompanion extends UpdateCompanion<LembreteLinha> {
   }
 }
 
+class $NotificacoesLembretesTable extends NotificacoesLembretes
+    with TableInfo<$NotificacoesLembretesTable, NotificacaoLembreteLinha> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotificacoesLembretesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _escopoContaMeta = const VerificationMeta(
+    'escopoConta',
+  );
+  @override
+  late final GeneratedColumn<String> escopoConta = GeneratedColumn<String>(
+    'escopo_conta',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lembreteIdMeta = const VerificationMeta(
+    'lembreteId',
+  );
+  @override
+  late final GeneratedColumn<String> lembreteId = GeneratedColumn<String>(
+    'lembrete_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _criterioMeta = const VerificationMeta(
+    'criterio',
+  );
+  @override
+  late final GeneratedColumn<String> criterio = GeneratedColumn<String>(
+    'criterio',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _estagioMeta = const VerificationMeta(
+    'estagio',
+  );
+  @override
+  late final GeneratedColumn<String> estagio = GeneratedColumn<String>(
+    'estagio',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _agendadaParaMeta = const VerificationMeta(
+    'agendadaPara',
+  );
+  @override
+  late final GeneratedColumn<DateTime> agendadaPara = GeneratedColumn<DateTime>(
+    'agendada_para',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fusoHorarioMeta = const VerificationMeta(
+    'fusoHorario',
+  );
+  @override
+  late final GeneratedColumn<String> fusoHorario = GeneratedColumn<String>(
+    'fuso_horario',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _offsetMinutosMeta = const VerificationMeta(
+    'offsetMinutos',
+  );
+  @override
+  late final GeneratedColumn<int> offsetMinutos = GeneratedColumn<int>(
+    'offset_minutos',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tituloMeta = const VerificationMeta('titulo');
+  @override
+  late final GeneratedColumn<String> titulo = GeneratedColumn<String>(
+    'titulo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _corpoMeta = const VerificationMeta('corpo');
+  @override
+  late final GeneratedColumn<String> corpo = GeneratedColumn<String>(
+    'corpo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _entregueEmMeta = const VerificationMeta(
+    'entregueEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> entregueEm = GeneratedColumn<DateTime>(
+    'entregue_em',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    escopoConta,
+    lembreteId,
+    criterio,
+    estagio,
+    agendadaPara,
+    fusoHorario,
+    offsetMinutos,
+    titulo,
+    corpo,
+    entregueEm,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notificacoes_lembretes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotificacaoLembreteLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('escopo_conta')) {
+      context.handle(
+        _escopoContaMeta,
+        escopoConta.isAcceptableOrUnknown(
+          data['escopo_conta']!,
+          _escopoContaMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_escopoContaMeta);
+    }
+    if (data.containsKey('lembrete_id')) {
+      context.handle(
+        _lembreteIdMeta,
+        lembreteId.isAcceptableOrUnknown(data['lembrete_id']!, _lembreteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lembreteIdMeta);
+    }
+    if (data.containsKey('criterio')) {
+      context.handle(
+        _criterioMeta,
+        criterio.isAcceptableOrUnknown(data['criterio']!, _criterioMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_criterioMeta);
+    }
+    if (data.containsKey('estagio')) {
+      context.handle(
+        _estagioMeta,
+        estagio.isAcceptableOrUnknown(data['estagio']!, _estagioMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_estagioMeta);
+    }
+    if (data.containsKey('agendada_para')) {
+      context.handle(
+        _agendadaParaMeta,
+        agendadaPara.isAcceptableOrUnknown(
+          data['agendada_para']!,
+          _agendadaParaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fuso_horario')) {
+      context.handle(
+        _fusoHorarioMeta,
+        fusoHorario.isAcceptableOrUnknown(
+          data['fuso_horario']!,
+          _fusoHorarioMeta,
+        ),
+      );
+    }
+    if (data.containsKey('offset_minutos')) {
+      context.handle(
+        _offsetMinutosMeta,
+        offsetMinutos.isAcceptableOrUnknown(
+          data['offset_minutos']!,
+          _offsetMinutosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('titulo')) {
+      context.handle(
+        _tituloMeta,
+        titulo.isAcceptableOrUnknown(data['titulo']!, _tituloMeta),
+      );
+    }
+    if (data.containsKey('corpo')) {
+      context.handle(
+        _corpoMeta,
+        corpo.isAcceptableOrUnknown(data['corpo']!, _corpoMeta),
+      );
+    }
+    if (data.containsKey('entregue_em')) {
+      context.handle(
+        _entregueEmMeta,
+        entregueEm.isAcceptableOrUnknown(data['entregue_em']!, _entregueEmMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NotificacaoLembreteLinha map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotificacaoLembreteLinha(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      escopoConta: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}escopo_conta'],
+      )!,
+      lembreteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lembrete_id'],
+      )!,
+      criterio: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}criterio'],
+      )!,
+      estagio: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}estagio'],
+      )!,
+      agendadaPara: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}agendada_para'],
+      ),
+      fusoHorario: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fuso_horario'],
+      ),
+      offsetMinutos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}offset_minutos'],
+      ),
+      titulo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}titulo'],
+      ),
+      corpo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}corpo'],
+      ),
+      entregueEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}entregue_em'],
+      ),
+    );
+  }
+
+  @override
+  $NotificacoesLembretesTable createAlias(String alias) {
+    return $NotificacoesLembretesTable(attachedDatabase, alias);
+  }
+}
+
+class NotificacaoLembreteLinha extends DataClass
+    implements Insertable<NotificacaoLembreteLinha> {
+  /// ID único persistente gerado pelo SQLite (`INTEGER PRIMARY KEY AUTOINCREMENT`).
+  final int id;
+
+  /// Chave de escopo de conta (`''` para garagem local; `'$issuer\u001f$subject'` para conta).
+  final String escopoConta;
+  final String lembreteId;
+
+  /// Critério que originou a notificação: `'data'` ou `'odometro'`.
+  final String criterio;
+
+  /// Estágio do aviso: `'proximo'` ou `'vencido'`.
+  final String estagio;
+
+  /// Instante agendado (para critério `'data'`; nulo para disparo imediato por odômetro).
+  final DateTime? agendadaPara;
+
+  /// Identificador IANA usado ao agendar (ex.: `'America/Sao_Paulo'`).
+  final String? fusoHorario;
+
+  /// Offset UTC em minutos no momento do agendamento (detecta mudança de relógio/DST).
+  final int? offsetMinutos;
+
+  /// Título e corpo agendados para detectar edição sem reagendar o que não mudou.
+  final String? titulo;
+  final String? corpo;
+
+  /// Preenchido quando entregue imediatamente por odômetro ou já disparado.
+  final DateTime? entregueEm;
+  const NotificacaoLembreteLinha({
+    required this.id,
+    required this.escopoConta,
+    required this.lembreteId,
+    required this.criterio,
+    required this.estagio,
+    this.agendadaPara,
+    this.fusoHorario,
+    this.offsetMinutos,
+    this.titulo,
+    this.corpo,
+    this.entregueEm,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['escopo_conta'] = Variable<String>(escopoConta);
+    map['lembrete_id'] = Variable<String>(lembreteId);
+    map['criterio'] = Variable<String>(criterio);
+    map['estagio'] = Variable<String>(estagio);
+    if (!nullToAbsent || agendadaPara != null) {
+      map['agendada_para'] = Variable<DateTime>(agendadaPara);
+    }
+    if (!nullToAbsent || fusoHorario != null) {
+      map['fuso_horario'] = Variable<String>(fusoHorario);
+    }
+    if (!nullToAbsent || offsetMinutos != null) {
+      map['offset_minutos'] = Variable<int>(offsetMinutos);
+    }
+    if (!nullToAbsent || titulo != null) {
+      map['titulo'] = Variable<String>(titulo);
+    }
+    if (!nullToAbsent || corpo != null) {
+      map['corpo'] = Variable<String>(corpo);
+    }
+    if (!nullToAbsent || entregueEm != null) {
+      map['entregue_em'] = Variable<DateTime>(entregueEm);
+    }
+    return map;
+  }
+
+  NotificacoesLembretesCompanion toCompanion(bool nullToAbsent) {
+    return NotificacoesLembretesCompanion(
+      id: Value(id),
+      escopoConta: Value(escopoConta),
+      lembreteId: Value(lembreteId),
+      criterio: Value(criterio),
+      estagio: Value(estagio),
+      agendadaPara: agendadaPara == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agendadaPara),
+      fusoHorario: fusoHorario == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fusoHorario),
+      offsetMinutos: offsetMinutos == null && nullToAbsent
+          ? const Value.absent()
+          : Value(offsetMinutos),
+      titulo: titulo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(titulo),
+      corpo: corpo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(corpo),
+      entregueEm: entregueEm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entregueEm),
+    );
+  }
+
+  factory NotificacaoLembreteLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotificacaoLembreteLinha(
+      id: serializer.fromJson<int>(json['id']),
+      escopoConta: serializer.fromJson<String>(json['escopoConta']),
+      lembreteId: serializer.fromJson<String>(json['lembreteId']),
+      criterio: serializer.fromJson<String>(json['criterio']),
+      estagio: serializer.fromJson<String>(json['estagio']),
+      agendadaPara: serializer.fromJson<DateTime?>(json['agendadaPara']),
+      fusoHorario: serializer.fromJson<String?>(json['fusoHorario']),
+      offsetMinutos: serializer.fromJson<int?>(json['offsetMinutos']),
+      titulo: serializer.fromJson<String?>(json['titulo']),
+      corpo: serializer.fromJson<String?>(json['corpo']),
+      entregueEm: serializer.fromJson<DateTime?>(json['entregueEm']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'escopoConta': serializer.toJson<String>(escopoConta),
+      'lembreteId': serializer.toJson<String>(lembreteId),
+      'criterio': serializer.toJson<String>(criterio),
+      'estagio': serializer.toJson<String>(estagio),
+      'agendadaPara': serializer.toJson<DateTime?>(agendadaPara),
+      'fusoHorario': serializer.toJson<String?>(fusoHorario),
+      'offsetMinutos': serializer.toJson<int?>(offsetMinutos),
+      'titulo': serializer.toJson<String?>(titulo),
+      'corpo': serializer.toJson<String?>(corpo),
+      'entregueEm': serializer.toJson<DateTime?>(entregueEm),
+    };
+  }
+
+  NotificacaoLembreteLinha copyWith({
+    int? id,
+    String? escopoConta,
+    String? lembreteId,
+    String? criterio,
+    String? estagio,
+    Value<DateTime?> agendadaPara = const Value.absent(),
+    Value<String?> fusoHorario = const Value.absent(),
+    Value<int?> offsetMinutos = const Value.absent(),
+    Value<String?> titulo = const Value.absent(),
+    Value<String?> corpo = const Value.absent(),
+    Value<DateTime?> entregueEm = const Value.absent(),
+  }) => NotificacaoLembreteLinha(
+    id: id ?? this.id,
+    escopoConta: escopoConta ?? this.escopoConta,
+    lembreteId: lembreteId ?? this.lembreteId,
+    criterio: criterio ?? this.criterio,
+    estagio: estagio ?? this.estagio,
+    agendadaPara: agendadaPara.present ? agendadaPara.value : this.agendadaPara,
+    fusoHorario: fusoHorario.present ? fusoHorario.value : this.fusoHorario,
+    offsetMinutos: offsetMinutos.present
+        ? offsetMinutos.value
+        : this.offsetMinutos,
+    titulo: titulo.present ? titulo.value : this.titulo,
+    corpo: corpo.present ? corpo.value : this.corpo,
+    entregueEm: entregueEm.present ? entregueEm.value : this.entregueEm,
+  );
+  NotificacaoLembreteLinha copyWithCompanion(
+    NotificacoesLembretesCompanion data,
+  ) {
+    return NotificacaoLembreteLinha(
+      id: data.id.present ? data.id.value : this.id,
+      escopoConta: data.escopoConta.present
+          ? data.escopoConta.value
+          : this.escopoConta,
+      lembreteId: data.lembreteId.present
+          ? data.lembreteId.value
+          : this.lembreteId,
+      criterio: data.criterio.present ? data.criterio.value : this.criterio,
+      estagio: data.estagio.present ? data.estagio.value : this.estagio,
+      agendadaPara: data.agendadaPara.present
+          ? data.agendadaPara.value
+          : this.agendadaPara,
+      fusoHorario: data.fusoHorario.present
+          ? data.fusoHorario.value
+          : this.fusoHorario,
+      offsetMinutos: data.offsetMinutos.present
+          ? data.offsetMinutos.value
+          : this.offsetMinutos,
+      titulo: data.titulo.present ? data.titulo.value : this.titulo,
+      corpo: data.corpo.present ? data.corpo.value : this.corpo,
+      entregueEm: data.entregueEm.present
+          ? data.entregueEm.value
+          : this.entregueEm,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificacaoLembreteLinha(')
+          ..write('id: $id, ')
+          ..write('escopoConta: $escopoConta, ')
+          ..write('lembreteId: $lembreteId, ')
+          ..write('criterio: $criterio, ')
+          ..write('estagio: $estagio, ')
+          ..write('agendadaPara: $agendadaPara, ')
+          ..write('fusoHorario: $fusoHorario, ')
+          ..write('offsetMinutos: $offsetMinutos, ')
+          ..write('titulo: $titulo, ')
+          ..write('corpo: $corpo, ')
+          ..write('entregueEm: $entregueEm')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    escopoConta,
+    lembreteId,
+    criterio,
+    estagio,
+    agendadaPara,
+    fusoHorario,
+    offsetMinutos,
+    titulo,
+    corpo,
+    entregueEm,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotificacaoLembreteLinha &&
+          other.id == this.id &&
+          other.escopoConta == this.escopoConta &&
+          other.lembreteId == this.lembreteId &&
+          other.criterio == this.criterio &&
+          other.estagio == this.estagio &&
+          other.agendadaPara == this.agendadaPara &&
+          other.fusoHorario == this.fusoHorario &&
+          other.offsetMinutos == this.offsetMinutos &&
+          other.titulo == this.titulo &&
+          other.corpo == this.corpo &&
+          other.entregueEm == this.entregueEm);
+}
+
+class NotificacoesLembretesCompanion
+    extends UpdateCompanion<NotificacaoLembreteLinha> {
+  final Value<int> id;
+  final Value<String> escopoConta;
+  final Value<String> lembreteId;
+  final Value<String> criterio;
+  final Value<String> estagio;
+  final Value<DateTime?> agendadaPara;
+  final Value<String?> fusoHorario;
+  final Value<int?> offsetMinutos;
+  final Value<String?> titulo;
+  final Value<String?> corpo;
+  final Value<DateTime?> entregueEm;
+  const NotificacoesLembretesCompanion({
+    this.id = const Value.absent(),
+    this.escopoConta = const Value.absent(),
+    this.lembreteId = const Value.absent(),
+    this.criterio = const Value.absent(),
+    this.estagio = const Value.absent(),
+    this.agendadaPara = const Value.absent(),
+    this.fusoHorario = const Value.absent(),
+    this.offsetMinutos = const Value.absent(),
+    this.titulo = const Value.absent(),
+    this.corpo = const Value.absent(),
+    this.entregueEm = const Value.absent(),
+  });
+  NotificacoesLembretesCompanion.insert({
+    this.id = const Value.absent(),
+    required String escopoConta,
+    required String lembreteId,
+    required String criterio,
+    required String estagio,
+    this.agendadaPara = const Value.absent(),
+    this.fusoHorario = const Value.absent(),
+    this.offsetMinutos = const Value.absent(),
+    this.titulo = const Value.absent(),
+    this.corpo = const Value.absent(),
+    this.entregueEm = const Value.absent(),
+  }) : escopoConta = Value(escopoConta),
+       lembreteId = Value(lembreteId),
+       criterio = Value(criterio),
+       estagio = Value(estagio);
+  static Insertable<NotificacaoLembreteLinha> custom({
+    Expression<int>? id,
+    Expression<String>? escopoConta,
+    Expression<String>? lembreteId,
+    Expression<String>? criterio,
+    Expression<String>? estagio,
+    Expression<DateTime>? agendadaPara,
+    Expression<String>? fusoHorario,
+    Expression<int>? offsetMinutos,
+    Expression<String>? titulo,
+    Expression<String>? corpo,
+    Expression<DateTime>? entregueEm,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (escopoConta != null) 'escopo_conta': escopoConta,
+      if (lembreteId != null) 'lembrete_id': lembreteId,
+      if (criterio != null) 'criterio': criterio,
+      if (estagio != null) 'estagio': estagio,
+      if (agendadaPara != null) 'agendada_para': agendadaPara,
+      if (fusoHorario != null) 'fuso_horario': fusoHorario,
+      if (offsetMinutos != null) 'offset_minutos': offsetMinutos,
+      if (titulo != null) 'titulo': titulo,
+      if (corpo != null) 'corpo': corpo,
+      if (entregueEm != null) 'entregue_em': entregueEm,
+    });
+  }
+
+  NotificacoesLembretesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? escopoConta,
+    Value<String>? lembreteId,
+    Value<String>? criterio,
+    Value<String>? estagio,
+    Value<DateTime?>? agendadaPara,
+    Value<String?>? fusoHorario,
+    Value<int?>? offsetMinutos,
+    Value<String?>? titulo,
+    Value<String?>? corpo,
+    Value<DateTime?>? entregueEm,
+  }) {
+    return NotificacoesLembretesCompanion(
+      id: id ?? this.id,
+      escopoConta: escopoConta ?? this.escopoConta,
+      lembreteId: lembreteId ?? this.lembreteId,
+      criterio: criterio ?? this.criterio,
+      estagio: estagio ?? this.estagio,
+      agendadaPara: agendadaPara ?? this.agendadaPara,
+      fusoHorario: fusoHorario ?? this.fusoHorario,
+      offsetMinutos: offsetMinutos ?? this.offsetMinutos,
+      titulo: titulo ?? this.titulo,
+      corpo: corpo ?? this.corpo,
+      entregueEm: entregueEm ?? this.entregueEm,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (escopoConta.present) {
+      map['escopo_conta'] = Variable<String>(escopoConta.value);
+    }
+    if (lembreteId.present) {
+      map['lembrete_id'] = Variable<String>(lembreteId.value);
+    }
+    if (criterio.present) {
+      map['criterio'] = Variable<String>(criterio.value);
+    }
+    if (estagio.present) {
+      map['estagio'] = Variable<String>(estagio.value);
+    }
+    if (agendadaPara.present) {
+      map['agendada_para'] = Variable<DateTime>(agendadaPara.value);
+    }
+    if (fusoHorario.present) {
+      map['fuso_horario'] = Variable<String>(fusoHorario.value);
+    }
+    if (offsetMinutos.present) {
+      map['offset_minutos'] = Variable<int>(offsetMinutos.value);
+    }
+    if (titulo.present) {
+      map['titulo'] = Variable<String>(titulo.value);
+    }
+    if (corpo.present) {
+      map['corpo'] = Variable<String>(corpo.value);
+    }
+    if (entregueEm.present) {
+      map['entregue_em'] = Variable<DateTime>(entregueEm.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificacoesLembretesCompanion(')
+          ..write('id: $id, ')
+          ..write('escopoConta: $escopoConta, ')
+          ..write('lembreteId: $lembreteId, ')
+          ..write('criterio: $criterio, ')
+          ..write('estagio: $estagio, ')
+          ..write('agendadaPara: $agendadaPara, ')
+          ..write('fusoHorario: $fusoHorario, ')
+          ..write('offsetMinutos: $offsetMinutos, ')
+          ..write('titulo: $titulo, ')
+          ..write('corpo: $corpo, ')
+          ..write('entregueEm: $entregueEm')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BancoLocal extends GeneratedDatabase {
   _$BancoLocal(QueryExecutor e) : super(e);
   $BancoLocalManager get managers => $BancoLocalManager(this);
@@ -6264,6 +6962,8 @@ abstract class _$BancoLocal extends GeneratedDatabase {
   late final $PostosTable postos = $PostosTable(this);
   late final $ManutencoesTable manutencoes = $ManutencoesTable(this);
   late final $LembretesTable lembretes = $LembretesTable(this);
+  late final $NotificacoesLembretesTable notificacoesLembretes =
+      $NotificacoesLembretesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6276,6 +6976,7 @@ abstract class _$BancoLocal extends GeneratedDatabase {
     postos,
     manutencoes,
     lembretes,
+    notificacoesLembretes,
   ];
 }
 
@@ -9175,6 +9876,357 @@ typedef $$LembretesTableProcessedTableManager =
       LembreteLinha,
       PrefetchHooks Function()
     >;
+typedef $$NotificacoesLembretesTableCreateCompanionBuilder =
+    NotificacoesLembretesCompanion Function({
+      Value<int> id,
+      required String escopoConta,
+      required String lembreteId,
+      required String criterio,
+      required String estagio,
+      Value<DateTime?> agendadaPara,
+      Value<String?> fusoHorario,
+      Value<int?> offsetMinutos,
+      Value<String?> titulo,
+      Value<String?> corpo,
+      Value<DateTime?> entregueEm,
+    });
+typedef $$NotificacoesLembretesTableUpdateCompanionBuilder =
+    NotificacoesLembretesCompanion Function({
+      Value<int> id,
+      Value<String> escopoConta,
+      Value<String> lembreteId,
+      Value<String> criterio,
+      Value<String> estagio,
+      Value<DateTime?> agendadaPara,
+      Value<String?> fusoHorario,
+      Value<int?> offsetMinutos,
+      Value<String?> titulo,
+      Value<String?> corpo,
+      Value<DateTime?> entregueEm,
+    });
+
+class $$NotificacoesLembretesTableFilterComposer
+    extends Composer<_$BancoLocal, $NotificacoesLembretesTable> {
+  $$NotificacoesLembretesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lembreteId => $composableBuilder(
+    column: $table.lembreteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get criterio => $composableBuilder(
+    column: $table.criterio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get estagio => $composableBuilder(
+    column: $table.estagio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get agendadaPara => $composableBuilder(
+    column: $table.agendadaPara,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fusoHorario => $composableBuilder(
+    column: $table.fusoHorario,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get offsetMinutos => $composableBuilder(
+    column: $table.offsetMinutos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get titulo => $composableBuilder(
+    column: $table.titulo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get corpo => $composableBuilder(
+    column: $table.corpo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get entregueEm => $composableBuilder(
+    column: $table.entregueEm,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$NotificacoesLembretesTableOrderingComposer
+    extends Composer<_$BancoLocal, $NotificacoesLembretesTable> {
+  $$NotificacoesLembretesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lembreteId => $composableBuilder(
+    column: $table.lembreteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get criterio => $composableBuilder(
+    column: $table.criterio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get estagio => $composableBuilder(
+    column: $table.estagio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get agendadaPara => $composableBuilder(
+    column: $table.agendadaPara,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fusoHorario => $composableBuilder(
+    column: $table.fusoHorario,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get offsetMinutos => $composableBuilder(
+    column: $table.offsetMinutos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get titulo => $composableBuilder(
+    column: $table.titulo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get corpo => $composableBuilder(
+    column: $table.corpo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get entregueEm => $composableBuilder(
+    column: $table.entregueEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$NotificacoesLembretesTableAnnotationComposer
+    extends Composer<_$BancoLocal, $NotificacoesLembretesTable> {
+  $$NotificacoesLembretesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lembreteId => $composableBuilder(
+    column: $table.lembreteId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get criterio =>
+      $composableBuilder(column: $table.criterio, builder: (column) => column);
+
+  GeneratedColumn<String> get estagio =>
+      $composableBuilder(column: $table.estagio, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get agendadaPara => $composableBuilder(
+    column: $table.agendadaPara,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fusoHorario => $composableBuilder(
+    column: $table.fusoHorario,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get offsetMinutos => $composableBuilder(
+    column: $table.offsetMinutos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get titulo =>
+      $composableBuilder(column: $table.titulo, builder: (column) => column);
+
+  GeneratedColumn<String> get corpo =>
+      $composableBuilder(column: $table.corpo, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get entregueEm => $composableBuilder(
+    column: $table.entregueEm,
+    builder: (column) => column,
+  );
+}
+
+class $$NotificacoesLembretesTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $NotificacoesLembretesTable,
+          NotificacaoLembreteLinha,
+          $$NotificacoesLembretesTableFilterComposer,
+          $$NotificacoesLembretesTableOrderingComposer,
+          $$NotificacoesLembretesTableAnnotationComposer,
+          $$NotificacoesLembretesTableCreateCompanionBuilder,
+          $$NotificacoesLembretesTableUpdateCompanionBuilder,
+          (
+            NotificacaoLembreteLinha,
+            BaseReferences<
+              _$BancoLocal,
+              $NotificacoesLembretesTable,
+              NotificacaoLembreteLinha
+            >,
+          ),
+          NotificacaoLembreteLinha,
+          PrefetchHooks Function()
+        > {
+  $$NotificacoesLembretesTableTableManager(
+    _$BancoLocal db,
+    $NotificacoesLembretesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotificacoesLembretesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$NotificacoesLembretesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$NotificacoesLembretesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> escopoConta = const Value.absent(),
+                Value<String> lembreteId = const Value.absent(),
+                Value<String> criterio = const Value.absent(),
+                Value<String> estagio = const Value.absent(),
+                Value<DateTime?> agendadaPara = const Value.absent(),
+                Value<String?> fusoHorario = const Value.absent(),
+                Value<int?> offsetMinutos = const Value.absent(),
+                Value<String?> titulo = const Value.absent(),
+                Value<String?> corpo = const Value.absent(),
+                Value<DateTime?> entregueEm = const Value.absent(),
+              }) => NotificacoesLembretesCompanion(
+                id: id,
+                escopoConta: escopoConta,
+                lembreteId: lembreteId,
+                criterio: criterio,
+                estagio: estagio,
+                agendadaPara: agendadaPara,
+                fusoHorario: fusoHorario,
+                offsetMinutos: offsetMinutos,
+                titulo: titulo,
+                corpo: corpo,
+                entregueEm: entregueEm,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String escopoConta,
+                required String lembreteId,
+                required String criterio,
+                required String estagio,
+                Value<DateTime?> agendadaPara = const Value.absent(),
+                Value<String?> fusoHorario = const Value.absent(),
+                Value<int?> offsetMinutos = const Value.absent(),
+                Value<String?> titulo = const Value.absent(),
+                Value<String?> corpo = const Value.absent(),
+                Value<DateTime?> entregueEm = const Value.absent(),
+              }) => NotificacoesLembretesCompanion.insert(
+                id: id,
+                escopoConta: escopoConta,
+                lembreteId: lembreteId,
+                criterio: criterio,
+                estagio: estagio,
+                agendadaPara: agendadaPara,
+                fusoHorario: fusoHorario,
+                offsetMinutos: offsetMinutos,
+                titulo: titulo,
+                corpo: corpo,
+                entregueEm: entregueEm,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $NotificacoesLembretesTable,
+                    NotificacaoLembreteLinha
+                  >(table),
+                  BaseReferences<
+                    _$BancoLocal,
+                    $NotificacoesLembretesTable,
+                    NotificacaoLembreteLinha
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$NotificacoesLembretesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $NotificacoesLembretesTable,
+      NotificacaoLembreteLinha,
+      $$NotificacoesLembretesTableFilterComposer,
+      $$NotificacoesLembretesTableOrderingComposer,
+      $$NotificacoesLembretesTableAnnotationComposer,
+      $$NotificacoesLembretesTableCreateCompanionBuilder,
+      $$NotificacoesLembretesTableUpdateCompanionBuilder,
+      (
+        NotificacaoLembreteLinha,
+        BaseReferences<
+          _$BancoLocal,
+          $NotificacoesLembretesTable,
+          NotificacaoLembreteLinha
+        >,
+      ),
+      NotificacaoLembreteLinha,
+      PrefetchHooks Function()
+    >;
 
 class $BancoLocalManager {
   final _$BancoLocal _db;
@@ -9193,4 +10245,6 @@ class $BancoLocalManager {
       $$ManutencoesTableTableManager(_db, _db.manutencoes);
   $$LembretesTableTableManager get lembretes =>
       $$LembretesTableTableManager(_db, _db.lembretes);
+  $$NotificacoesLembretesTableTableManager get notificacoesLembretes =>
+      $$NotificacoesLembretesTableTableManager(_db, _db.notificacoesLembretes);
 }

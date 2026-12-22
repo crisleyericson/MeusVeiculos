@@ -13,6 +13,7 @@ import '../../veiculos/dominio/veiculo.dart';
 import '../dados/lembretes_locais.dart';
 import '../dados/notificacoes_lembretes.dart';
 import '../dominio/lembretes.dart';
+import 'escopo_notificacoes.dart';
 
 /// Formulário de criação e edição de lembrete/vencimento (L1, L2, L3, L4).
 class CadastroLembretePage extends StatefulWidget {
@@ -196,6 +197,7 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
     final locais = LembretesLocais(widget.registros);
     final notificacoes =
         widget.notificacoes ??
+        EscopoNotificacoesLembretes.talvezDe(context) ??
         ServicoNotificacoesLembretes(locais, AgendadorNotificacoesAndroid());
 
     try {
@@ -235,7 +237,13 @@ class _CadastroLembretePageState extends State<CadastroLembretePage> {
           );
         }
       }
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) {
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context, true);
+          return;
+        }
+        setState(() => _salvando = false);
+      }
       return;
     } on RegistroInvalido catch (e) {
       _erro = e.mensagem;

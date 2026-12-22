@@ -48,6 +48,7 @@ QueryExecutor _abrirConexaoLocal() {
     Postos,
     Manutencoes,
     Lembretes,
+    NotificacoesLembretes,
   ],
 )
 class BancoLocal extends _$BancoLocal {
@@ -67,6 +68,14 @@ class BancoLocal extends _$BancoLocal {
       'CREATE UNIQUE INDEX IF NOT EXISTS lembretes_origem_unica '
       'ON lembretes (lembrete_origem_id) '
       'WHERE lembrete_origem_id IS NOT NULL AND excluido_em IS NULL',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS notificacoes_lembretes_chave_unica '
+      'ON notificacoes_lembretes (escopo_conta, lembrete_id, criterio, estagio)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS notificacoes_lembretes_escopo_idx '
+      'ON notificacoes_lembretes (escopo_conta)',
     );
   }
 
@@ -136,6 +145,7 @@ class BancoLocal extends _$BancoLocal {
         if (from < 6) await m.createTable(manutencoes);
         if (from < 7) {
           await m.createTable(lembretes);
+          await m.createTable(notificacoesLembretes);
           await _indicesLembretes();
         }
       });

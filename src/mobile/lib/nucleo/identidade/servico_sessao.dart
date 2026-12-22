@@ -20,6 +20,7 @@ class ServicoSessao {
     ArmazenamentoTokens? armazenamento,
     this.apiUrl,
     http.Client? clienteHttp,
+    this.aoEncerrarSessao,
   }) : _ambiente = ambiente ?? ConfiguracaoAmbiente.desenvolvimento,
        _appAuth = appAuth ?? const FlutterAppAuth(),
        _armazenamento = armazenamento ?? const ArmazenamentoTokens(),
@@ -30,6 +31,7 @@ class ServicoSessao {
   final ArmazenamentoTokens _armazenamento;
   final Uri? apiUrl;
   final http.Client _clienteHttp;
+  final Future<void> Function(Identidade? anterior)? aoEncerrarSessao;
 
   ConfiguracaoAmbiente get ambiente => _ambiente;
 
@@ -269,10 +271,16 @@ class ServicoSessao {
   }
 
   Future<void> _expirar() async {
+    final anterior = _identidade;
     ++_geracao;
     _identidade = null;
     _atualizarEstado(EstadoSessao.expirado);
     await _serializar(_armazenamento.limpar);
+    try {
+      await aoEncerrarSessao?.call(anterior);
+    } catch (_) {
+      // Falha na limpeza externa (ex.: notificações) nunca reverte expiração.
+    }
   }
 
   /// Logout explícito: limpa tokens locais e retorna ao estado anônimo sem apagar dados da garagem.
@@ -286,6 +294,7 @@ class ServicoSessao {
             .catchError((Object _) => false);
       }
     }
+    final anterior = _identidade;
     ++_geracao;
     _identidade = null;
     _atualizarEstado(EstadoSessao.anonimo);
@@ -299,6 +308,11 @@ class ServicoSessao {
         await _armazenamento.limpar();
       }
     });
+    try {
+      await aoEncerrarSessao?.call(anterior);
+    } catch (_) {
+      // Falha na limpeza externa (ex.: notificações) nunca mantém sessão ativa.
+    }
     final api = apiUrl;
     if (api == null ||
         api.scheme != 'https' ||

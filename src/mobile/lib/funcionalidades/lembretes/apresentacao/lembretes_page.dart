@@ -13,6 +13,7 @@ import '../dominio/lembretes.dart';
 import '../dominio/lembretes_regras.dart';
 import 'cadastro_lembrete_page.dart';
 import 'conclusao_lembrete_dialog.dart';
+import 'escopo_notificacoes.dart';
 
 const corStatusProximo = Color(0xFFF59E0B);
 
@@ -38,9 +39,14 @@ class LembretesPage extends StatefulWidget {
 
 class _LembretesPageState extends State<LembretesPage> {
   late final LembretesLocais _locais = LembretesLocais(widget.registros);
-  late final ServicoNotificacoesLembretes _notificacoes =
+  ServicoNotificacoesLembretes? _notificacoesFallback;
+  ServicoNotificacoesLembretes get _notificacoes =>
       widget.notificacoes ??
-      ServicoNotificacoesLembretes(_locais, AgendadorNotificacoesAndroid());
+      EscopoNotificacoesLembretes.talvezDe(context) ??
+      (_notificacoesFallback ??= ServicoNotificacoesLembretes(
+        _locais,
+        AgendadorNotificacoesAndroid(),
+      ));
 
   bool _carregando = true;
   bool _verConcluidos = false;
@@ -63,8 +69,9 @@ class _LembretesPageState extends State<LembretesPage> {
 
   Future<void> _carregar() async {
     try {
-      final leituras = await widget.registros.listarLeituras(widget.veiculo.id);
-      final odometro = leituras.firstOrNull?.km ?? widget.veiculo.odometroAtualKm;
+      final odometro =
+          await widget.registros.odometroAtual(widget.veiculo.id) ??
+          widget.veiculo.odometroAtualKm;
       final ativos = await _locais.listarAtivos(widget.veiculo.id);
       final concluidos = await _locais.listarConcluidos(widget.veiculo.id);
       final hoje = (widget.agora ?? DateTime.now)();

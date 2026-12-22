@@ -66,3 +66,41 @@ class Lembretes extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Alocação persistente de identificadores de notificações locais (schema 7).
+/// Estado estritamente local do dispositivo (não exportado em backup):
+/// garante unicidade de ID positivo por `(conta, lembrete, critério, estágio)`
+/// e permite reconciliação individual sem `cancelAll` indiscriminado.
+@DataClassName('NotificacaoLembreteLinha')
+class NotificacoesLembretes extends Table {
+  /// ID único persistente gerado pelo SQLite (`INTEGER PRIMARY KEY AUTOINCREMENT`).
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Chave de escopo de conta (`''` para garagem local; `'$issuer\u001f$subject'` para conta).
+  TextColumn get escopoConta => text()();
+
+  TextColumn get lembreteId => text()();
+
+  /// Critério que originou a notificação: `'data'` ou `'odometro'`.
+  TextColumn get criterio => text()();
+
+  /// Estágio do aviso: `'proximo'` ou `'vencido'`.
+  TextColumn get estagio => text()();
+
+  /// Instante agendado (para critério `'data'`; nulo para disparo imediato por odômetro).
+  DateTimeColumn get agendadaPara => dateTime().nullable()();
+
+  /// Identificador IANA usado ao agendar (ex.: `'America/Sao_Paulo'`).
+  TextColumn get fusoHorario => text().nullable()();
+
+  /// Offset UTC em minutos no momento do agendamento (detecta mudança de relógio/DST).
+  IntColumn get offsetMinutos => integer().nullable()();
+
+  /// Título e corpo agendados para detectar edição sem reagendar o que não mudou.
+  TextColumn get titulo => text().nullable()();
+
+  TextColumn get corpo => text().nullable()();
+
+  /// Preenchido quando entregue imediatamente por odômetro ou já disparado.
+  DateTimeColumn get entregueEm => dateTime().nullable()();
+}
