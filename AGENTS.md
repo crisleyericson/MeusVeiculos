@@ -33,17 +33,26 @@
 - Não implemente sincronização, migração, backup, MFA ou biometria antes da mudança correspondente e aprovação.
 - Não altere o aplicativo Flutter em uma mudança exclusiva da API.
 
-## Testes no Samsung físico via USB
+## Dispositivos e emuladores Android
 
-- Antes de iniciar, salve a configuração original (`adb shell settings get global stay_on_while_plugged_in`).
-- Execute `adb shell svc power stayon usb` e mantenha a tela ligada durante toda a execução.
-- Ao finalizar, restaure o valor original (`adb shell settings put global stay_on_while_plugged_in <valor>`).
-- Nunca altere PIN, biometria ou bloqueio de segurança do aparelho.
+### Samsung físico (serial RXCY603D0CB)
 
-### Proteção de dados no aparelho (inclui builds debug)
+- Reservado exclusivamente ao aplicativo pessoal oficial `com.meusveiculos.meus_veiculos` (release assinado, hoje 1.4.0+6).
+- Proibido instalar builds `debug`, `dev`, `local`, `staging` ou qualquer variante de teste no Samsung.
+- Nenhuma operação destrutiva no aparelho pessoal: sem `pm clear`, desinstalação, limpeza de dados, reinstalação ou testes com dados fictícios.
+- Atualizações oficiais no Samsung exigem autorização explícita da pessoa, backup validado (formato atual, íntegro, com duas cópias) e preservação dos dados (`adb install -r`; se a assinatura impedir, pare e peça autorização).
+- Importações ou restaurações reais no aparelho só com autorização específica e backup validado imediatamente antes.
+- Nunca altere PIN, biometria ou bloqueio. Se mudar `stay_on_while_plugged_in`, salve o valor original e restaure-o ao final.
+- Só um agente usa o aparelho por vez.
 
-- Antes de qualquer desinstalação, limpeza de dados (`pm clear`, "limpar armazenamento") ou teste destrutivo, gere um backup atualizado do aplicativo afetado, inclusive do debug, e valide sua integridade.
-- Antes de prosseguir, verifique e registre as alterações feitas no aplicativo desde o último backup; se houver, gere novo backup antes de continuar.
-- Nunca desinstale um aplicativo com dados existentes sem autorização explícita do usuário para aquela operação; autorização anterior não vale para outras.
-- Prefira instalar por cima (`adb install -r`) a desinstalar. Se a assinatura impedir, pare e peça autorização.
-- Nunca reconstrua ou reaplique dados perdidos por estimativa; peça confirmação ao usuário.
+### Emuladores (desenvolvimento, debug, homologação e UAT)
+
+- Todo desenvolvimento, debug, UAT, teste de migração, restauração, interface, instalação limpa e teste destrutivo roda em emulador Android.
+- AVDs: `Pixel8` (Claude, `-port 5554`, serial `emulator-5554`) e `MV_Antigravity` (Antigravity, `-port 5556`, serial `emulator-5556`). Ambos: Pixel 8, Android 35 x86_64, Google APIs Play Store. O Codex usa um dos dois mediante coordenação.
+- Iniciar: `emulator -avd <AVD> -port <porta> -no-audio -no-boot-anim` (acrescente `-no-window` se não precisar da tela).
+- **Todo comando ADB deve levar `-s <serial>` explícito** (nunca `adb` sem `-s`, nunca `-d`/`-e`). Confira o serial antes de instalar ou limpar dados.
+- Cada agente usa apenas o seu emulador; usar o de outro exige combinar antes e nunca em paralelo na mesma instância.
+- Use dados fictícios. Cópias de dados reais só com autorização e nunca no Git.
+- Dados reais ou backups pessoais não devem ser guardados no repositório.
+- Antes de qualquer desinstalação, limpeza de dados ou teste destrutivo sobre dados reais, gere um backup atualizado e valide sua integridade; autorização anterior não vale para outras operações.
+- Nunca reconstrua ou reaplique dados perdidos por estimativa; peça confirmação.

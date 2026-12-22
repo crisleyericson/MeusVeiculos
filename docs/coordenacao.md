@@ -54,6 +54,7 @@ Uma mudança OpenSpec por funcionalidade, em `openspec/changes/<nome>/` (ex.: `m
 - Revisão (Codex ou humano) em cada branch antes da integração; achados registrados e corrigidos.
 - Sem credenciais, dados pessoais, backups, APKs, bancos de dados ou temporários no Git.
 - Operações Git destrutivas (`reset --hard`, `clean`, `push --force`, remoção de branches/worktrees de terceiros) só com autorização.
-- Samsung físico: seguir `AGENTS.md` (seção "Testes no Samsung físico via USB"). Não instalar, atualizar nem desinstalar aplicativos sem autorização; só um agente usa o aparelho por vez.
+- Samsung físico: reservado ao app pessoal oficial (`com.meusveiculos.meus_veiculos`); builds debug/dev/staging proibidos; nenhuma operação destrutiva; atualizações oficiais só com autorização, backup validado e preservação dos dados. Ver `AGENTS.md` ("Dispositivos e emuladores Android").
+- UAT, testes de migração, restauração, interface e instalação limpa rodam em emulador: `Pixel8` (Claude, `emulator-5554`) e `MV_Antigravity` (Antigravity, `emulator-5556`); o Codex combina o uso antes. Todo comando ADB com `-s <serial>`; um agente por instância, nunca em paralelo no mesmo emulador. Dados fictícios por padrão; dados reais só com autorização.
 - Os 41 worktrees antigos e branches antigas permanecem intactos até decisão específica.
 - Arquivos de `.planning/` não são commitados nas branches de funcionalidade.
