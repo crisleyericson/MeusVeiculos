@@ -84,6 +84,9 @@ class _AgendadorFake implements AgendadorNotificacoes {
   bool falharCancelarIndividual = false;
   bool retornarFalseCancelar = false;
   bool retornarFalseLimparEmissao = false;
+  bool retornarFalseExibirAgora = false;
+  bool lancarExibirAgora = false;
+  int exibirAgoraChamadas = 0;
   bool falharCancelarTodas = false;
   bool falharLimpezaNativa = false;
   bool permissao = true;
@@ -228,7 +231,9 @@ class _AgendadorFake implements AgendadorNotificacoes {
     required String titulo,
     required String corpo,
   }) async {
-    if (falhar) throw StateError('erro simulado');
+    exibirAgoraChamadas++;
+    if (falhar || lancarExibirAgora) throw StateError('erro simulado');
+    if (retornarFalseExibirAgora) return false;
     if (!idNotificacaoAndroidValido(id)) return false;
     if (!autorizado ||
         limpezaPendente ||
@@ -1163,4 +1168,245 @@ void main() {
       expect(tentativas, 1);
     },
   );
+
+  // ---------------------------------------------------------------------
+  // 4ª revisão: falhas de exibirAgora / limparEmissao não podem resultar em
+  // confirmação prematura nem perda da referência de recuperação.
+  // ---------------------------------------------------------------------
+  group('falhas de publicação por odômetro e limpeza de emissão (4ª revisão)', () {
+    Future<EstadoNotificacoesEscopoLinha> estadoEscopo() =>
+        banco.lerEstadoNotificacoesEscopo(servico.escopoConta);
+
+    Future<int> linhasDoEscopo() async => (await (banco.select(
+      banco.notificacoesLembretes,
+    )..where((t) => t.escopoConta.equals(servico.escopoConta))).get()).length;
+
+    /// Simula reinicialização do processo: novo coordenador/serviço sobre o
+    /// mesmo banco Drift e a mesma camada nativa persistida.
+    ServicoNotificacoesLembretes reiniciarProcesso() =>
+        ServicoNotificacoesLembretes(
+          lembretes,
+          agendador,
+          agora: () => agora,
+          fusoHorario: provedorFuso,
+          coordenador: CoordenadorSessaoNotificacoes(),
+        );
+
+    for (final lancar in [false, true]) {
+      for (final proximo in [true, false]) {
+        final estagio = proximo ? 'antecedência' : 'vencimento';
+        final modo = lancar ? 'exceção' : 'retorno false';
+        test(
+          'exibirAgora com $modo no $estagio não confirma a reconstrução e recupera na tentativa seguinte (idempotente)',
+          () async {
+            final id = await lembretes.salvar(
+              veiculoId,
+              DadosLembrete(
+                titulo: 'Km',
+                odometroAlvoKm: proximo ? 11000 : 10500,
+                antecedenciaKm: proximo ? 200 : null,
+              ),
+            );
+            await registros.registrarLeitura(
+              veiculoId,
+              km: proximo ? 10850 : 10600,
+              dataHora: DateTime(2026, 12, 22, 11),
+            );
+            await banco.registrarRestauracaoPendenteNotificacoes(
+              servico.escopoConta,
+            );
+
+            agendador.retornarFalseExibirAgora = !lancar;
+            agendador.lancarExibirAgora = lancar;
+            await servico.reconciliarTodas();
+
+            var estado = await estadoEscopo();
+            expect(
+              estado.geracaoReconciliada < estado.geracaoRestauracao,
+              isTrue,
+              reason: 'geração reconciliada não pode avançar após falha',
+            );
+            expect(await servico.possuiReconstrucaoPendente(), isTrue);
+            expect(agendador.exibidas, isEmpty);
+            var l = (await lembretes.buscarPorId(id))!;
+            expect(l.notificadoProximoEm, isNull);
+            expect(l.notificadoVencidoEm, isNull);
+
+            // Recuperação (após reinicialização do processo).
+            agendador.retornarFalseExibirAgora = false;
+            agendador.lancarExibirAgora = false;
+            final reiniciado = reiniciarProcesso();
+            await reiniciado.reconciliarTodas();
+            expect(await reiniciado.possuiReconstrucaoPendente(), isFalse);
+            expect(agendador.exibidas, hasLength(1));
+            expect(
+              agendador.exibidas.single.estagio,
+              proximo ? EstagioNotificacao.proximo : EstagioNotificacao.vencido,
+            );
+            l = (await lembretes.buscarPorId(id))!;
+            expect(
+              proximo ? l.notificadoProximoEm : l.notificadoVencidoEm,
+              isNotNull,
+            );
+
+            // Idempotência: nova reconciliação não duplica.
+            await reiniciado.reconciliarTodas();
+            expect(agendador.exibidas, hasLength(1));
+          },
+        );
+      }
+    }
+
+    test('limparEmissao falha após cancelamento bem-sucedido na exclusão: referência persiste e é recuperada após reinicialização', () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 10500),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10600,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      expect(agendador.exibidas, hasLength(1));
+      expect(agendador.emissoes, hasLength(1));
+      expect(await linhasDoEscopo(), 1);
+
+      await lembretes.excluir(id);
+      agendador.retornarFalseLimparEmissao = true;
+      final ok = await servico.cancelarParaLembrete(id);
+      expect(ok, isFalse);
+      expect(agendador.canceladas, isNotEmpty);
+      expect(agendador.emissoes, hasLength(1));
+      expect(
+        await linhasDoEscopo(),
+        1,
+        reason: 'linha local é a referência de recuperação',
+      );
+
+      // Nova falha em reconciliação posterior mantém a referência.
+      await servico.reconciliarTodas();
+      expect(await linhasDoEscopo(), 1);
+      expect(agendador.emissoes, hasLength(1));
+
+      // Reinicialização + camada nativa saudável: recupera e remove.
+      agendador.retornarFalseLimparEmissao = false;
+      await reiniciarProcesso().reconciliarTodas();
+      expect(await linhasDoEscopo(), 0);
+      expect(agendador.emissoes, isEmpty);
+    });
+
+    test('limparEmissao falha na conclusão: referência persiste e nova tentativa de cancelarParaLembrete é idempotente', () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 10500),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10600,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      await lembretes.concluir(
+        id,
+        DadosConclusaoLembrete(
+          dataConclusao: DateTime(2026, 12, 22),
+          odometroConclusaoKm: 10600,
+        ),
+      );
+      agendador.retornarFalseLimparEmissao = true;
+      expect(await servico.cancelarParaLembrete(id), isFalse);
+      expect(await linhasDoEscopo(), 1);
+      expect(agendador.emissoes, hasLength(1));
+
+      agendador.retornarFalseLimparEmissao = false;
+      expect(await servico.cancelarParaLembrete(id), isTrue);
+      expect(await linhasDoEscopo(), 0);
+      expect(agendador.emissoes, isEmpty);
+      // Repetir é idempotente.
+      expect(await servico.cancelarParaLembrete(id), isTrue);
+    });
+
+    test('limparEmissao falha na reconciliação de odômetro não pertinente: referência persiste e a marcação nativa é limpa após recuperação', () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 11000, antecedenciaKm: 200),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10850,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      expect(agendador.exibidas, hasLength(1));
+
+      // Edição remarca o alvo para longe: a emissão antiga deixa de ser pertinente.
+      await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 13000, antecedenciaKm: 200),
+        id: id,
+      );
+      agendador.retornarFalseLimparEmissao = true;
+      await servico.reconciliarTodas();
+      expect(await linhasDoEscopo(), 1);
+      expect(agendador.emissoes, hasLength(1));
+
+      agendador.retornarFalseLimparEmissao = false;
+      await reiniciarProcesso().reconciliarTodas();
+      expect(agendador.emissoes, isEmpty);
+      expect(await linhasDoEscopo(), 0);
+    });
+
+    test('limparEmissao falha para lembrete inativo na reconciliação mantém a linha e recupera depois (isolamento de contas preservado)', () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 10500),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10600,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      await lembretes.excluir(id);
+
+      agendador.retornarFalseLimparEmissao = true;
+      await servico.reconciliarTodas();
+      expect(await linhasDoEscopo(), 1);
+
+      agendador.retornarFalseLimparEmissao = false;
+      await servico.reconciliarTodas();
+      expect(await linhasDoEscopo(), 0);
+      expect(agendador.emissoes, isEmpty);
+    });
+
+    test('agendarParaLembrete de lembrete concluído com limparEmissao falhando mantém a referência até a limpeza', () async {
+      final id = await lembretes.salvar(
+        veiculoId,
+        DadosLembrete(titulo: 'Km', odometroAlvoKm: 10500),
+      );
+      await registros.registrarLeitura(
+        veiculoId,
+        km: 10600,
+        dataHora: DateTime(2026, 12, 22, 11),
+      );
+      await servico.reavaliarPorOdometro(veiculoId);
+      final r = await lembretes.concluir(
+        id,
+        DadosConclusaoLembrete(
+          dataConclusao: DateTime(2026, 12, 22),
+          odometroConclusaoKm: 10600,
+        ),
+      );
+      agendador.retornarFalseLimparEmissao = true;
+      await servico.agendarParaLembrete(r.concluido);
+      expect(await linhasDoEscopo(), 1);
+      expect(agendador.emissoes, hasLength(1));
+
+      agendador.retornarFalseLimparEmissao = false;
+      await servico.agendarParaLembrete(r.concluido);
+      expect(await linhasDoEscopo(), 0);
+      expect(agendador.emissoes, isEmpty);
+    });
+  });
 }
