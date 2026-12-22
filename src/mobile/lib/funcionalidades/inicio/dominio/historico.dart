@@ -1,5 +1,6 @@
 import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
+import '../../relatorios/dominio/distancia.dart';
 import 'consumo.dart';
 
 enum CategoriaHistorico {
@@ -137,6 +138,7 @@ class ResumoMensal {
     required this.mes,
     this.gastoCentavos,
     this.distanciaKm,
+    this.distanciaEstimada = false,
     this.consumo,
   });
 
@@ -146,6 +148,10 @@ class ResumoMensal {
 
   /// Distância percorrida no mês, pelas leituras de odômetro.
   final int? distanciaKm;
+
+  /// Há ajuste de odômetro no mês (qualificação de `calcularDistancia`): o
+  /// valor pode estar subestimado.
+  final bool distanciaEstimada;
 
   /// Intervalos válidos cujo tanque cheio de fechamento caiu no mês.
   final ResumoConsumo? consumo;
@@ -169,8 +175,6 @@ List<ResumoMensal> resumosMensais(
     porMes.putIfAbsent(chave(l.dataHora), () => []);
   }
   final intervalos = intervalosDeConsumo(abastecimentos);
-  final lidas = leituras.toList()
-    ..sort((a, b) => a.dataHora.compareTo(b.dataHora));
   final chaves = porMes.keys.toList()..sort((a, b) => b.compareTo(a));
   return [
     for (final k in chaves)
@@ -178,21 +182,12 @@ List<ResumoMensal> resumosMensais(
         final ano = k ~/ 12;
         final mes = k % 12 + 1;
         final doMes = porMes[k]!;
-        final lidasMes = [
-          for (final l in lidas)
-            if (chave(l.dataHora) == k) l,
-        ];
-        final antes = [
-          for (final l in lidas)
-            if (chave(l.dataHora) < k) l,
-        ];
-        final base = antes.isNotEmpty
-            ? antes.last.km
-            : (lidasMes.isNotEmpty ? lidasMes.first.km : null);
-        final maximo = lidasMes.isEmpty
-            ? null
-            : lidasMes.map((l) => l.km).reduce((a, b) => a > b ? a : b);
-        final distancia = base == null || maximo == null ? null : maximo - base;
+        final periodoDistancia = calcularDistancia(
+          leituras,
+          DateTime(ano, mes),
+          DateTime(ano, mes + 1),
+        );
+        final distancia = periodoDistancia.km;
         return ResumoMensal(
           ano: ano,
           mes: mes,
@@ -200,6 +195,7 @@ List<ResumoMensal> resumosMensais(
               ? null
               : doMes.fold<int>(0, (s, a) => s + a.totalCentavos),
           distanciaKm: distancia != null && distancia > 0 ? distancia : null,
+          distanciaEstimada: periodoDistancia.estimada,
           consumo: ResumoConsumo.de(
             intervalos.where((i) => chave(i.fim.dataHora) == k),
           ),
