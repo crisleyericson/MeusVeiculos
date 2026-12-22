@@ -1,0 +1,12 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1897,8 +1897,7 @@
+       // concluíram sem falhas nem retornos `false` da camada nativa.
+       // A preparação NUNCA avança `geracao_reconciliada`: a entrega das
+       // pendências ainda não ocorreu.
+-      if (modo != _ModoReconciliacao.preparar &&
+-          precisaReconstruir &&
++      if (precisaReconstruir &&
+           !houveFalhaReconciliacao &&
+           aindaValido()) {
+         await _banco.confirmarReconstrucaoNotificacoes(

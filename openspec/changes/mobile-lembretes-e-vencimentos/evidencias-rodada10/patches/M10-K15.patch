@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -909,7 +909,7 @@
+             val k = keys.next()
+             if (!k.startsWith(prefixo)) restantes.put(k, autorizacoes.get(k))
+         }
+-        obj.put("fase", FASE_CONFIRMADA)
++        obj.put("fase", FASE_PUBLICANDO)
+         mapa.put(escopoConta, obj)
+         return if (gravarRestauracoes(mapa) { it.putString(KEY_AUTORIZACOES, restantes.toString()) }) {
+             ResultadoRestauracao.OK

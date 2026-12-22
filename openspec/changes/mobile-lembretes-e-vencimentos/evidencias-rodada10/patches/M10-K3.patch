@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -911,7 +911,7 @@
+         }
+         obj.put("fase", FASE_CONFIRMADA)
+         mapa.put(escopoConta, obj)
+-        return if (gravarRestauracoes(mapa) { it.putString(KEY_AUTORIZACOES, restantes.toString()) }) {
++        return if (gravarRestauracoes(mapa)) {
+             ResultadoRestauracao.OK
+         } else {
+             ResultadoRestauracao.FALHA_PERSISTENCIA

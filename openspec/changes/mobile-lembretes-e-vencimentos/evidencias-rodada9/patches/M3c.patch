@@ -1,0 +1,13 @@
+--- a/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1363,9 +1363,7 @@
+       // Coordenador não executou (escopo/ativação/invalidação): nenhuma mutação
+       // ocorreu. Plataformas sem camada nativa (não Android) ativam a sessão como
+       // no-op e NÃO caem aqui; este caminho é sempre falha de autorização.
+-      throw const FalhaProtocoloLembrete(
+-        MotivoFalhaProtocolo.sessaoIndisponivel,
+-      );
++      return null as T;
+     }
+     return resultado;
+   }

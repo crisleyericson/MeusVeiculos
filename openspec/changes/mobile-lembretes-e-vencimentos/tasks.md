@@ -59,13 +59,50 @@
 - [x] 9.3 Autorrevisão transversal (exibirAgora, agendar, cancelar, limparEmissao, remoção de alocações, reconciliação, reconstrução, conclusão/edição/exclusão e odômetro) e matriz de falhas em `revisoes.md`.
 - [x] 9.4 Testes de regressão (9 novos), demonstrando 6 falhas no código anterior e aprovação após a correção.
 - [x] 9.5 Validação: `flutter analyze`, `flutter test` (358), Kotlin/Robolectric (10), `openspec validate --strict`, builds debug e pessoal, permissões do APK pessoal, UAT e reboots no `emulator-5554`.
-- [ ] 9.6 Aguardar a revisão independente incremental do Codex; merge, push, rebase e arquivamento OpenSpec não autorizados nesta etapa.
+- [x] 9.6 Revisão independente incremental do Codex — encerrada: parecer BLOCKED anterior superado pelo PASS da auditoria da Rodada 11 (estado final integral, incluindo estes itens); ver `revisoes.md` Rodada 13. Merge, push, rebase e arquivamento seguem não autorizados.
 
 ## 10. Revisão dos critérios de notificação e resultado de `exibirAgora`
 
-- [x] 10.1 Assinatura estável dos critérios + coluna nullable `assinatura_criterios` (schema 7 não publicado, fora do backup formato 4); entregas de critérios antigos não marcam a revisão atual; descarte idempotente de alocações obsoletas preservando publicação vigente.
+- [x] 10.1 (substituída pela seção 11: revisão persistente) Assinatura estável dos critérios + coluna nullable `assinatura_criterios` (schema 7 não publicado, fora do backup formato 4); entregas de critérios antigos não marcam a revisão atual; descarte idempotente de alocações obsoletas preservando publicação vigente.
 - [x] 10.2 `exibirAgora` com resultado detalhado (`publicada`, `jaRegistrada`, `semPermissao`, `sessaoInvalida`, `falha`) no Manager/canal, sem alterar a arquitetura de autorização.
 - [x] 10.3 Testes: 9 Dart de regressão, 1 Kotlin, coluna verificada na migração histórica 6→7 (fixture real, dados fictícios).
 - [x] 10.4 Validação completa (analyze, test 367, Kotlin 11, openspec, builds debug/pessoal, permissões, UAT e reboots no Pixel8 com `.debug`).
 - [x] 10.5 Registrar o incidente de desinstalação no Pixel8 e as regras de proteção de dispositivos em `revisoes.md`.
-- [ ] 10.6 Revisão independente final do Codex; merge, push, rebase e arquivamento não autorizados.
+- [x] 10.6 Revisão independente final do Codex — encerrada: parecer BLOCKED anterior superado pelo PASS da auditoria da Rodada 11 (revisão final do módulo); ver `revisoes.md` Rodada 13. Merge, push, rebase e arquivamento seguem não autorizados.
+
+## 11. Correção da auditoria independente (parecer BLOCKED): revisão persistente, protocolo N1→D→N2, publicação durável e cancelamento geral
+
+- [x] 11.1 Revisão persistente `revisao_criterios` (`lembretes` NOT NULL DEFAULT 1; `notificacoes_lembretes` nullable) no schema 7 não publicado, substituindo `assinatura_criterios`; fora do backup formato 4. Evidência: `migracao_test.dart` (fixture real 6→7) e `protocolo_revisao_test.dart`.
+- [x] 11.2 Centralizar edição/conclusão/exclusão/reativação no serviço com protocolo N1→D→N2 e compare-and-set; UI usa o serviço. Evidência: `protocolo_revisao_test.dart` (N1, A→B→A, A→B→C, CAS, transição interrompida).
+- [x] 11.3 Marcação `notificado*` condicional por revisão/estado/escopo. Evidência: teste de revisão alterada entre leitura e gravação.
+- [x] 11.4 Publicação com intenção durável e commit único; `PUBLICADA_NAO_CONFIRMADA` tratada como falha (imediato e receiver); resolução de intenções com revalidação. Evidência: `NotificacoesLembretesRevisaoNativeTest` e `protocolo_revisao_test.dart`.
+- [x] 11.5 Retentativas (5 min, máx. 3), esgotamento com referência preservada, retenção durável de alarme durante a transição e rearme com alarme novo. Evidência: testes Kotlin correspondentes.
+- [x] 11.6 `cancelarTodas` com resultado booleano, ids pendentes persistidos e Dart sem apagar linhas em cancelamento parcial. Evidência: testes Kotlin e `logout com cancelarTodas parcial`.
+- [x] 11.7 Reparo restrito de bases v7 intermediárias (somente desenvolvimento) e falha fechada em produção. Evidência: `protocolo_revisao_test.dart` (migração intermediária).
+- [x] 11.8 Backup/restauração: lembrete novo nasce com revisão 1; local preservado mantém a revisão. Evidência: `protocolo_revisao_test.dart` (backup).
+- [x] 11.9 Testes de mutação (7 Dart e 6 Kotlin), todas as mutações detectadas por falha de teste (não por compilação); registrados em `revisoes.md` (rodada 7).
+- [x] 11.10 Corrigir a inconsistência da Alternativa B em `design.md` e documentar riscos residuais e a investigação do Gradle Wrapper (sem alterar `.gitignore` nem versionar arquivos do wrapper).
+- [x] 11.11 Validação: `flutter analyze` (0), `flutter test` (389), Kotlin/Robolectric (35), `openspec validate --strict`, `assembleDebug`/`assemblePessoal`, permissões do APK pessoal, `git diff --check`.
+- [x] 11.12 UAT em emulador (somente `.debug`, `adb -s emulator-5554`) das novas rotas nativas — **executada em 2026-12-22 (Rodada 8 de `revisoes.md`): 14 PASS, 0 FAIL, 1 NÃO EXECUTADO** (cenário 12, reboot após logout: a build debug não tem OIDC e não há credenciais). Cenário 12 permanece NÃO EXECUTADO; cobertura automatizada aceita condicionada à reprodução independente pelo Codex; validação de logout em ambiente autenticado real exigida antes de publicação futura com autenticação habilitada. **Mantida aberta aguardando a confirmação da auditoria independente.** **Concluída em 2026-12-22 (Rodada 12 de `revisoes.md`):** UAT original (Rodada 8) + UAT complementar de restauração, ambas em `emulator-5554` (`.debug`); cenário 12 permanece NÃO EXECUTADO manualmente, coberto por testes automatizados aceitos e reproduzidos independentemente pela auditoria (PASS). A validação de logout em ambiente autenticado real (OIDC) segue como **pré-requisito de qualquer publicação futura com autenticação habilitada**.
+- [x] 11.13 Nova auditoria independente do Codex; commit, push, merge, rebase e arquivamento não autorizados. **Encerrada:** a nova auditoria ocorreu e o parecer BLOCKED está registrado na Rodada 9 de `revisoes.md`; os achados foram corrigidos (seção 12) e superados pelo PASS final registrado na Rodada 12.
+- [x] 11.14 Rodada 9: eliminar o desvio do protocolo N1 → D → N2 (coordenador nulo aborta com falha recuperável), CAS com revisão esperada em concluir/excluir/desfazer/salvar, feedback de UI, inventário dos caminhos de escrita e mutações reproduzíveis (`evidencias-rodada9/`); `flutter analyze` 0, `flutter test` 429/429, Kotlin 35/35.
+
+## 12. Rodada 10: bloqueio persistente de restauração (janela entre commit Drift e revogação nativa)
+
+- [x] 12.1 Desenho técnico (escopo por conta, fases `PREPARADA`/`CONFIRMADA`/`PUBLICANDO`, recuperação pelo contador) registrado em `design.md` (seção 9) e aprovado condicionalmente; condições do usuário incorporadas (dependência circular, logout/novo login, identidade do contador, persistência).
+- [x] 12.2 Nativo: registro durável por escopo, protocolo R1/R2/liberar/finalizar/cancelar, gates no receiver, `podeEntregar`, `exibirAgora`, intenções, `iniciarTransicao`, rearme e boot; flag de divergência memória/disco. Evidência: `NotificacoesLembretesRestauracaoNativeTest` (13).
+- [x] 12.3 Dart: `executarRestauracao` na fila do coordenador, recuperação por comparação com o Drift, reconciliação em dois modos (`preparar`/`publicar`), CAS do contador na transação do backup, `BackupLocal(protocolo:)`. Evidência: `protocolo_restauracao_test.dart` (21).
+- [x] 12.4 Schema 7, backup formato 4, migração 6 → 7 e política não destrutiva preservados (sem alteração de schema; testes existentes passam).
+- [x] 12.5 Script de mutação reescrito (logs reais, hash de todos os arquivos, patches validados com `git apply --check`/`-R`, linha de base) e 25 mutações novas, todas detectadas por falha de teste. Evidência: `evidencias-rodada10/`.
+- [x] 12.6 Validação: `flutter analyze` (0), `flutter test` (450), Kotlin/Robolectric `--rerun-tasks` (48), `openspec validate --strict`, `assembleDebug`/`assemblePessoal`, permissões do APK pessoal, `git diff --check`.
+- [x] 12.7 Auditoria independente do Codex; commit, push, merge, rebase e arquivamento não autorizados. UAT em dispositivo/emulador **não** executado nesta rodada (proibido pela instrução). **Encerrada:** a auditoria ocorreu e o parecer BLOCKED está registrado na Rodada 10 de `revisoes.md`; os achados foram tratados na Rodada 11 (seção 13) e superados pelo PASS final registrado na Rodada 12.
+
+## 13. Rodada 11: encerramento do ciclo de refinamento do módulo de lembretes
+
+- [x] 13.1 Registro nativo `restauracoes_json`: validação estrita fail-closed (entrada não-objeto, token vazio/ausente/não texto, `g` e fase inválidos, JSON ilegível), preservação do registro e diagnóstico.
+- [x] 13.2 Avisos por data de vigência preservada que vencem durante o bloqueio deixam de ser suprimidos; substituídas/novas inalteradas.
+- [x] 13.3 Decisão documentada: sem notificação retroativa para datas já vencidas antes da restauração.
+- [x] 13.4 Contador inesperado em `PUBLICANDO`: classificado como inalcançável por operações normais; risco residual e diagnóstico documentados.
+- [x] 13.5 Corrupção irrecuperável dos metadados técnicos: diagnóstico e limitação documentados; limpar dados do aplicativo não é aceito.
+- [x] 13.6 Testes direcionados (Kotlin e Dart) e validações completas (resultados em `revisoes.md`, Rodada 11).
+- [x] 13.7 Última auditoria focada nos achados da Rodada 11; commit, push, merge e instalação no Samsung não autorizados. **Encerrada em 2026-12-22:** auditoria independente do Codex sobre a Rodada 11 com parecer **PASS**, sem achados bloqueantes (Rodada 12 de `revisoes.md`). Commit, push, merge e instalação no Samsung seguem não autorizados.

@@ -1,0 +1,35 @@
+--- a/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
++++ b/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
+@@ -282,9 +282,7 @@
+     if (linha == null) {
+       throw const RegistroInvalido('Lembrete não encontrado.');
+     }
+-    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+-      throw const ConflitoRevisaoLembrete();
+-    }
++    
+ 
+     // Idempotência: se já foi concluído, não gera sucessor duplicado.
+     if (linha.concluidoEm != null) {
+@@ -451,9 +449,7 @@
+             ))
+             .getSingleOrNull();
+     if (linha == null) return;
+-    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+-      throw const ConflitoRevisaoLembrete();
+-    }
++    
+     final agora = _segundos(_registros.agora());
+     await entreLeituraEGravacao?.call();
+     final excluidas =
+@@ -490,9 +486,7 @@
+             ))
+             .getSingleOrNull();
+     if (linha == null) return;
+-    if (revisaoEsperada != null && linha.revisaoCriterios != revisaoEsperada) {
+-      throw const ConflitoRevisaoLembrete();
+-    }
++    
+     if (linha.lembreteOrigemId != null) {
+       final duplicado =
+           await (_banco.select(_banco.lembretes)..where(

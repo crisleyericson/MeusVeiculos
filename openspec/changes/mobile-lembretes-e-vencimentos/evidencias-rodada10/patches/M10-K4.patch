@@ -1,0 +1,10 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -209,6 +209,7 @@
+             .putString(KEY_AUTORIZACOES, JSONObject().toString())
+             .putString(KEY_INTENCOES, JSONObject().toString())
+             .putString(KEY_IDS_PENDENTES_LIMPEZA, listaIds.joinToString(","))
++            .remove(KEY_RESTAURACOES)
+             .commit()
+ 
+         if (!ok) {

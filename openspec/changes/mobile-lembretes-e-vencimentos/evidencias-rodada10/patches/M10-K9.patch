@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+@@ -883,7 +883,7 @@
+             if (revisaoVigente > 0L && reg.revisao == revisaoVigente) {
+                 // Sob restauração pendente o rearme é adiado (evita ciclo de alarmes
+                 // retidos): a liberação/cancelamento rearma uma única vez.
+-                if ((reg.retido || reg.esgotado) && !store.bloqueioRestauracaoAtivo(escopoConta)) {
++                if (reg.retido || reg.esgotado) {
+                     if (!rearmarAgora(context, store, reg)) ok = false
+                 }
+             } else {

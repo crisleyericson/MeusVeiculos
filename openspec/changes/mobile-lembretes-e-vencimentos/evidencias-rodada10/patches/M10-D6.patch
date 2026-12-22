@@ -1,0 +1,17 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1724,14 +1724,6 @@
+       escopoNativo,
+     ) async {
+       try {
+-        if (!await _resolverRestauracaoPendente(
+-          aindaValido,
+-          geracao,
+-          escopoNativo,
+-        )) {
+-          return;
+-        }
+-        if (!aindaValido()) return;
+         await _executarReconciliacao(
+           aindaValido,
+           geracao,

@@ -1,0 +1,11 @@
+--- a/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1345,7 +1345,7 @@
+           if (transicaoAberta && aindaValido()) {
+             await _resolverTransicao(lembreteId, escopoNativo);
+           }
+-          rethrow;
++          return true;
+         }
+         // N2: autoriza a revisão efetivamente persistida (ou revoga).
+         if (transicaoAberta && aindaValido()) {

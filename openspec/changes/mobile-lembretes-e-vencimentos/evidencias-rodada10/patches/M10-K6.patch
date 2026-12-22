@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -872,7 +872,7 @@
+         geracaoSessao: Long,
+         token: String,
+     ): Pair<JSONObject?, ResultadoRestauracao> {
+-        if (!sessaoCoerente(escopoConta, geracaoSessao)) {
++        if (false) {
+             return Pair(null, ResultadoRestauracao.SESSAO_INVALIDA)
+         }
+         // Sob divergência memória/disco as operações seguintes REGRAVAM a chave

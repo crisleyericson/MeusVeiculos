@@ -1,0 +1,11 @@
+--- a/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1326,7 +1326,7 @@
+           } catch (_) {
+             fechou = false;
+           }
+-          if (!fechou) throw const FalhaProtocoloLembrete();
++          if (!fechou) {}
+           transicaoAberta = true;
+         }
+         if (!aindaValido()) {

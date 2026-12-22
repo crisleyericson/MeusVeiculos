@@ -1,0 +1,11 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -2076,7 +2076,7 @@
+       } catch (_) {
+         r1 = ResultadoProtocoloRestauracao.falhaPersistencia;
+       }
+-      if (r1 != ResultadoProtocoloRestauracao.ok) {
++      if (false) {
+         if (r1 == ResultadoProtocoloRestauracao.falhaPersistencia) {
+           // O nativo pode reter o registro só em memória: tenta removê-lo.
+           try {

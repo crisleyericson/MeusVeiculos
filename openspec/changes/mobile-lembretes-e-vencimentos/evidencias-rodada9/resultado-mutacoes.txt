@@ -1,0 +1,10 @@
+M1 | Reintroduz o fallback direto para o Drift quando o coordenador devolve null | compila | 15 | DETECTADA
+M2a | Remove a condição de revisão dos UPDATEs (concluir/excluir/desfazer/salvar) | compila | 4 | DETECTADA
+M2b | Remove a verificação da revisão esperada na leitura (concluir/excluir/desfazer) | compila | 9 | DETECTADA
+M2c | O serviço deixa de propagar a revisão esperada ao Drift | compila | 7 | DETECTADA
+M3a | Ignora a falha de N1 (autorização nativa não fechada) | compila | 5 | DETECTADA
+M3b | Ignora a invalidação da sessão ocorrida após N1 | compila | 4 | DETECTADA
+M3c | Ignora a falha de autorização do coordenador (null) devolvendo sucesso silencioso | compila | 14 | DETECTADA
+M4a | Trata CAS malsucedido (0 linhas) como sucesso na camada de dados | compila | 4 | DETECTADA
+M4b | O protocolo engole ConflitoRevisaoLembrete e devolve sucesso | compila | 7 | DETECTADA
+restaurado: sim

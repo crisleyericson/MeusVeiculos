@@ -1,0 +1,13 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1879,9 +1879,7 @@
+ 
+       // 10. Reavalia critérios por odômetro (respeitando entregas reais).
+       for (final veiculoId
+-          in modo == _ModoReconciliacao.preparar
+-              ? const <String>{}
+-              : veiculosComKm) {
++          in veiculosComKm) {
+         if (!aindaValido()) return false;
+         final okKm = await _reavaliarPorOdometroInterno(
+           veiculoId,
