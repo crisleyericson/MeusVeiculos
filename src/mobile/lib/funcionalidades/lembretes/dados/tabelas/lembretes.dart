@@ -104,3 +104,29 @@ class NotificacoesLembretes extends Table {
   /// Preenchido quando entregue imediatamente por odômetro ou já disparado.
   DateTimeColumn get entregueEm => dateTime().nullable()();
 }
+
+/// Estado transacional local por escopo de conta para notificações (schema 7).
+/// Estritamente local do dispositivo (não exportado em backup):
+/// - [escopoOpaco]: identificador local opaco aleatório enviado à camada nativa
+///   Android (`SharedPreferences` e `PendingIntent`), evitando armazenar
+///   `issuer`/`subject` fora do banco local.
+/// - [geracaoRestauracao]: incrementada atomicamente na mesma transação que
+///   confirma uma restauração de backup, eliminando a janela entre commit e
+///   callback de reconciliação.
+/// - [geracaoReconciliada]: avançada somente quando a reconstrução pós-
+///   restauração conclui integralmente sem falhas.
+@DataClassName('EstadoNotificacoesEscopoLinha')
+class EstadoNotificacoesEscopo extends Table {
+  TextColumn get escopoConta => text()();
+
+  TextColumn get escopoOpaco => text()();
+
+  IntColumn get geracaoRestauracao =>
+      integer().withDefault(const Constant(0))();
+
+  IntColumn get geracaoReconciliada =>
+      integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {escopoConta};
+}

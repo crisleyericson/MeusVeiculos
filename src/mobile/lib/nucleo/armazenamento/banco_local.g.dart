@@ -6949,6 +6949,359 @@ class NotificacoesLembretesCompanion
   }
 }
 
+class $EstadoNotificacoesEscopoTable extends EstadoNotificacoesEscopo
+    with
+        TableInfo<
+          $EstadoNotificacoesEscopoTable,
+          EstadoNotificacoesEscopoLinha
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EstadoNotificacoesEscopoTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _escopoContaMeta = const VerificationMeta(
+    'escopoConta',
+  );
+  @override
+  late final GeneratedColumn<String> escopoConta = GeneratedColumn<String>(
+    'escopo_conta',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _escopoOpacoMeta = const VerificationMeta(
+    'escopoOpaco',
+  );
+  @override
+  late final GeneratedColumn<String> escopoOpaco = GeneratedColumn<String>(
+    'escopo_opaco',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _geracaoRestauracaoMeta =
+      const VerificationMeta('geracaoRestauracao');
+  @override
+  late final GeneratedColumn<int> geracaoRestauracao = GeneratedColumn<int>(
+    'geracao_restauracao',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _geracaoReconciliadaMeta =
+      const VerificationMeta('geracaoReconciliada');
+  @override
+  late final GeneratedColumn<int> geracaoReconciliada = GeneratedColumn<int>(
+    'geracao_reconciliada',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    escopoConta,
+    escopoOpaco,
+    geracaoRestauracao,
+    geracaoReconciliada,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'estado_notificacoes_escopo';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EstadoNotificacoesEscopoLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('escopo_conta')) {
+      context.handle(
+        _escopoContaMeta,
+        escopoConta.isAcceptableOrUnknown(
+          data['escopo_conta']!,
+          _escopoContaMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_escopoContaMeta);
+    }
+    if (data.containsKey('escopo_opaco')) {
+      context.handle(
+        _escopoOpacoMeta,
+        escopoOpaco.isAcceptableOrUnknown(
+          data['escopo_opaco']!,
+          _escopoOpacoMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_escopoOpacoMeta);
+    }
+    if (data.containsKey('geracao_restauracao')) {
+      context.handle(
+        _geracaoRestauracaoMeta,
+        geracaoRestauracao.isAcceptableOrUnknown(
+          data['geracao_restauracao']!,
+          _geracaoRestauracaoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('geracao_reconciliada')) {
+      context.handle(
+        _geracaoReconciliadaMeta,
+        geracaoReconciliada.isAcceptableOrUnknown(
+          data['geracao_reconciliada']!,
+          _geracaoReconciliadaMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {escopoConta};
+  @override
+  EstadoNotificacoesEscopoLinha map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EstadoNotificacoesEscopoLinha(
+      escopoConta: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}escopo_conta'],
+      )!,
+      escopoOpaco: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}escopo_opaco'],
+      )!,
+      geracaoRestauracao: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}geracao_restauracao'],
+      )!,
+      geracaoReconciliada: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}geracao_reconciliada'],
+      )!,
+    );
+  }
+
+  @override
+  $EstadoNotificacoesEscopoTable createAlias(String alias) {
+    return $EstadoNotificacoesEscopoTable(attachedDatabase, alias);
+  }
+}
+
+class EstadoNotificacoesEscopoLinha extends DataClass
+    implements Insertable<EstadoNotificacoesEscopoLinha> {
+  final String escopoConta;
+  final String escopoOpaco;
+  final int geracaoRestauracao;
+  final int geracaoReconciliada;
+  const EstadoNotificacoesEscopoLinha({
+    required this.escopoConta,
+    required this.escopoOpaco,
+    required this.geracaoRestauracao,
+    required this.geracaoReconciliada,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['escopo_conta'] = Variable<String>(escopoConta);
+    map['escopo_opaco'] = Variable<String>(escopoOpaco);
+    map['geracao_restauracao'] = Variable<int>(geracaoRestauracao);
+    map['geracao_reconciliada'] = Variable<int>(geracaoReconciliada);
+    return map;
+  }
+
+  EstadoNotificacoesEscopoCompanion toCompanion(bool nullToAbsent) {
+    return EstadoNotificacoesEscopoCompanion(
+      escopoConta: Value(escopoConta),
+      escopoOpaco: Value(escopoOpaco),
+      geracaoRestauracao: Value(geracaoRestauracao),
+      geracaoReconciliada: Value(geracaoReconciliada),
+    );
+  }
+
+  factory EstadoNotificacoesEscopoLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EstadoNotificacoesEscopoLinha(
+      escopoConta: serializer.fromJson<String>(json['escopoConta']),
+      escopoOpaco: serializer.fromJson<String>(json['escopoOpaco']),
+      geracaoRestauracao: serializer.fromJson<int>(json['geracaoRestauracao']),
+      geracaoReconciliada: serializer.fromJson<int>(
+        json['geracaoReconciliada'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'escopoConta': serializer.toJson<String>(escopoConta),
+      'escopoOpaco': serializer.toJson<String>(escopoOpaco),
+      'geracaoRestauracao': serializer.toJson<int>(geracaoRestauracao),
+      'geracaoReconciliada': serializer.toJson<int>(geracaoReconciliada),
+    };
+  }
+
+  EstadoNotificacoesEscopoLinha copyWith({
+    String? escopoConta,
+    String? escopoOpaco,
+    int? geracaoRestauracao,
+    int? geracaoReconciliada,
+  }) => EstadoNotificacoesEscopoLinha(
+    escopoConta: escopoConta ?? this.escopoConta,
+    escopoOpaco: escopoOpaco ?? this.escopoOpaco,
+    geracaoRestauracao: geracaoRestauracao ?? this.geracaoRestauracao,
+    geracaoReconciliada: geracaoReconciliada ?? this.geracaoReconciliada,
+  );
+  EstadoNotificacoesEscopoLinha copyWithCompanion(
+    EstadoNotificacoesEscopoCompanion data,
+  ) {
+    return EstadoNotificacoesEscopoLinha(
+      escopoConta: data.escopoConta.present
+          ? data.escopoConta.value
+          : this.escopoConta,
+      escopoOpaco: data.escopoOpaco.present
+          ? data.escopoOpaco.value
+          : this.escopoOpaco,
+      geracaoRestauracao: data.geracaoRestauracao.present
+          ? data.geracaoRestauracao.value
+          : this.geracaoRestauracao,
+      geracaoReconciliada: data.geracaoReconciliada.present
+          ? data.geracaoReconciliada.value
+          : this.geracaoReconciliada,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EstadoNotificacoesEscopoLinha(')
+          ..write('escopoConta: $escopoConta, ')
+          ..write('escopoOpaco: $escopoOpaco, ')
+          ..write('geracaoRestauracao: $geracaoRestauracao, ')
+          ..write('geracaoReconciliada: $geracaoReconciliada')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    escopoConta,
+    escopoOpaco,
+    geracaoRestauracao,
+    geracaoReconciliada,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EstadoNotificacoesEscopoLinha &&
+          other.escopoConta == this.escopoConta &&
+          other.escopoOpaco == this.escopoOpaco &&
+          other.geracaoRestauracao == this.geracaoRestauracao &&
+          other.geracaoReconciliada == this.geracaoReconciliada);
+}
+
+class EstadoNotificacoesEscopoCompanion
+    extends UpdateCompanion<EstadoNotificacoesEscopoLinha> {
+  final Value<String> escopoConta;
+  final Value<String> escopoOpaco;
+  final Value<int> geracaoRestauracao;
+  final Value<int> geracaoReconciliada;
+  final Value<int> rowid;
+  const EstadoNotificacoesEscopoCompanion({
+    this.escopoConta = const Value.absent(),
+    this.escopoOpaco = const Value.absent(),
+    this.geracaoRestauracao = const Value.absent(),
+    this.geracaoReconciliada = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EstadoNotificacoesEscopoCompanion.insert({
+    required String escopoConta,
+    required String escopoOpaco,
+    this.geracaoRestauracao = const Value.absent(),
+    this.geracaoReconciliada = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : escopoConta = Value(escopoConta),
+       escopoOpaco = Value(escopoOpaco);
+  static Insertable<EstadoNotificacoesEscopoLinha> custom({
+    Expression<String>? escopoConta,
+    Expression<String>? escopoOpaco,
+    Expression<int>? geracaoRestauracao,
+    Expression<int>? geracaoReconciliada,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (escopoConta != null) 'escopo_conta': escopoConta,
+      if (escopoOpaco != null) 'escopo_opaco': escopoOpaco,
+      if (geracaoRestauracao != null) 'geracao_restauracao': geracaoRestauracao,
+      if (geracaoReconciliada != null)
+        'geracao_reconciliada': geracaoReconciliada,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EstadoNotificacoesEscopoCompanion copyWith({
+    Value<String>? escopoConta,
+    Value<String>? escopoOpaco,
+    Value<int>? geracaoRestauracao,
+    Value<int>? geracaoReconciliada,
+    Value<int>? rowid,
+  }) {
+    return EstadoNotificacoesEscopoCompanion(
+      escopoConta: escopoConta ?? this.escopoConta,
+      escopoOpaco: escopoOpaco ?? this.escopoOpaco,
+      geracaoRestauracao: geracaoRestauracao ?? this.geracaoRestauracao,
+      geracaoReconciliada: geracaoReconciliada ?? this.geracaoReconciliada,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (escopoConta.present) {
+      map['escopo_conta'] = Variable<String>(escopoConta.value);
+    }
+    if (escopoOpaco.present) {
+      map['escopo_opaco'] = Variable<String>(escopoOpaco.value);
+    }
+    if (geracaoRestauracao.present) {
+      map['geracao_restauracao'] = Variable<int>(geracaoRestauracao.value);
+    }
+    if (geracaoReconciliada.present) {
+      map['geracao_reconciliada'] = Variable<int>(geracaoReconciliada.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EstadoNotificacoesEscopoCompanion(')
+          ..write('escopoConta: $escopoConta, ')
+          ..write('escopoOpaco: $escopoOpaco, ')
+          ..write('geracaoRestauracao: $geracaoRestauracao, ')
+          ..write('geracaoReconciliada: $geracaoReconciliada, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BancoLocal extends GeneratedDatabase {
   _$BancoLocal(QueryExecutor e) : super(e);
   $BancoLocalManager get managers => $BancoLocalManager(this);
@@ -6964,6 +7317,8 @@ abstract class _$BancoLocal extends GeneratedDatabase {
   late final $LembretesTable lembretes = $LembretesTable(this);
   late final $NotificacoesLembretesTable notificacoesLembretes =
       $NotificacoesLembretesTable(this);
+  late final $EstadoNotificacoesEscopoTable estadoNotificacoesEscopo =
+      $EstadoNotificacoesEscopoTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6977,6 +7332,7 @@ abstract class _$BancoLocal extends GeneratedDatabase {
     manutencoes,
     lembretes,
     notificacoesLembretes,
+    estadoNotificacoesEscopo,
   ];
 }
 
@@ -10227,6 +10583,226 @@ typedef $$NotificacoesLembretesTableProcessedTableManager =
       NotificacaoLembreteLinha,
       PrefetchHooks Function()
     >;
+typedef $$EstadoNotificacoesEscopoTableCreateCompanionBuilder =
+    EstadoNotificacoesEscopoCompanion Function({
+      required String escopoConta,
+      required String escopoOpaco,
+      Value<int> geracaoRestauracao,
+      Value<int> geracaoReconciliada,
+      Value<int> rowid,
+    });
+typedef $$EstadoNotificacoesEscopoTableUpdateCompanionBuilder =
+    EstadoNotificacoesEscopoCompanion Function({
+      Value<String> escopoConta,
+      Value<String> escopoOpaco,
+      Value<int> geracaoRestauracao,
+      Value<int> geracaoReconciliada,
+      Value<int> rowid,
+    });
+
+class $$EstadoNotificacoesEscopoTableFilterComposer
+    extends Composer<_$BancoLocal, $EstadoNotificacoesEscopoTable> {
+  $$EstadoNotificacoesEscopoTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get escopoOpaco => $composableBuilder(
+    column: $table.escopoOpaco,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get geracaoRestauracao => $composableBuilder(
+    column: $table.geracaoRestauracao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get geracaoReconciliada => $composableBuilder(
+    column: $table.geracaoReconciliada,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$EstadoNotificacoesEscopoTableOrderingComposer
+    extends Composer<_$BancoLocal, $EstadoNotificacoesEscopoTable> {
+  $$EstadoNotificacoesEscopoTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get escopoOpaco => $composableBuilder(
+    column: $table.escopoOpaco,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get geracaoRestauracao => $composableBuilder(
+    column: $table.geracaoRestauracao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get geracaoReconciliada => $composableBuilder(
+    column: $table.geracaoReconciliada,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$EstadoNotificacoesEscopoTableAnnotationComposer
+    extends Composer<_$BancoLocal, $EstadoNotificacoesEscopoTable> {
+  $$EstadoNotificacoesEscopoTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get escopoConta => $composableBuilder(
+    column: $table.escopoConta,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get escopoOpaco => $composableBuilder(
+    column: $table.escopoOpaco,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get geracaoRestauracao => $composableBuilder(
+    column: $table.geracaoRestauracao,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get geracaoReconciliada => $composableBuilder(
+    column: $table.geracaoReconciliada,
+    builder: (column) => column,
+  );
+}
+
+class $$EstadoNotificacoesEscopoTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $EstadoNotificacoesEscopoTable,
+          EstadoNotificacoesEscopoLinha,
+          $$EstadoNotificacoesEscopoTableFilterComposer,
+          $$EstadoNotificacoesEscopoTableOrderingComposer,
+          $$EstadoNotificacoesEscopoTableAnnotationComposer,
+          $$EstadoNotificacoesEscopoTableCreateCompanionBuilder,
+          $$EstadoNotificacoesEscopoTableUpdateCompanionBuilder,
+          (
+            EstadoNotificacoesEscopoLinha,
+            BaseReferences<
+              _$BancoLocal,
+              $EstadoNotificacoesEscopoTable,
+              EstadoNotificacoesEscopoLinha
+            >,
+          ),
+          EstadoNotificacoesEscopoLinha,
+          PrefetchHooks Function()
+        > {
+  $$EstadoNotificacoesEscopoTableTableManager(
+    _$BancoLocal db,
+    $EstadoNotificacoesEscopoTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EstadoNotificacoesEscopoTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$EstadoNotificacoesEscopoTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$EstadoNotificacoesEscopoTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> escopoConta = const Value.absent(),
+                Value<String> escopoOpaco = const Value.absent(),
+                Value<int> geracaoRestauracao = const Value.absent(),
+                Value<int> geracaoReconciliada = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EstadoNotificacoesEscopoCompanion(
+                escopoConta: escopoConta,
+                escopoOpaco: escopoOpaco,
+                geracaoRestauracao: geracaoRestauracao,
+                geracaoReconciliada: geracaoReconciliada,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String escopoConta,
+                required String escopoOpaco,
+                Value<int> geracaoRestauracao = const Value.absent(),
+                Value<int> geracaoReconciliada = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EstadoNotificacoesEscopoCompanion.insert(
+                escopoConta: escopoConta,
+                escopoOpaco: escopoOpaco,
+                geracaoRestauracao: geracaoRestauracao,
+                geracaoReconciliada: geracaoReconciliada,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $EstadoNotificacoesEscopoTable,
+                    EstadoNotificacoesEscopoLinha
+                  >(table),
+                  BaseReferences<
+                    _$BancoLocal,
+                    $EstadoNotificacoesEscopoTable,
+                    EstadoNotificacoesEscopoLinha
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$EstadoNotificacoesEscopoTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $EstadoNotificacoesEscopoTable,
+      EstadoNotificacoesEscopoLinha,
+      $$EstadoNotificacoesEscopoTableFilterComposer,
+      $$EstadoNotificacoesEscopoTableOrderingComposer,
+      $$EstadoNotificacoesEscopoTableAnnotationComposer,
+      $$EstadoNotificacoesEscopoTableCreateCompanionBuilder,
+      $$EstadoNotificacoesEscopoTableUpdateCompanionBuilder,
+      (
+        EstadoNotificacoesEscopoLinha,
+        BaseReferences<
+          _$BancoLocal,
+          $EstadoNotificacoesEscopoTable,
+          EstadoNotificacoesEscopoLinha
+        >,
+      ),
+      EstadoNotificacoesEscopoLinha,
+      PrefetchHooks Function()
+    >;
 
 class $BancoLocalManager {
   final _$BancoLocal _db;
@@ -10247,4 +10823,9 @@ class $BancoLocalManager {
       $$LembretesTableTableManager(_db, _db.lembretes);
   $$NotificacoesLembretesTableTableManager get notificacoesLembretes =>
       $$NotificacoesLembretesTableTableManager(_db, _db.notificacoesLembretes);
+  $$EstadoNotificacoesEscopoTableTableManager get estadoNotificacoesEscopo =>
+      $$EstadoNotificacoesEscopoTableTableManager(
+        _db,
+        _db.estadoNotificacoesEscopo,
+      );
 }

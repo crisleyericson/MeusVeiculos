@@ -49,6 +49,7 @@ QueryExecutor _abrirConexaoLocal() {
     Manutencoes,
     Lembretes,
     NotificacoesLembretes,
+    EstadoNotificacoesEscopo,
   ],
 )
 class BancoLocal extends _$BancoLocal {
@@ -76,6 +77,10 @@ class BancoLocal extends _$BancoLocal {
     await customStatement(
       'CREATE INDEX IF NOT EXISTS notificacoes_lembretes_escopo_idx '
       'ON notificacoes_lembretes (escopo_conta)',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS estado_notificacoes_escopo_opaco_unico '
+      'ON estado_notificacoes_escopo (escopo_opaco)',
     );
   }
 
@@ -146,6 +151,7 @@ class BancoLocal extends _$BancoLocal {
         if (from < 7) {
           await m.createTable(lembretes);
           await m.createTable(notificacoesLembretes);
+          await m.createTable(estadoNotificacoesEscopo);
           await _indicesLembretes();
         }
       });
@@ -172,5 +178,68 @@ class BancoLocal extends _$BancoLocal {
 
   Future<Veiculo?> buscarVeiculoPorId(String id) {
     return (select(veiculos)..where((t) => t.id.equals(id))).getSingleOrNull();
+  }
+
+  /// Retorna o identificador local opaco estável para [escopoConta], criando-o
+  /// de forma idempotente se ainda não existir. Usado na camada nativa Android
+  /// e nos alarmes para evitar expor `issuer`/`subject` fora do banco local.
+  Future<String> obterOuCriarEscopoOpacoNotificacoes(
+    String escopoConta,
+  ) async {
+    final existente = await (select(
+      estadoNotificacoesEscopo,
+    )..where((t) => t.escopoConta.equals(escopoConta))).getSingleOrNull();
+    if (existente != null) return existente.escopoOpaco;
+    final novoOpaco = 'escopo-${gerarIdOpaco()}';
+    await customStatement(
+      'INSERT OR IGNORE INTO estado_notificacoes_escopo '
+      '(escopo_conta, escopo_opaco, geracao_restauracao, geracao_reconciliada) '
+      'VALUES (?, ?, 0, 0)',
+      [escopoConta, novoOpaco],
+    );
+    final salvo = await (select(
+      estadoNotificacoesEscopo,
+    )..where((t) => t.escopoConta.equals(escopoConta))).getSingle();
+    return salvo.escopoOpaco;
+  }
+
+  /// Lê o estado transacional de notificações de [escopoConta], garantindo que
+  /// o registro (e seu [escopoOpaco]) exista.
+  Future<EstadoNotificacoesEscopoLinha> lerEstadoNotificacoesEscopo(
+    String escopoConta,
+  ) async {
+    await obterOuCriarEscopoOpacoNotificacoes(escopoConta);
+    return (select(
+      estadoNotificacoesEscopo,
+    )..where((t) => t.escopoConta.equals(escopoConta))).getSingle();
+  }
+
+  /// Registra a necessidade de reconstrução de notificações para [escopoConta]
+  /// incrementando `geracao_restauracao`. Deve ser chamado na mesma transação
+  /// que confirma a restauração do backup.
+  Future<void> registrarRestauracaoPendenteNotificacoes(
+    String escopoConta,
+  ) async {
+    await obterOuCriarEscopoOpacoNotificacoes(escopoConta);
+    await customStatement(
+      'UPDATE estado_notificacoes_escopo '
+      'SET geracao_restauracao = geracao_restauracao + 1 '
+      'WHERE escopo_conta = ?',
+      [escopoConta],
+    );
+  }
+
+  /// Marca que a reconstrução pós-restauração até [geracaoAlvo] concluiu
+  /// integralmente sem falhas.
+  Future<void> confirmarReconstrucaoNotificacoes(
+    String escopoConta,
+    int geracaoAlvo,
+  ) async {
+    await customStatement(
+      'UPDATE estado_notificacoes_escopo '
+      'SET geracao_reconciliada = MAX(geracao_reconciliada, ?) '
+      'WHERE escopo_conta = ?',
+      [geracaoAlvo, escopoConta],
+    );
   }
 }

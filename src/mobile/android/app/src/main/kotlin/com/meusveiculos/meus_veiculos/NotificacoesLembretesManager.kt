@@ -272,10 +272,11 @@ object NotificacoesLembretesManager {
         return exibiu
     }
 
-    fun cancelar(context: Context, id: Int) = synchronized(NotificacoesLembretesStore.lock) {
-        if (id !in 1..NotificacoesLembretesStore.MAX_ID_ANDROID) return
+    fun cancelar(context: Context, id: Int): Boolean = synchronized(NotificacoesLembretesStore.lock) {
+        if (id !in 1..NotificacoesLembretesStore.MAX_ID_ANDROID) return false
         val store = plataforma.criarStore(context)
         var falhouAlarme = false
+        var falhouNotificacao = false
         try {
             plataforma.cancelarAlarme(context, id)
         } catch (_: Throwable) {
@@ -284,11 +285,13 @@ object NotificacoesLembretesManager {
         try {
             plataforma.cancelarNotificacao(context, id)
         } catch (_: Throwable) {
-            // Melhor esforço; store reflete pendência se o alarme não foi cancelado.
+            falhouNotificacao = true
         }
-        if (!falhouAlarme) {
-            store.removerAgendamento(id)
+        if (falhouAlarme) {
+            return false
         }
+        val removeu = store.removerAgendamento(id)
+        return removeu && !falhouNotificacao
     }
 
     fun cancelarTodas(context: Context) = synchronized(NotificacoesLembretesStore.lock) {
@@ -546,11 +549,6 @@ object NotificacoesLembretesManager {
     ): Boolean = synchronized(NotificacoesLembretesStore.lock) {
         plataforma.criarStore(context).limparEmissao(escopoConta, lembreteId, estagio)
     }
-
-    fun definirReconstrucaoPendente(context: Context, pendente: Boolean): Boolean =
-        synchronized(NotificacoesLembretesStore.lock) {
-            plataforma.criarStore(context).definirReconstrucaoPendente(pendente)
-        }
 
     fun obterEstadoParaDart(context: Context): Map<String, Any?> =
         synchronized(NotificacoesLembretesStore.lock) {

@@ -5,6 +5,8 @@ import 'package:drift/drift.dart' show Insertable, Table, TableInfo, Value;
 
 import '../../../nucleo/armazenamento/banco_local.dart';
 import '../../../nucleo/formatacao/numeros.dart';
+import '../../lembretes/dados/notificacoes_lembretes.dart'
+    show escopoContaNotificacao;
 import '../../veiculos/dados/veiculo_repositorio_local.dart';
 import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
@@ -633,7 +635,18 @@ class BackupLocal {
       if (previa.bloqueada) {
         throw RestauracaoBloqueada(previa.recusados, previa.validos);
       }
-      return _aplicar(conteudo, substituir: substituir, gravar: true);
+      final aplicado = await _aplicar(
+        conteudo,
+        substituir: substituir,
+        gravar: true,
+      );
+      // Registra a necessidade de reconstrução de notificações na mesma
+      // transação que confirma a restauração, eliminando qualquer janela entre
+      // o commit do backup e a chamada do callback.
+      await _banco.registrarRestauracaoPendenteNotificacoes(
+        escopoContaNotificacao(_repositorio.issuer, _repositorio.subject),
+      );
+      return aplicado;
     });
     try {
       await aoRestaurar?.call();
@@ -1395,19 +1408,36 @@ class BackupLocal {
       (ativosPorOrigem[l.origemId!] ??= []).add(entry.key);
     }
 
-    // Fase 3: valida vínculos e unicidade de sucessor ativo contra o estado
-    // final efetivo (preservando integralmente a política D-R1).
+    // Fase 3: valida vínculos e unicidade de sucessor ativo considerando os
+    // registros efetivamente resultantes da restauração:
+    // - registros mantidos utilizam seus vínculos locais;
+    // - registros substituídos e importados utilizam os vínculos que serão
+    //   efetivamente gravados;
+    // - nenhum vínculo inválido é permitido no estado final.
     for (final entry in lembretesValidosSemanticamente.entries) {
       final id = entry.key;
       final item = entry.value.item;
       final destino = entry.value.destino;
-      final veiculo = item.veiculoId.value;
-      final data = item.dataAlvo.value;
-      final km = item.odometroAlvoKm.value;
+      final local = lembretesExistentes[id];
+      final usarLocal = destino == _DestinoRegistro.mantido && local != null;
+
+      final veiculo = usarLocal ? local.veiculoId : item.veiculoId.value;
+      final data = usarLocal ? local.dataAlvo : item.dataAlvo.value;
+      final km = usarLocal ? local.odometroAlvoKm : item.odometroAlvoKm.value;
+      final manutencaoOrigem = usarLocal
+          ? local.manutencaoOrigemId
+          : item.manutencaoOrigemId.value;
+      final manutencaoConclusao = usarLocal
+          ? local.manutencaoConclusaoId
+          : item.manutencaoConclusaoId.value;
+      final origem = usarLocal
+          ? local.lembreteOrigemId
+          : item.lembreteOrigemId.value;
+      final excluidoEm = usarLocal ? local.excluidoEm : item.excluidoEm.value;
+
       void recusarLembrete(String motivo) =>
           recusar('lem:$id', veiculo, 'Lembrete', data, km, motivo);
 
-      final manutencaoOrigem = item.manutencaoOrigemId.value;
       if (manutencaoOrigem != null) {
         final alvo = manutencoesFinais[manutencaoOrigem];
         if (alvo == null || alvo.veiculoId != veiculo) {
@@ -1417,7 +1447,6 @@ class BackupLocal {
           continue;
         }
       }
-      final manutencaoConclusao = item.manutencaoConclusaoId.value;
       if (manutencaoConclusao != null) {
         final alvo = manutencoesFinais[manutencaoConclusao];
         if (alvo == null || alvo.veiculoId != veiculo) {
@@ -1427,7 +1456,6 @@ class BackupLocal {
           continue;
         }
       }
-      final origem = item.lembreteOrigemId.value;
       if (origem != null) {
         if (origem == id) {
           recusarLembrete(
@@ -1443,13 +1471,7 @@ class BackupLocal {
           continue;
         }
         final sucessores = ativosPorOrigem[origem];
-        final participaComoAtivoNoFinal = destino == _DestinoRegistro.mantido
-            ? (lembretesFinais[id]?.excluidoEm == null &&
-                  lembretesFinais[id]?.origemId == origem)
-            : item.excluidoEm.value == null;
-        if (participaComoAtivoNoFinal &&
-            sucessores != null &&
-            sucessores.length > 1) {
+        if (excluidoEm == null && sucessores != null && sucessores.length > 1) {
           recusarLembrete(
             'Já existe outro lembrete sucessor ativo para a mesma origem neste aparelho.',
           );

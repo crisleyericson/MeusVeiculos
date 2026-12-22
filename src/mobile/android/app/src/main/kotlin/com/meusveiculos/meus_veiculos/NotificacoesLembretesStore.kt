@@ -6,9 +6,11 @@ import org.json.JSONObject
 
 /**
  * Estado persistente de autorização de entrega e controle de notificações na
- * camada Android (SharedPreferences privado, sem dados pessoais ou detalhes
- * sensíveis do lembrete/veículo).
+ * camada Android (`SharedPreferences` privado).
  *
+ * - Recebe exclusivamente um identificador de escopo local opaco gerado no
+ *   dispositivo (`escopoConta`), sem armazenar `issuer`, `subject`, e-mail,
+ *   placa, veículo, quilometragem ou título específico do lembrete.
  * - Toda leitura/escrita crítica é sincronizada em um lock compartilhado
  *   ([lock]) entre todas as instâncias (MainActivity, LembreteAlarmeReceiver e
  *   LembreteBootReceiver).
@@ -70,11 +72,6 @@ class NotificacoesLembretesStore internal constructor(
     val limpezaPendente: Boolean
         get() = synchronized(lock) {
             estadoAutorizacaoIncerto || prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)
-        }
-
-    val reconstrucaoPendente: Boolean
-        get() = synchronized(lock) {
-            prefs.getBoolean(KEY_RECONSTRUCAO_PENDENTE, false)
         }
 
     /**
@@ -238,12 +235,6 @@ class NotificacoesLembretesStore internal constructor(
         }
         estadoAutorizacaoIncerto = false
         return true
-    }
-
-    fun definirReconstrucaoPendente(pendente: Boolean): Boolean = synchronized(lock) {
-        prefs.edit()
-            .putBoolean(KEY_RECONSTRUCAO_PENDENTE, pendente)
-            .commit()
     }
 
     fun registrarAgendamento(registro: RegistroAgendamento): Boolean = synchronized(lock) {
@@ -493,7 +484,6 @@ class NotificacoesLembretesStore internal constructor(
             "geracaoSessao" to geracaoSessao,
             "autorizado" to autorizado,
             "limpezaPendente" to limpezaPendente,
-            "reconstrucaoPendente" to reconstrucaoPendente,
             "agendadosPendentesIds" to pendentes,
             "entregasConfirmadas" to entregas,
         )
@@ -576,7 +566,6 @@ class NotificacoesLembretesStore internal constructor(
         private const val KEY_GERACAO_SESSAO = "geracao_sessao"
         private const val KEY_AUTORIZADO = "autorizado"
         private const val KEY_LIMPEZA_PENDENTE = "limpeza_pendente"
-        private const val KEY_RECONSTRUCAO_PENDENTE = "reconstrucao_pendente"
         private const val KEY_AGENDAMENTOS = "agendamentos_json"
         private const val KEY_EMISSOES = "emissoes_json"
         private const val KEY_IDS_PENDENTES_LIMPEZA = "ids_pendentes_limpeza"

@@ -116,8 +116,8 @@ class MainActivity : ArquivosActivity() {
 
                 "cancelar" -> {
                     val id = call.argument<Int>("id") ?: -1
-                    NotificacoesLembretesManager.cancelar(applicationContext, id)
-                    result.success(null)
+                    val ok = NotificacoesLembretesManager.cancelar(applicationContext, id)
+                    result.success(ok)
                 }
 
                 "cancelarTodas" -> {
@@ -129,20 +129,11 @@ class MainActivity : ArquivosActivity() {
                     val escopo = call.argument<String>("escopoConta") ?: ""
                     val lembreteId = call.argument<String>("lembreteId") ?: ""
                     val estagio = call.argument<String>("estagio")
-                    NotificacoesLembretesManager.limparEmissao(
+                    val ok = NotificacoesLembretesManager.limparEmissao(
                         applicationContext,
                         escopo,
                         lembreteId,
                         estagio,
-                    )
-                    result.success(null)
-                }
-
-                "definirReconstrucaoPendente" -> {
-                    val pendente = call.argument<Boolean>("pendente") ?: false
-                    val ok = NotificacoesLembretesManager.definirReconstrucaoPendente(
-                        applicationContext,
-                        pendente,
                     )
                     result.success(ok)
                 }
