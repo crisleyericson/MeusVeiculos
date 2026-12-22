@@ -20,6 +20,7 @@ class Marca {
 
   /// Logotipo próprio da divisão de motocicletas, quando difere de [logo].
   final String? logoMoto;
+
   final List<String> apelidos;
 
   /// Logotipo conforme o tipo do veículo. Sem tipo (cadastros antigos) ou sem
@@ -57,12 +58,12 @@ const marcas = [
     logoMoto: 'honda-moto',
   ),
   Marca('Hyundai', carro: true, logo: 'hyundai'),
-  Marca('JAC', carro: true),
+  Marca('JAC', carro: true, logo: 'jac'),
   Marca('Jeep', carro: true, logo: 'jeep'),
-  Marca('Kawasaki', moto: true),
+  Marca('Kawasaki', moto: true, logo: 'kawasaki'),
   Marca('Kia', carro: true, logo: 'kia'),
   Marca('KTM', moto: true, logo: 'ktm'),
-  Marca('Land Rover', carro: true, apelidos: ['landrover']),
+  Marca('Land Rover', carro: true, logo: 'land-rover', apelidos: ['landrover']),
   Marca('Lexus', carro: true, logo: 'lexus'),
   Marca(
     'Mercedes-Benz',
@@ -83,7 +84,7 @@ const marcas = [
     logo: 'royal-enfield',
     apelidos: ['royalenfield'],
   ),
-  Marca('Shineray', moto: true),
+  Marca('Shineray', moto: true, logo: 'shineray'),
   Marca('Subaru', carro: true, logo: 'subaru'),
   Marca('Suzuki', carro: true, moto: true, logo: 'suzuki'),
   Marca('Toyota', carro: true, logo: 'toyota'),

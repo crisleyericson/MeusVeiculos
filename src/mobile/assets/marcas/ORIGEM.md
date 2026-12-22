@@ -1,6 +1,6 @@
 # Origem dos logotipos
 
-PNG de 128×128 gerados uma única vez a partir das fontes abaixo. CC0 e domínio
+PNG gerados a partir das fontes abaixo. CC0 e domínio
 público tratam de direito autoral: as marcas continuam registradas pelos
 fabricantes e são usadas aqui só para identificar o veículo, sem indicar vínculo.
 
@@ -45,15 +45,24 @@ fabricantes e são usadas aqui só para identificar o veículo, sem indicar vín
 | `harley-davidson.png` | [Harley-Davidson logo.svg](https://commons.wikimedia.org/wiki/File:Harley-Davidson_logo.svg) | `e244c97dc6c192c0bb7aef00aadaa84fce4167c7` |
 | `lexus.png` | [Lexus Logo.svg](https://commons.wikimedia.org/wiki/File:Lexus_Logo.svg) | `fa14e039dbe2d4a590ed13d2dd1398635fc0e7e0` |
 | `mercedes-benz.png` | [Mercedes-Benz Star 2022.svg](https://commons.wikimedia.org/wiki/File:Mercedes-Benz_Star_2022.svg) | `6f1958c4982fca91582b4b52d479c4b23e2595e1` |
-| `royal-enfield.png` | [Royal Enfield logo.jpg](https://commons.wikimedia.org/wiki/File:Royal_Enfield_logo.jpg) | `31a55b3cf67fa80f38c42ae6777610c2a4d7762b` |
+| `royal-enfield.png` | [Royal Enfield logo new.svg](https://commons.wikimedia.org/wiki/File:Royal_Enfield_logo_new.svg) | SHA-256 `5aba97a7837404a22d8cfb7ae6b91ff38a11adff1b46d8976d8bf29543fd9526` |
+| `kawasaki.png` | [Kawasaki Motors logo.svg](https://commons.wikimedia.org/wiki/File:Kawasaki_Motors_logo.svg) | SHA-256 `0218f6a7a9673bfee62adc7035b5180b6b2164b30dea843d12027899816516d5` |
+
+## Wikimedia Commons — CC BY-SA 4.0
+
+| Arquivo | Atribuição e alterações |
+|---|---|
+| `shineray.png` | [Shineray 250x250 Mesa de trabajo 1.jpg](https://commons.wikimedia.org/wiki/File:Shineray_250x250_Mesa_de_trabajo_1.jpg), atribuído na página a SEE motorcycles, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). A imagem foi redimensionada e o fundo branco removido; a versão modificada é disponibilizada sob a mesma licença. SHA-256 da fonte `6f01f95d46d79d8c254accd33c8379fdca904e4c77617e533da8ee98e305b48`. A licença não elimina restrições de marca. |
 | `triumph.png` | [Logo Triumph.svg](https://commons.wikimedia.org/wiki/File:Logo_Triumph.svg) | `9e6bf6befea206bddba0bda87fbd4d4f26a841f9` |
 
-## Desenho próprio
+## Recursos adicionados na auditoria
 
-| Arquivo | Descrição |
+| Arquivo | Fonte e condição |
 |---|---|
-| `honda-moto.png` | Asa de três penas em #E40521, desenhada para este projeto: aproximação simplificada, usada no lugar do logotipo da divisão de motocicletas (a Wikimedia Commons e o Simple Icons não têm esse logotipo livre). Substituir pela arte oficial, se houver autorização de uso. |
+| `honda-moto.png` | [Honda Logo.svg](https://commons.wikimedia.org/wiki/File:Honda_Logo.svg), identificado como domínio público no Commons; asa e nome Honda, rasterizado proporcionalmente. Marca registrada. |
+| `jac.png` | [Jac motors textlogo.png](https://commons.wikimedia.org/wiki/File:Jac_motors_textlogo.png), identificado como domínio público no Commons; redimensionado proporcionalmente. Marca registrada. |
+| `land-rover.png` | [Land Rover 2023.svg](https://commons.wikimedia.org/wiki/File:Land_Rover_2023.svg), identificado como domínio público no Commons; rasterizado proporcionalmente. Marca registrada. |
 
 ## Sem logotipo (mostra a inicial)
 
-Avelloz, Dafra, Haojue, JAC, Kawasaki, Land Rover e Shineray.
+Avelloz, Dafra e Haojue: o usuário aceitou temporariamente as iniciais; a procura por recursos adequados e autorizados fica para uma melhoria futura. A imagem de Haojue Holdings encontrada no Commons não corresponde claramente à identidade de motos apresentada no site brasileiro.
