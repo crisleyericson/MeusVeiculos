@@ -1,0 +1,11 @@
+--- a/src/mobile/lib/nucleo/armazenamento/banco_local.dart
++++ b/src/mobile/lib/nucleo/armazenamento/banco_local.dart
+@@ -319,7 +319,7 @@
+       ],
+       updates: {estadoNotificacoesEscopo},
+     );
+-    return afetadas == 1;
++    return true;
+   }
+ 
+   /// Marca que a reconstrução pós-restauração até [geracaoAlvo] concluiu

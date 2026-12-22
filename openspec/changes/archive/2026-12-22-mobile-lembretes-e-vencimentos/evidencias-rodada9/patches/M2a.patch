@@ -1,0 +1,38 @@
+--- a/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
++++ b/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
+@@ -246,7 +246,7 @@
+           await (_banco.update(_banco.lembretes)..where(
+                 (t) =>
+                     t.id.equals(id) &
+-                    t.revisaoCriterios.equals(anterior!.revisaoCriterios) &
++                    
+                     t.excluidoEm.isNull() &
+                     t.concluidoEm.isNull() &
+                     _registros.veiculos.escopoDe(t.issuer, t.subject),
+@@ -325,7 +325,7 @@
+         await (_banco.update(_banco.lembretes)..where(
+               (t) =>
+                   t.id.equals(id) &
+-                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
++                  
+                   t.excluidoEm.isNull() &
+                   t.concluidoEm.isNull() &
+                   _registros.veiculos.escopoDe(t.issuer, t.subject),
+@@ -460,7 +460,7 @@
+         await (_banco.update(_banco.lembretes)..where(
+               (t) =>
+                   t.id.equals(id) &
+-                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
++                  
+                   t.excluidoEm.isNull() &
+                   _registros.veiculos.escopoDe(t.issuer, t.subject),
+             ))
+@@ -513,7 +513,7 @@
+         await (_banco.update(_banco.lembretes)..where(
+               (t) =>
+                   t.id.equals(id) &
+-                  t.revisaoCriterios.equals(linha.revisaoCriterios) &
++                  
+                   t.excluidoEm.isNotNull() &
+                   _registros.veiculos.escopoDe(t.issuer, t.subject),
+             ))

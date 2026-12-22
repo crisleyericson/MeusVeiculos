@@ -1,0 +1,10 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -325,7 +325,6 @@
+     ): Boolean = synchronized(lock) {
+         if (id !in 1..MAX_ID_ANDROID) return false
+         if (estadoAutorizacaoIncerto) return false
+-        if (bloqueioRestauracaoAtivo(escopoConta)) return false
+         if (!prefs.getBoolean(KEY_AUTORIZADO, false)) return false
+         if (prefs.getBoolean(KEY_LIMPEZA_PENDENTE, false)) return false
+         if (escopoConta != (prefs.getString(KEY_ESCOPO_ATIVO, "") ?: "")) return false

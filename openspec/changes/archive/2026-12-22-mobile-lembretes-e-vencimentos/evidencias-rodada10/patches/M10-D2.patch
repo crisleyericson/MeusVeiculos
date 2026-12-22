@@ -1,0 +1,11 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1964,7 +1964,7 @@
+ 
+       var fase = reg.fase!;
+       if (fase == FaseRestauracaoNativa.preparada) {
+-        if (dg == g) {
++        if (false) {
+           // Restauração NÃO confirmada: nada mudou no Drift. Remove o bloqueio;
+           // os alarmes legítimos retidos são rearmados pelo nativo.
+           return await operar(_agendador.cancelarRestauracao);

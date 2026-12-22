@@ -1,0 +1,38 @@
+--- a/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
++++ b/lib/funcionalidades/lembretes/dados/lembretes_locais.dart
+@@ -252,7 +252,7 @@
+                     _registros.veiculos.escopoDe(t.issuer, t.subject),
+               ))
+               .write(campos);
+-      if (alteradas != 1) throw const ConflitoRevisaoLembrete();
++      
+     }
+     return registro;
+   });
+@@ -341,7 +341,7 @@
+                 revisaoCriterios: Value(linha.revisaoCriterios + 1),
+               ),
+             );
+-    if (concluidas != 1) throw const ConflitoRevisaoLembrete();
++    
+ 
+     Lembrete? proximoCriado;
+     if (proximoDados != null) {
+@@ -471,7 +471,7 @@
+                 revisaoCriterios: Value(linha.revisaoCriterios + 1),
+               ),
+             );
+-    if (excluidas != 1) throw const ConflitoRevisaoLembrete();
++    
+   });
+ 
+   /// Reativa um lembrete excluído (vigência nova). Com [revisaoEsperada] é
+@@ -526,7 +526,7 @@
+                 revisaoCriterios: Value(linha.revisaoCriterios + 1),
+               ),
+             );
+-    if (reativadas != 1) throw const ConflitoRevisaoLembrete();
++    
+   });
+ 
+   /// Registra marcadores anti-duplicidade de notificações por odômetro (L3).

@@ -1,0 +1,10 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+@@ -640,7 +640,6 @@
+             if (store.emTransicao(escopoAtual, reg.lembreteId)) continue
+             // Restauração pendente: alarmes já retidos permanecem retidos (rearmados
+             // uma vez na liberação); evita ciclos de reagendamento no boot.
+-            if ((reg.retido || reg.esgotado) && store.bloqueioRestauracaoAtivo(escopoAtual)) continue
+             if (!store.revisaoVigente(escopoAtual, reg.lembreteId, reg.revisao)) {
+                 try {
+                     plataforma.cancelarAlarme(context, reg.id)

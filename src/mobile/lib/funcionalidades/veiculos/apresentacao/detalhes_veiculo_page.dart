@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/visual/tema.dart';
+import '../../lembretes/apresentacao/lembretes_page.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/calculo_abastecimento.dart';
 import '../dominio/registros.dart';
@@ -354,6 +355,16 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
           filhos: [
             const Text('Manutenções', style: secundario),
             const Text('Histórico de serviços e custos'),
+          ],
+        ),
+      if (registros != null)
+        Cartao(
+          key: const Key('cartao_lembretes'),
+          aoTocar: () =>
+              _abrir(LembretesPage(registros: registros, veiculo: veiculo)),
+          filhos: [
+            const Text('Lembretes', style: secundario),
+            const Text('Vencimentos e próximos avisos'),
           ],
         ),
       if (registros != null && widget.repositorio != null)

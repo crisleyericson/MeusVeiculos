@@ -1,0 +1,19 @@
+--- a/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/src/mobile/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1978,14 +1978,12 @@
+         // Preparação durável: autorizações vigentes, limpeza das identidades
+         // anteriores e alarmes futuros. Sem publicar e sem avançar
+         // `geracao_reconciliada`.
+-        if (!await _executarReconciliacao(
++        await _executarReconciliacao(
+           aindaValido,
+           geracao,
+           escopoNativo,
+           _ModoReconciliacao.preparar,
+-        )) {
+-          return false;
+-        }
++        );
+         if (!aindaValido()) return false;
+         if (!await operar(_agendador.liberarRestauracao)) return false;
+         fase = FaseRestauracaoNativa.publicando;

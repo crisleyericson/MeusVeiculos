@@ -1,0 +1,12 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+@@ -1007,9 +1007,6 @@
+     ): String = synchronized(NotificacoesLembretesStore.lock) {
+         val store = plataforma.criarStore(context)
+         val resultado = store.cancelarRestauracao(escopoConta, geracaoSessao, token)
+-        if (resultado == NotificacoesLembretesStore.ResultadoRestauracao.OK) {
+-            retomarPendenciasInterno(context, store)
+-        }
+         resultado.codigo
+     }
+ 

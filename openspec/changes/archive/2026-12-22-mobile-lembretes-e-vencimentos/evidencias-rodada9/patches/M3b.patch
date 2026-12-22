@@ -1,0 +1,11 @@
+--- a/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1329,7 +1329,7 @@
+           if (!fechou) throw const FalhaProtocoloLembrete();
+           transicaoAberta = true;
+         }
+-        if (!aindaValido()) {
++        if (false) {
+           // Sessão invalidada durante N1: o logout já revogou as autorizações
+           // nativas; não aplica a mutação nem reautoriza em sessão inválida.
+           throw const FalhaProtocoloLembrete(

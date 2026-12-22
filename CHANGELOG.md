@@ -2,6 +2,19 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões do aplicativo móvel (`src/mobile`): `nome+código` (versionName+versionCode).
 
+## [1.6.0+8] - 2026-12-22
+
+Lembretes e vencimentos (mudança `mobile-lembretes-e-vencimentos`). Schema Drift 7 e backup formato 4: a atualização da 1.5.0 migra sem perda de dados.
+
+### Adicionado
+- Lembretes por data, quilometragem ou ambos, com antecedência configurável, recorrência opcional, conclusão, exclusão reversível e histórico.
+- Notificações locais Android (sem permissão `INTERNET`), com horário editável e reagendamento após reinício.
+- Bloco de lembretes prioritários no Início, nos detalhes do veículo e ação opcional após registrar manutenção.
+- Backup formato 4 com lembretes; formatos 1 a 3 continuam aceitos na restauração.
+
+### Corrigido
+- Restauração de backup preserva a revisão de critérios de lembretes existentes (F1).
+
 ## [1.5.0+7] - 2026-12-22
 
 Relatórios e Indicadores. Schema Drift 6 e backup formato 3, inalterados: atualizar da 1.4.0 preserva os dados sem migração.

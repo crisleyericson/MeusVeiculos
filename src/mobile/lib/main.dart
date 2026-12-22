@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'area_autenticada.dart';
 import 'area_local.dart';
+import 'funcionalidades/lembretes/dados/notificacoes_lembretes.dart';
 import 'funcionalidades/identidade/apresentacao/tela_acesso.dart';
 import 'funcionalidades/identidade/apresentacao/tela_aceitar_convite.dart';
 import 'funcionalidades/identidade/apresentacao/tela_boas_vindas.dart';
@@ -61,12 +62,18 @@ class MeusVeiculosApp extends StatefulWidget {
     this.criarSessao,
     this.criarContaServico,
     this.criarClientePerfil,
+    this.agendadorNotificacoes,
+    this.provedorFusoHorario,
+    this.coordenadorNotificacoes,
   });
 
   final BancoLocal Function()? criarBanco;
   final ServicoSessao Function()? criarSessao;
   final ContaServico Function()? criarContaServico;
   final http.Client Function()? criarClientePerfil;
+  final AgendadorNotificacoes? agendadorNotificacoes;
+  final ProvedorFusoHorario? provedorFusoHorario;
+  final CoordenadorSessaoNotificacoes? coordenadorNotificacoes;
 
   @override
   State<MeusVeiculosApp> createState() => _MeusVeiculosAppState();
@@ -85,6 +92,10 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
   late final AppLifecycleListener _cicloDeVida;
   late final StreamSubscription<EstadoSessao> _mudancas;
   late final PerfilServico _perfil;
+  late final AgendadorNotificacoes _agendadorNotificacoes;
+  late final ProvedorFusoHorario _fusoHorario;
+  late final CoordenadorSessaoNotificacoes _coordenadorNotificacoes;
+  final _reconciliarNotificacoes = ValueNotifier<int>(0);
   Identidade? _identidade;
 
   @override
@@ -93,6 +104,14 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
     _bancoLocal = (widget.criarBanco ?? BancoLocal.new)();
     _sessao = (widget.criarSessao ?? ServicoSessao.new)();
     _conta = (widget.criarContaServico ?? ContaServico.new)();
+    _agendadorNotificacoes =
+        widget.agendadorNotificacoes ?? AgendadorNotificacoesAndroid();
+    _fusoHorario = widget.provedorFusoHorario ?? ProvedorFusoHorarioAndroid();
+    _coordenadorNotificacoes =
+        widget.coordenadorNotificacoes ?? CoordenadorSessaoNotificacoes();
+    _fusoHorario.aoMudarFusoOuRelogio(() {
+      if (mounted) _reconciliarNotificacoes.value++;
+    });
     _perfil = PerfilServico(
       clienteHttp: ClienteHttpAutenticado(
         servicoSessao: _sessao,
@@ -109,6 +128,7 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
             _sessao.obterAccessTokenValido().then((_) {}).catchError((_) {}),
           );
         }
+        if (mounted) _reconciliarNotificacoes.value++;
       },
     );
     unawaited(_inicializar());
@@ -120,6 +140,8 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
 
   @override
   void dispose() {
+    _fusoHorario.aoMudarFusoOuRelogio(null);
+    _reconciliarNotificacoes.dispose();
     _cicloDeVida.dispose();
     unawaited(_mudancas.cancel());
     _conta.dispose();
@@ -134,8 +156,15 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
       _falha = true;
     } finally {
       if (mounted) {
+        final identidadeInicial = _sessao.identidade;
+        _coordenadorNotificacoes.ativarEscopo(
+          escopoContaNotificacao(
+            identidadeInicial?.issuer,
+            identidadeInicial?.subject,
+          ),
+        );
         setState(() {
-          _identidade = _sessao.identidade;
+          _identidade = identidadeInicial;
           _inicializando = false;
         });
       }
@@ -144,15 +173,38 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
 
   void _aoMudarSessao() {
     if (!mounted) return;
-    // Nenhuma tela ou diálogo de uma conta sobrevive à troca de identidade.
+    // Nenhuma tela, diálogo ou notificação de uma conta sobrevive à troca de identidade.
     if (_identidade != _sessao.identidade) {
-      _identidade = _sessao.identidade;
+      final anterior = _identidade;
+      final nova = _sessao.identidade;
+      _identidade = nova;
+      final escopoAnterior = escopoContaNotificacao(
+        anterior?.issuer,
+        anterior?.subject,
+      );
+      unawaited(
+        _coordenadorNotificacoes.encerrarEscopo(
+          _bancoLocal,
+          _agendadorNotificacoes,
+          escopoAnterior,
+          proximoEscopo: null,
+        ),
+      );
       _navegador.currentState?.popUntil((rota) => rota.isFirst);
     }
     setState(() {});
   }
 
   Future<void> _aposAlterarSenha() async {
+    final anterior = _identidade;
+    try {
+      await _coordenadorNotificacoes.encerrarEscopo(
+        _bancoLocal,
+        _agendadorNotificacoes,
+        escopoContaNotificacao(anterior?.issuer, anterior?.subject),
+        proximoEscopo: null,
+      );
+    } catch (_) {}
     await _sessao.sair();
     _mensageiro.currentState?.showSnackBar(
       const SnackBar(
@@ -176,12 +228,20 @@ class _MeusVeiculosAppState extends State<MeusVeiculosApp>
         conta: _conta,
         perfil: _perfil,
         aoAlterarSenhaConcluida: _aposAlterarSenha,
+        agendadorNotificacoes: _agendadorNotificacoes,
+        fusoHorario: _fusoHorario,
+        coordenadorNotificacoes: _coordenadorNotificacoes,
+        gatilhoReconciliacao: _reconciliarNotificacoes,
       );
     }
     return Builder(
       builder: (context) => AreaLocal(
         banco: _bancoLocal,
         sessaoExpirada: expirada,
+        agendadorNotificacoes: _agendadorNotificacoes,
+        fusoHorario: _fusoHorario,
+        coordenadorNotificacoes: _coordenadorNotificacoes,
+        gatilhoReconciliacao: _reconciliarNotificacoes,
         aoAbrirConta: _sessao.ambiente.permiteAutenticacao
             ? () => Navigator.pushNamed(context, '/conta')
             : null,

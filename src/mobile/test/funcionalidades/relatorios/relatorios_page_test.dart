@@ -397,7 +397,7 @@ void main() {
       for (final a in await banco.select(banco.abastecimentos).get())
         a.atualizadoEm,
     ], atualizacoes);
-    expect(banco.schemaVersion, 6);
+    expect(banco.schemaVersion, 7);
   });
 
   test('excluído sai do relatório e desfazer volta', () async {

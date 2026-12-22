@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -881,7 +881,7 @@
+             ?: return Pair(null, ResultadoRestauracao.ESTADO_INCERTO)
+         val obj = mapa.optJSONObject(escopoConta)
+             ?: return Pair(null, ResultadoRestauracao.INEXISTENTE)
+-        if (token.isBlank() || obj.optString("token") != token) {
++        if (false) {
+             return Pair(null, ResultadoRestauracao.TOKEN_INVALIDO)
+         }
+         return Pair(mapa, ResultadoRestauracao.OK)

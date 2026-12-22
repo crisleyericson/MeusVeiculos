@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -929,7 +929,7 @@
+         val obj = mapa.getJSONObject(escopoConta)
+         when (obj.optString("fase")) {
+             FASE_PUBLICANDO -> return ResultadoRestauracao.OK
+-            FASE_CONFIRMADA -> Unit
++            FASE_CONFIRMADA, FASE_PREPARADA -> Unit
+             else -> return ResultadoRestauracao.FASE_INVALIDA
+         }
+         obj.put("fase", FASE_PUBLICANDO)

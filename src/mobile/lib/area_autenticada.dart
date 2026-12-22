@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'funcionalidades/backup/apresentacao/backup_page.dart';
 import 'funcionalidades/backup/dados/backup_local.dart';
+import 'funcionalidades/lembretes/apresentacao/escopo_notificacoes.dart';
+import 'funcionalidades/lembretes/dados/lembretes_locais.dart';
+import 'funcionalidades/lembretes/dados/notificacoes_lembretes.dart';
 import 'funcionalidades/identidade/apresentacao/tela_alterar_senha.dart';
 import 'funcionalidades/identidade/apresentacao/tela_perfil.dart';
 import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
@@ -27,6 +30,10 @@ class AreaAutenticada extends StatefulWidget {
     required this.conta,
     required this.perfil,
     required this.aoAlterarSenhaConcluida,
+    this.agendadorNotificacoes,
+    this.fusoHorario,
+    this.coordenadorNotificacoes,
+    this.gatilhoReconciliacao,
   });
 
   final Identidade identidade;
@@ -35,6 +42,10 @@ class AreaAutenticada extends StatefulWidget {
   final ContaServico conta;
   final PerfilServico perfil;
   final Future<void> Function() aoAlterarSenhaConcluida;
+  final AgendadorNotificacoes? agendadorNotificacoes;
+  final ProvedorFusoHorario? fusoHorario;
+  final CoordenadorSessaoNotificacoes? coordenadorNotificacoes;
+  final Listenable? gatilhoReconciliacao;
 
   @override
   State<AreaAutenticada> createState() => _AreaAutenticadaState();
@@ -47,17 +58,37 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
     subject: widget.identidade.subject,
   );
   late final ControladorGaragem _controlador = ControladorGaragem(_repositorio);
-  late final RegistrosLocais _registros = RegistrosLocais(_repositorio);
+  late final RegistrosLocais _registros = RegistrosLocais(
+    _repositorio,
+    aoMudarOdometro: (veiculoId) =>
+        _notificacoes.reavaliarPorOdometro(veiculoId),
+  );
+  late final ServicoNotificacoesLembretes _notificacoes =
+      ServicoNotificacoesLembretes(
+        LembretesLocais(_registros),
+        widget.agendadorNotificacoes ?? AgendadorNotificacoesAndroid(),
+        fusoHorario: widget.fusoHorario,
+        coordenador: widget.coordenadorNotificacoes,
+      );
   int _legados = 0;
+
+  void _aoDispararReconciliacao() {
+    if (!mounted) return;
+    unawaited(_notificacoes.reconciliarTodas());
+  }
 
   @override
   void initState() {
     super.initState();
+    _notificacoes.coordenador.ativarEscopo(_notificacoes.escopoConta);
+    widget.gatilhoReconciliacao?.addListener(_aoDispararReconciliacao);
     unawaited(_verificarLegados());
+    unawaited(_notificacoes.reconciliarTodas());
   }
 
   @override
   void dispose() {
+    widget.gatilhoReconciliacao?.removeListener(_aoDispararReconciliacao);
     _controlador.dispose();
     super.dispose();
   }
@@ -106,6 +137,7 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
         return;
       }
       await _repositorio.vincularLegados(confirmado: true);
+      unawaited(_notificacoes.reconciliarTodas());
       if (!mounted) return;
       setState(() => _legados = 0);
       await _controlador.carregar();
@@ -127,7 +159,14 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
       MaterialPageRoute(
         builder: (context) => TelaPerfil(
           servico: widget.perfil,
-          aoSair: () async => widget.sessao.sair(),
+          aoSair: () async {
+            try {
+              await _notificacoes.encerrarSessao(proximoEscopo: null);
+            } catch (_) {
+              // Falha na limpeza de notificações nunca mantém a sessão autenticada.
+            }
+            await widget.sessao.sair();
+          },
           aoAlterarSenha: () => Navigator.push<void>(
             context,
             MaterialPageRoute(
@@ -147,34 +186,39 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => BackupPage(backup: BackupLocal(_repositorio)),
+        builder: (_) => BackupPage(
+          backup: BackupLocal(_repositorio, protocolo: _notificacoes),
+        ),
       ),
     );
     if (mounted) await _controlador.carregar();
   }
 
   @override
-  Widget build(BuildContext context) => InicioShell(
-    controlador: _controlador,
-    repositorio: _repositorio,
-    registros: _registros,
-    aoAbrirPerfil: _abrirPerfil,
-    aoAbrirBackup: _abrirBackup,
-    avisos: [
-      if (widget.sessao.estado == EstadoSessao.offline)
-        const ListTile(
-          leading: Icon(Icons.cloud_off_outlined),
-          title: Text('Sem conexão. Exibindo os dados deste aparelho.'),
-        ),
-      if (_legados > 0)
-        ListTile(
-          leading: const Icon(Icons.link),
-          title: const Text('Há veículos sem conta neste aparelho.'),
-          trailing: TextButton(
-            onPressed: _confirmarVinculo,
-            child: const Text('Revisar'),
+  Widget build(BuildContext context) => EscopoNotificacoesLembretes(
+    servico: _notificacoes,
+    child: InicioShell(
+      controlador: _controlador,
+      repositorio: _repositorio,
+      registros: _registros,
+      aoAbrirPerfil: _abrirPerfil,
+      aoAbrirBackup: _abrirBackup,
+      avisos: [
+        if (widget.sessao.estado == EstadoSessao.offline)
+          const ListTile(
+            leading: Icon(Icons.cloud_off_outlined),
+            title: Text('Sem conexão. Exibindo os dados deste aparelho.'),
           ),
-        ),
-    ],
+        if (_legados > 0)
+          ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text('Há veículos sem conta neste aparelho.'),
+            trailing: TextButton(
+              onPressed: _confirmarVinculo,
+              child: const Text('Revisar'),
+            ),
+          ),
+      ],
+    ),
   );
 }

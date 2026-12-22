@@ -1,0 +1,11 @@
+--- a/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
++++ b/lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+@@ -1337,7 +1337,7 @@
+           );
+         }
+         try {
+-          resultado = await drift(atual?.revisaoCriterios);
++          resultado = await drift(null);
+         } catch (_) {
+           // Drift falhou/conflitou: devolve a autorização conforme a verdade do
+           // Drift (a revisão vigente real). Falha aqui é recuperada pela

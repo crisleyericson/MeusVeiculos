@@ -1,0 +1,13 @@
+# SHA-256 dos arquivos do catálogo (linha de base)
+3802769346dad45c3c8d1a699173f944c4f08bb8703ccde557c8a13d4651ad4f  android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+385e7652931fd9ec8b22929a2946a03364999178863319fbbdea0914ce6a22a3  android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+fb32eb38097686f46054a4cea1c8b91a10e1f58847828ba53453637156ab1865  lib/funcionalidades/backup/dados/backup_local.dart
+742230f363f9cdb81e5364f4aaa2f598939afc2e271a0537d79f479876ea079e  lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart
+307221fb963f1bb3a1eb8cc82523840694535bc6b49488d9a6653ca4f9300035  lib/nucleo/armazenamento/banco_local.dart
+
+# Verificação final: todos os arquivos do catálogo idênticos à linha de base
+3802769346dad45c3c8d1a699173f944c4f08bb8703ccde557c8a13d4651ad4f  android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt  OK
+385e7652931fd9ec8b22929a2946a03364999178863319fbbdea0914ce6a22a3  android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt  OK
+fb32eb38097686f46054a4cea1c8b91a10e1f58847828ba53453637156ab1865  lib/funcionalidades/backup/dados/backup_local.dart  OK
+742230f363f9cdb81e5364f4aaa2f598939afc2e271a0537d79f479876ea079e  lib/funcionalidades/lembretes/dados/notificacoes_lembretes.dart  OK
+307221fb963f1bb3a1eb8cc82523840694535bc6b49488d9a6653ca4f9300035  lib/nucleo/armazenamento/banco_local.dart  OK

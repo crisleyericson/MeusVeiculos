@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesStore.kt
+@@ -840,7 +840,7 @@
+         val ok = editor.commit()
+         // `commit() == false` pode deixar a memória do SharedPreferences à frente
+         // do disco: enquanto uma gravação posterior não suceder, tudo é retido.
+-        restauracaoDivergente = !ok
++        restauracaoDivergente = false
+         return ok
+     }
+ 

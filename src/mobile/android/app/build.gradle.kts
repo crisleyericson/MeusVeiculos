@@ -10,8 +10,13 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     defaultConfig {
@@ -113,6 +118,24 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("org.ow2.asm:asm:9.9")
+    testImplementation("org.ow2.asm:asm-commons:9.9")
+    testImplementation("org.ow2.asm:asm-tree:9.9")
+    testImplementation("org.ow2.asm:asm-util:9.9")
+}
+
+// Com Robolectric (`isIncludeAndroidResources = true`), Gradle 9 exige
+// dependência explícita sobre `copyFlutterAssets*` nos unit tests.
+tasks.configureEach {
+    if (name == "packageDebugUnitTestForUnitTest") {
+        dependsOn("copyFlutterAssetsDebug")
+    }
 }
 
 // Cada ambiente tem um ponto de entrada Dart próprio. O plugin do Flutter não expõe

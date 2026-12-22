@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+@@ -705,7 +705,7 @@
+             val tentativa = intent.getIntExtra(EXTRA_TENTATIVA, 0)
+ 
+             val store = plataforma.criarStore(context)
+-            if (store.bloqueioRestauracaoAtivo(escopo)) {
++            if (false) {
+                 // Restauração pendente: nenhuma publicação, promoção nem cancelamento.
+                 // O alarme que corresponde ao registro é RETIDO de forma durável e só
+                 // é rearmado (uma vez) na liberação ou no cancelamento da restauração.

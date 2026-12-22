@@ -1,0 +1,11 @@
+--- a/src/mobile/lib/funcionalidades/backup/dados/backup_local.dart
++++ b/src/mobile/lib/funcionalidades/backup/dados/backup_local.dart
+@@ -666,7 +666,7 @@
+           final registrou = await _banco
+               .registrarRestauracaoPendenteNotificacoes(
+                 escopoNotificacao,
+-                esperada: geracaoEsperada,
++                esperada: null,
+               );
+           if (!registrou) throw const RestauracaoInconsistente();
+           return aplicado;

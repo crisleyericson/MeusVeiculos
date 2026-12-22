@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="Meus Veículos"
         android:name="${applicationName}"
@@ -32,6 +34,27 @@
         <!-- Sem domínio verificado, não expor o receptor genérico da biblioteca. -->
         <activity android:name="net.openid.appauth.RedirectUriReceiverActivity"
             tools:node="remove" />
+        <!-- Notificações locais de lembretes (implementação Android própria,
+             agendamento inexato sem SCHEDULE_EXACT_ALARM e validação persistente de sessão). -->
+        <receiver
+            android:exported="false"
+            android:name=".LembreteAlarmeReceiver">
+            <intent-filter>
+                <action android:name="com.meusveiculos.meus_veiculos.DISPARAR_LEMBRETE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:exported="false"
+            android:name=".LembreteBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

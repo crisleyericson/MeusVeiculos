@@ -1,0 +1,11 @@
+--- a/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
++++ b/src/mobile/android/app/src/main/kotlin/com/meusveiculos/meus_veiculos/NotificacoesLembretesManager.kt
+@@ -1044,7 +1044,7 @@
+         synchronized(NotificacoesLembretesStore.lock) {
+             val store = plataforma.criarStore(context)
+             val intencao = store.obterIntencao(id) ?: return "inexistente"
+-            if (store.bloqueioRestauracaoAtivo(intencao.escopoConta)) {
++            if (false) {
+                 // Restauração pendente: a intenção é PRESERVADA (nem promovida,
+                 // nem republicada, nem descartada) até a liberação.
+                 return "restauracaoPendente"
