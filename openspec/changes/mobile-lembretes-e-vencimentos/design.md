@@ -1,0 +1,151 @@
+# Design — mobile-lembretes-e-vencimentos
+
+## Context
+
+Ver `proposal.md` para motivação e escopo. Estado atual consolidado na `main` (`bfc9849`, versão `1.4.0+6`, `schemaVersion => 6`, `versaoBackup = 3`):
+
+- **Worktree e coordenação (`docs/coordenacao.md`):** desenvolvimento isolado em `D:\Projetos\MeusVeiculos-agy` na branch `feat/mobile-lembretes`. Antigravity é dono único de `lib/funcionalidades/lembretes/`, `banco_local.dart` (schema 7) e `backup_local.dart` (formato 4). `lib/funcionalidades/relatorios/` pertence ao Claude e não é tocado. Emulador exclusivo para UAT/debug: `MV_Antigravity` (`emulator-5556`).
+- **Persistência atual:** SQLite via Drift (`BancoLocal`), com mixin `_Registro` (`id`, `issuer`, `subject`, `criadoEm`, `atualizadoEm`, `excluidoEm`). O odômetro atual de cada veículo é derivado das leituras ativas em `LeiturasOdometro`.
+- **UI atual:** `InicioPage` exibe cabeçalho com seletor de veículo, busca, chips de filtro (`CategoriaHistorico`) e linha do tempo mensal (`CabecalhoMes`, `LinhaLancamento`). `DetalhesVeiculoPage` exibe resumo do veículo e atalhos para histórico/abastecimento/manutenção/odômetro. `ManutencaoPage` registra serviços e grava leitura vinculada via `ManutencoesLocais`.
+- **Android atual:** `android/app/build.gradle.kts` usa Java 17 sem `coreLibraryDesugaring`, e `AndroidManifest.xml` não declara permissões de notificação nem receivers de boot.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Entregar gestão completa de lembretes offline-first (CRUD, antecedência, recorrência, conclusão, exclusão com desfazer, notificações locais Android, tela inicial e backup v4).
+- Manter cálculo de status, urgência, virada de mês e regras de recorrência em domínio puro Dart, 100% testável sem Flutter, SQLite ou plugin nativo (RNF-08).
+- Garantir migração não destrutiva `6 → 7` (e `1 → 7`) e retrocompatibilidade total de backup `v1`, `v2`, `v3` e `v4` com política D-R1.
+- Isolar o agendador de notificações por porta/adaptador para testabilidade completa e resiliência a permissão negada ou falhas de runtime.
+
+**Non-Goals:**
+- Estimativa de data por média de km/dia (`PrevisorDeVencimento` — decisão L5).
+- Push remoto, endpoints da API ou fila de sincronização.
+- Alteração de `lib/funcionalidades/relatorios/` ou incremento de versão no `pubspec.yaml` antes da integração.
+- Alarme exato no Android (`SCHEDULE_EXACT_ALARM`).
+
+## Decisions
+
+### 1. Estrutura de módulos (separação de responsabilidades)
+
+Novo módulo `src/mobile/lib/funcionalidades/lembretes/`:
+- `dominio/lembretes.dart`: entidades imutáveis (`Lembrete`, `DadosLembrete`, `DadosConclusaoLembrete`), enum `StatusLembrete { emDia, proximo, vencido, concluido }`, `CriterioAtingido { data, odometro, ambos }`, `AvaliacaoLembrete`, constantes padrão (`antecedenciaPadraoDias = 7`, `antecedenciaPadraoKm = 200`, `horarioPadraoNotificacaoMinutos = 8 * 60`).
+- `dominio/lembretes_regras.dart`: funções puras — `avaliarLembrete`, `ordenarLembretesPrioritarios`, `somarMesesCivil`, `calcularProximoVencimento`, `validarDadosLembrete`.
+- `dados/tabelas/lembretes.dart`: definição Drift da tabela `Lembretes` (reutilizando o padrão de colunas de `_Registro`).
+- `dados/lembretes_locais.dart`: repositório transacional (`criar`, `editar`, `listarAtivos`, `listarConcluidos`, `buscarPorId`, `concluir`, `excluir`, `desfazerExclusao`) com validação de veículo, escopo `(issuer, subject)` e vínculos de manutenção.
+- `dados/notificacoes_lembretes.dart`: porta abstrata `AgendadorNotificacoes`, implementação Android `AgendadorNotificacoesAndroid` (via `flutter_local_notifications` + `timezone`) e coordenador `ServicoNotificacoesLembretes` (reconciliação, agendamento por data, disparo imediato por km, cancelamento e tratamento tolerante a falhas).
+- `apresentacao/lembretes_page.dart`: listagem com abas/segmento "Ativos" e "Concluídos", filtro por status, exclusão com "Desfazer" e conclusão.
+- `apresentacao/cadastro_lembrete_page.dart`: formulário de criação/edição reutilizando `CampoTexto` (`CapitalizarInicio`), `CampoNumero` e `CategoriaManutencao`.
+- `apresentacao/conclusao_lembrete_dialog.dart`: modal/sheet solicitando data e odômetro reais da conclusão (quando recorrente ou para registro histórico) e oferecendo atalho "Registrar manutenção" quando relacionado (L4).
+- `apresentacao/card_proximos_lembretes.dart`: componente compacto para a `InicioPage` (até 3 itens prioritários + "Ver todos").
+
+*Alternativa rejeitada:* colocar lembretes dentro de `funcionalidades/veiculos/`. Rejeitada para respeitar a separação de contextos de `docs/modelo-de-dominio.md` e a divisão de propriedade em `docs/coordenacao.md`.
+
+### 2. Modelo de dados — Tabela `lembretes` (Schema 7)
+
+Colunas (PT-BR sem acentuação, seguindo `_Registro`):
+- `id` (TEXT PK), `issuer` (TEXT NULL), `subject` (TEXT NULL), `criado_em` (DATETIME), `atualizado_em` (DATETIME), `excluido_em` (DATETIME NULL).
+- `veiculo_id` (TEXT NOT NULL).
+- `titulo` (TEXT NOT NULL), `observacao` (TEXT NULL).
+- Critérios de vencimento (ao menos um não nulo):
+  - `data_alvo` (DATETIME NULL — armazenada como data civil local `YYYY-MM-DD 00:00:00` normalizada em segundos).
+  - `hora_notificacao_minutos` (INT NOT NULL DEFAULT 480 — `08:00`, intervalo `0..1439`).
+  - `odometro_alvo_km` (INT NULL — `>= 0`).
+- Antecedência (L1 — `NULL` significa antecedência desabilitada para aquele critério):
+  - `antecedencia_dias` (INT NULL — padrão `7` no formulário; `>= 1` quando ativa).
+  - `antecedencia_km` (INT NULL — padrão `200` no formulário; `>= 1` quando ativa).
+- Recorrência opcional (L2 — todos `NULL` quando não recorrente; `>= 1` quando informado):
+  - `recorrencia_dias` (INT NULL).
+  - `recorrencia_meses` (INT NULL).
+  - `recorrencia_km` (INT NULL).
+- Vínculo opcional com manutenção (L4):
+  - `categoria_manutencao` (TEXT NULL — nome do enum `CategoriaManutencao`).
+  - `manutencao_origem_id` (TEXT NULL — manutenção a partir da qual o lembrete foi criado).
+  - `manutencao_conclusao_id` (TEXT NULL — manutenção registrada a partir da conclusão).
+- Conclusão e rastreabilidade de recorrência:
+  - `concluido_em` (DATETIME NULL — data real da conclusão).
+  - `odometro_conclusao_km` (INT NULL — odômetro real informado na conclusão).
+  - `lembrete_origem_id` (TEXT NULL — aponta para o lembrete concluído que gerou este sucessor).
+- Controle anti-duplicidade de notificações por odômetro (L3):
+  - `notificado_proximo_em` (DATETIME NULL).
+  - `notificado_vencido_em` (DATETIME NULL).
+
+Índices adicionais na migração `schema 7`:
+- `CREATE INDEX lembretes_veiculo_idx ON lembretes (veiculo_id, excluido_em, concluido_em)`
+- `CREATE UNIQUE INDEX lembretes_origem_unica ON lembretes (lembrete_origem_id) WHERE lembrete_origem_id IS NOT NULL AND excluido_em IS NULL` (garantia em banco contra geração duplicada de sucessor recorrente).
+
+*Alternativa rejeitada:* persistir o campo `status` na tabela. Rejeitada porque o status muda com a passagem do tempo e com novos lançamentos de odômetro; calcular dinamicamente elimina estado obsoleto e inconsistências.
+
+### 3. Regras puras de avaliação, urgência e recorrência
+
+- **Comparação por data civil:** comparar `DateTime(hoje.year, hoje.month, hoje.day)` com `DateTime(dataAlvo.year, dataAlvo.month, dataAlvo.day)`:
+  - `diasRestantes = dataAlvoCivil.difference(hojeCivil).inDays`.
+  - Se `diasRestantes <= 0` → critério de data **vencido**.
+  - Senão, se `antecedenciaDias != null && diasRestantes <= antecedenciaDias` → critério de data **próximo**.
+  - Senão → **em dia**.
+- **Comparação por odômetro:** dado `odometroAtualKm` do veículo (se disponível):
+  - `kmRestantes = odometroAlvoKm - odometroAtualKm`.
+  - Se `kmRestantes <= 0` → critério de odômetro **vencido**.
+  - Senão, se `antecedenciaKm != null && kmRestantes <= antecedenciaKm` → critério de odômetro **próximo**.
+  - Senão → **em dia**.
+- **Combinação (L1, RN-05):** se `concluidoEm != null` → `StatusLembrete.concluido`. Caso contrário, vence a maior severidade entre os critérios presentes (`vencido > proximo > emDia`).
+- **Ordenação na tela inicial (L6):**
+  1. Grupo de status: `vencido` (0) → `proximo` (1) → `emDia` (2).
+  2. Dentro do grupo: menor margem restante primeiro (priorizando a menor proporção/distância relativa ou menor `diasRestantes` quando há data e menor `kmRestantes` quando só km, com desempate determinístico por `dataAlvo`, `odometroAlvoKm`, `criadoEm` e `id`).
+- **Recorrência e virada de mês (L2):**
+  - `somarMesesCivil(DateTime base, int meses)`: calcula `(anoDestino, mesDestino)` e faz clamp do dia em `min(base.day, ultimoDiaDoMes(anoDestino, mesDestino))` (ex.: `31/01/2027 + 1 mês → 28/02/2027`; `31/01/2028 + 1 mês → 29/02/2028`).
+  - Se o lembrete tiver `recorrenciaMeses` e `recorrenciaDias`, aplica `somarMesesCivil` primeiro e depois soma `Duration(days: recorrenciaDias)` em data civil.
+  - Se tiver `recorrenciaKm`, exige `odometroConclusaoKm` (pré-preenchido com `odometroAtualKm` se existir, editável pelo usuário) e calcula `novoOdometroAlvo = odometroConclusaoKm + recorrenciaKm`.
+  - O novo lembrete herda `titulo`, `observacao`, `horaNotificacaoMinutos`, `antecedenciaDias`, `antecedenciaKm`, `recorrenciaDias`, `recorrenciaMeses`, `recorrenciaKm`, `categoriaManutencao`, e grava `lembreteOrigemId = original.id`, com `notificadoProximoEm = null` e `notificadoVencidoEm = null`.
+  - Tudo ocorre dentro de `_banco.transaction(...)`: marca `concluidoEm` / `odometroConclusaoKm` no original e insere o sucessor. Se já estiver concluído ou já existir sucessor ativo para `lembreteOrigemId`, não cria duplicata.
+
+### 4. Notificações locais no Android (L3)
+
+- **Dependências (pendentes de coordenação em `pubspec.yaml` conforme `docs/coordenacao.md`):** `flutter_local_notifications` e `timezone` (+ `flutter_timezone` ou fuso local `DateTime.now().timeZoneOffset` / `tz.local` com fallback seguro para `America/Sao_Paulo` em pt-BR, evitando dependência extra desnecessária). Preferência KISS: `flutter_local_notifications` + `timezone` inicializado com fuso brasileiro/local.
+- **Android Gradle e Manifest:**
+  - `android/app/build.gradle.kts`: `compileOptions { isCoreLibraryDesugaringEnabled = true }` e `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:...")`.
+  - `AndroidManifest.xml`: `android.permission.POST_NOTIFICATIONS` e `android.permission.RECEIVE_BOOT_COMPLETED`, além dos receivers do `flutter_local_notifications` (`ScheduledNotificationReceiver` e `ScheduledNotificationBootReceiver`). **Sem** `SCHEDULE_EXACT_ALARM`.
+- **Agendamento determinístico e anti-duplicata:**
+  - Cada lembrete possui até 2 IDs numéricos estáveis derivados por hash positivo de 31 bits de `'${lembrete.id}:proximo'` e `'${lembrete.id}:vencido'` (com tratamento simples de faixa 32-bit assinada do Android).
+  - Para **critério por data**: agenda via `AndroidScheduleMode.inexactAllowWhileIdle` no horário `horaNotificacaoMinutos` (padrão `08:00`) para a data de antecedência (se ativa e futura) e para a data de vencimento (se futura). Ao editar, concluir ou excluir, cancela ambos os IDs antes de reagendar.
+  - Para **critério por odômetro**: ao salvar/editar/excluir/desfazer qualquer leitura de odômetro (abastecimento, manutenção ou leitura avulsa), o serviço reavalia os lembretes ativos do veículo. Se um lembrete atingir `vencido` e `notificadoVencidoEm == null`, exibe notificação imediata e grava `notificadoVencidoEm`; se atingir `proximo` e `notificadoProximoEm == null` e `notificadoVencidoEm == null`, exibe notificação imediata e grava `notificadoProximoEm`. Editar `odometroAlvoKm` ou `antecedenciaKm` limpa os marcadores para reavaliar no novo alvo.
+  - **Resiliência:** qualquer erro do plugin de notificação ou permissão negada é capturado em `try/catch` no `ServicoNotificacoesLembretes`; nunca reverte escrita no SQLite nem trava a navegação.
+
+### 5. Backup formato 4 e política D-R1
+
+- `versaoBackup` passa de `3` para `4` em `backup_local.dart`.
+- Exportação inclui `'lembretes': [...]` filtrado pelos veículos do escopo (sem `issuer`/`subject`, seguindo o padrão atual).
+- Leitura aceita versões `1`, `2`, `3` e `4`; versão `> 4` lança `BackupInvalido` com mensagem de versão não suportada. Formatos `1–3` produzem `lembretes = const []`.
+- Validação D-R1 (antes de gravar qualquer linha):
+  - `veiculoId` existe no conjunto combinado (arquivo + banco do escopo).
+  - `titulo` não vazio.
+  - Ao menos `dataAlvo` ou `odometroAlvoKm` informado.
+  - `odometroAlvoKm`, `odometroConclusaoKm` >= 0 quando presentes; `antecedenciaDias`, `antecedenciaKm`, `recorrenciaDias`, `recorrenciaMeses`, `recorrenciaKm` >= 1 quando presentes; `horaNotificacaoMinutos` em `0..1439`.
+  - `categoriaManutencao`, se presente, existe em `CategoriaManutencao`.
+  - `manutencaoOrigemId` e `manutencaoConclusaoId`, se presentes, existem no escopo e pertencem ao **mesmo `veiculoId`**.
+  - `lembreteOrigemId`, se presente, existe no conjunto combinado, pertence ao mesmo `veiculoId` e não viola unicidade de sucessor ativo.
+  - Lembrete com `id` já pertencente a outra conta é recusado (origem `"Lembrete"`), sem vazar dados da outra conta.
+- Pós-restauração: se a restauração confirmar gravação, acionar `reconciliarNotificacoes()` para reagendar todos os lembretes ativos do escopo.
+
+### 6. Pontos de entrada mínimos em telas compartilhadas
+
+- `InicioPage`: inserir `CardProximosLembretes` entre o cabeçalho/filtros e a lista da linha do tempo (ou no topo da área rolável), carregando até 3 lembretes ativos prioritários do veículo selecionado + botão "Ver todos" (abre `LembretesPage`) e "+".
+- `DetalhesVeiculoPage`: adicionar linha/ação "Lembretes" levando para `LembretesPage(veiculo: _veiculo)`.
+- `ManutencaoPage`: após salvar uma manutenção nova com sucesso, oferecer ação não bloqueante (SnackBar ou diálogo leve) "Criar lembrete para a próxima manutenção" que abre `CadastroLembretePage` pré-preenchida com `veiculo`, `categoriaManutencao`, `titulo` (descrição/categoria) e `manutencaoOrigemId` (data e km em branco).
+
+## Risks / Trade-offs
+
+- **[Dependências nativas em `pubspec.yaml` e Gradle]** → Conforme `docs/coordenacao.md`, alterações em `pubspec.yaml` exigem coordenação; mitigar registrando explicitamente `flutter_local_notifications` e `timezone` para aprovação junto ao plano e mantendo a versão `1.4.0+6` intocada até a integração.
+- **[Agendamento inexato no Android (Doze mode)]** → Notificações podem atrasar alguns minutos conforme economia de bateria do Android; trade-off aceito explicitamente em L3 para evitar permissão restrita `SCHEDULE_EXACT_ALARM`.
+- **[Colisão de IDs de notificação 32-bit]** → Mitigado usando hash estável de 31 bits com separação de namespace (`:proximo` / `:vencido`) e reconciliação completa após restauração/boot.
+- **[Conflito de merge em `inicio_page.dart` e `detalhes_veiculo_page.dart` com branch do Claude]** → Mitigado mantendo as edições nessas telas estritamente isoladas em pontos de entrada mínimos e em commit dedicado, conforme `docs/coordenacao.md`.
+
+## Migration Plan
+
+1. **Banco (`schemaVersion` 6 → 7):**
+   - Em `BancoLocal.onUpgrade`: dentro da transação existente, `if (from < 7)` executa `await m.createTable(lembretes);` e cria os índices `lembretes_veiculo_idx` e `lembretes_origem_unica`.
+   - Em `onCreate`: `m.createAll()` cria `lembretes` e chama `_indicesLembretes()`.
+   - Migração estritamente aditiva e idempotente; nenhuma tabela existente (`veiculos`, `veiculo_combustiveis`, `leituras_odometro`, `abastecimentos`, `postos`, `manutencoes`) é modificada.
+2. **Backup (`versaoBackup` 3 → 4):**
+   - Formatos `1`, `2` e `3` continuam restauráveis sem alteração.
+3. **Rollback:**
+   - Caso seja necessário reverter para a `1.4.0+6`, a `1.4.0+6` não lê backup formato 4; por isso o UAT no emulador `MV_Antigravity` (`emulator-5556`) valida backup v3 antes da atualização e ida/volta de v3 e v4 antes de qualquer integração.
