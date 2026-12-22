@@ -155,6 +155,9 @@ class ManutencoesLocais {
       manutencaoId: registro,
     );
     return registro;
+  }).then((registro) async {
+    await _registros.notificarOdometroAlterado(veiculoId);
+    return registro;
   });
 
   Future<void> excluir(String id) => _marcarExclusao(id, _registros.agora());
@@ -162,43 +165,52 @@ class ManutencoesLocais {
   Future<void> desfazerExclusao(String id) => _marcarExclusao(id, null);
 
   /// Exclusão reversível: a manutenção e a leitura saem e voltam juntas.
-  Future<void> _marcarExclusao(String id, DateTime? quando) =>
-      _banco.transaction(() async {
-        final agora = _registros.agora();
-        final alteradas =
-            await (_banco.update(_banco.manutencoes)..where(
-                  (t) =>
-                      t.id.equals(id) &
-                      _registros.veiculos.escopoDe(t.issuer, t.subject),
-                ))
-                .write(
-                  ManutencoesCompanion(
-                    excluidoEm: Value(quando),
-                    atualizadoEm: Value(agora),
-                  ),
-                );
-        if (alteradas == 0) {
-          throw const RegistroInvalido('Manutenção não encontrada.');
-        }
-        await (_banco.update(
+  Future<void> _marcarExclusao(String id, DateTime? quando) async {
+    final veiculoId = await _banco.transaction(() async {
+      final agora = _registros.agora();
+      final atual =
+          await (_banco.select(_banco.manutencoes)..where(
+                (t) =>
+                    t.id.equals(id) &
+                    _registros.veiculos.escopoDe(t.issuer, t.subject),
+              ))
+              .getSingleOrNull();
+      if (atual == null) {
+        throw const RegistroInvalido('Manutenção não encontrada.');
+      }
+      await (_banco.update(_banco.manutencoes)..where(
+            (t) =>
+                t.id.equals(id) &
+                _registros.veiculos.escopoDe(t.issuer, t.subject),
+          ))
+          .write(
+            ManutencoesCompanion(
+              excluidoEm: Value(quando),
+              atualizadoEm: Value(agora),
+            ),
+          );
+      await (_banco.update(
+        _banco.leiturasOdometro,
+      )..where((t) => t.manutencaoId.equals(id))).write(
+        LeiturasOdometroCompanion(
+          excluidoEm: Value(quando),
+          atualizadoEm: Value(agora),
+        ),
+      );
+      if (quando == null) {
+        // Conflito desfaz a transação: a manutenção continua excluída.
+        final leitura = await (_banco.select(
           _banco.leiturasOdometro,
-        )..where((t) => t.manutencaoId.equals(id))).write(
-          LeiturasOdometroCompanion(
-            excluidoEm: Value(quando),
-            atualizadoEm: Value(agora),
-          ),
-        );
-        if (quando == null) {
-          // Conflito desfaz a transação: a manutenção continua excluída.
-          final leitura = await (_banco.select(
-            _banco.leiturasOdometro,
-          )..where((t) => t.manutencaoId.equals(id))).getSingleOrNull();
-          if (leitura == null) {
-            throw const RegistroInvalido(
-              'Manutenção sem leitura de odômetro vinculada.',
-            );
-          }
-          await _registros.validarLeituraRestaurada(leitura);
+        )..where((t) => t.manutencaoId.equals(id))).getSingleOrNull();
+        if (leitura == null) {
+          throw const RegistroInvalido(
+            'Manutenção sem leitura de odômetro vinculada.',
+          );
         }
-      });
+        await _registros.validarLeituraRestaurada(leitura);
+      }
+      return atual.veiculoId;
+    });
+    await _registros.notificarOdometroAlterado(veiculoId);
+  }
 }

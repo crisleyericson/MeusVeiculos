@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/visual/tema.dart';
+import '../../lembretes/apresentacao/cadastro_lembrete_page.dart';
+import '../../lembretes/apresentacao/card_proximos_lembretes.dart';
+import '../../lembretes/apresentacao/lembretes_page.dart';
+import '../../lembretes/dados/lembretes_locais.dart';
+import '../../lembretes/dominio/lembretes.dart';
+import '../../lembretes/dominio/lembretes_regras.dart';
 import '../../veiculos/apresentacao/abastecimento_page.dart';
 import '../../veiculos/apresentacao/cadastro_veiculo_page.dart';
 import '../../veiculos/apresentacao/componentes_veiculo.dart';
@@ -50,6 +56,7 @@ class InicioPageState extends State<InicioPage> {
   List<Abastecimento> _abastecimentos = const [];
   List<Leitura> _leituras = const [];
   List<Manutencao> _manutencoes = const [];
+  List<Lembrete> _lembretesAtivos = const [];
   bool _carregando = true;
   String? _erro;
   CategoriaHistorico? _categoria;
@@ -101,11 +108,14 @@ class InicioPageState extends State<InicioPage> {
       final leituras = await widget.registros.listarLeituras(v.id);
       final manutencoes = await ManutencoesLocais(widget.registros)
           .listar(v.id);
+      final lembretes = await LembretesLocais(widget.registros)
+          .listarAtivos(v.id);
       if (!mounted || veiculo?.id != v.id) return;
       setState(() {
         _abastecimentos = abastecimentos;
         _leituras = leituras;
         _manutencoes = manutencoes;
+        _lembretesAtivos = lembretes;
         _carregadoPara = v.id;
         _carregando = false;
         _erro = null;
@@ -315,6 +325,11 @@ class InicioPageState extends State<InicioPage> {
               title: const Text('Atualizar odômetro'),
               onTap: () => Navigator.pop(context, 'odometro'),
             ),
+            ListTile(
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Criar lembrete'),
+              onTap: () => Navigator.pop(context, 'lembrete'),
+            ),
           ],
         ),
       ),
@@ -324,6 +339,8 @@ class InicioPageState extends State<InicioPage> {
       await _abrirAbastecimento();
     } else if (acao == 'manutencao') {
       await _abrirManutencao();
+    } else if (acao == 'lembrete') {
+      await _abrirCadastroLembrete(v);
     } else {
       await Navigator.push<Object?>(
         context,
@@ -333,6 +350,30 @@ class InicioPageState extends State<InicioPage> {
       );
       if (mounted) await atualizar();
     }
+  }
+
+  Future<void> _abrirLembretes(Veiculo v) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LembretesPage(registros: widget.registros, veiculo: v),
+      ),
+    );
+    if (mounted) await atualizar();
+  }
+
+  Future<void> _abrirCadastroLembrete(Veiculo v, [Lembrete? lembrete]) async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CadastroLembretePage(
+          registros: widget.registros,
+          veiculo: v,
+          lembrete: lembrete,
+        ),
+      ),
+    );
+    if (mounted) await atualizar();
   }
 
   @override
@@ -396,6 +437,13 @@ class InicioPageState extends State<InicioPage> {
       for (final r in resumosMensais(_abastecimentos, _leituras))
         (r.ano, r.mes): r,
     };
+    final hoje = DateTime.now();
+    final odometroAtual = _leituras.firstOrNull?.km ?? v.odometroAtualKm;
+    final avaliacoesLembretes = ordenarLembretesPrioritarios(
+      _lembretesAtivos.map(
+        (l) => avaliarLembrete(l, hoje: hoje, odometroAtualKm: odometroAtual),
+      ),
+    );
     return Column(
       children: [
         _Filtros(
@@ -403,6 +451,13 @@ class InicioPageState extends State<InicioPage> {
           aoEscolher: (c) => setState(() => _categoria = c),
         ),
         const Divider(height: 1),
+        if (avaliacoesLembretes.isNotEmpty)
+          CardProximosLembretes(
+            avaliacoes: avaliacoesLembretes,
+            aoVerTodos: () => _abrirLembretes(v),
+            aoNovo: () => _abrirCadastroLembrete(v),
+            aoTocar: (l) => _abrirCadastroLembrete(v, l),
+          ),
         Expanded(
           child: filtrados.isEmpty
               ? Center(

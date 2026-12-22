@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../nucleo/formatacao/capitalizacao.dart';
 import '../../../nucleo/visual/tema.dart';
+import '../../lembretes/apresentacao/cadastro_lembrete_page.dart';
 import '../dados/manutencoes_locais.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/calculo_abastecimento.dart';
@@ -24,6 +25,9 @@ Future<bool> abrirManutencao(
   required RegistrosLocais registros,
   required Veiculo veiculo,
   Manutencao? manutencao,
+  CategoriaManutencao? categoriaInicial,
+  String? descricaoInicial,
+  int? kmInicial,
 }) async =>
     await Navigator.push<bool>(
       context,
@@ -32,6 +36,9 @@ Future<bool> abrirManutencao(
           registros: registros,
           veiculo: veiculo,
           manutencao: manutencao,
+          categoriaInicial: categoriaInicial,
+          descricaoInicial: descricaoInicial,
+          kmInicial: kmInicial,
         ),
       ),
     ) ??
@@ -57,6 +64,7 @@ Future<void> excluirManutencao(
   try {
     await aoMudar();
   } catch (_) {}
+  mensagens.clearSnackBars();
   mensagens.showSnackBar(
     SnackBar(
       content: const Text('Manutenção excluída'),
@@ -113,6 +121,9 @@ class ManutencaoPage extends StatefulWidget {
     required this.registros,
     required this.veiculo,
     this.manutencao,
+    this.categoriaInicial,
+    this.descricaoInicial,
+    this.kmInicial,
     super.key,
   });
 
@@ -121,6 +132,9 @@ class ManutencaoPage extends StatefulWidget {
 
   /// Nulo para uma manutenção nova.
   final Manutencao? manutencao;
+  final CategoriaManutencao? categoriaInicial;
+  final String? descricaoInicial;
+  final int? kmInicial;
 
   @override
   State<ManutencaoPage> createState() => _ManutencaoPageState();
@@ -130,15 +144,22 @@ class _ManutencaoPageState extends State<ManutencaoPage> {
   late final _anterior = widget.manutencao;
   late DateTime _data = _anterior?.dataHora ?? DateTime.now();
   late TipoManutencao _tipo = _anterior?.tipo ?? TipoManutencao.preventiva;
-  late CategoriaManutencao? _categoria = _anterior?.categoria;
+  late CategoriaManutencao? _categoria =
+      _anterior?.categoria ?? widget.categoriaInicial;
   late bool _correcao = _anterior?.motivoCorrecao != null;
 
   /// Total digitado pela pessoa: deixa de acompanhar a soma automática.
   late bool _totalManual = _anterior != null;
   late final _km = TextEditingController(
-    text: _anterior == null ? '' : formatarDecimal(_anterior.km, 0),
+    text: _anterior != null
+        ? formatarDecimal(_anterior.km, 0)
+        : widget.kmInicial != null
+        ? formatarDecimal(widget.kmInicial!, 0)
+        : '',
   );
-  late final _descricao = TextEditingController(text: _anterior?.descricao);
+  late final _descricao = TextEditingController(
+    text: _anterior?.descricao ?? widget.descricaoInicial,
+  );
   late final _pecas = TextEditingController(
     text: _reais(_anterior?.pecasCentavos),
   );
@@ -253,7 +274,7 @@ class _ManutencaoPageState extends State<ManutencaoPage> {
     });
     OdometroRecusado? conflito;
     try {
-      await ManutencoesLocais(widget.registros).salvar(
+      final idSalvo = await ManutencoesLocais(widget.registros).salvar(
         widget.veiculo.id,
         DadosManutencao(
           dataHora: _data,
@@ -270,7 +291,41 @@ class _ManutencaoPageState extends State<ManutencaoPage> {
         ),
         id: _anterior?.id,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      final mensagens = ScaffoldMessenger.maybeOf(context);
+      final navegador = Navigator.of(context);
+      final tituloSugerido = _descricao.text.trim().isNotEmpty
+          ? _descricao.text.trim()
+          : _categoria!.rotulo;
+      final categoriaSalva = _categoria;
+      navegador.pop(true);
+      if (_anterior == null && mensagens != null) {
+        mensagens.clearSnackBars();
+        mensagens.showSnackBar(
+          SnackBar(
+            content: const Text('Criar lembrete para a próxima manutenção?'),
+            duration: const Duration(seconds: 8),
+            persist: false,
+            action: SnackBarAction(
+              label: 'Criar lembrete',
+              textColor: Visual.azulClaro,
+              onPressed: () {
+                navegador.push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => CadastroLembretePage(
+                      registros: widget.registros,
+                      veiculo: widget.veiculo,
+                      tituloInicial: tituloSugerido,
+                      categoriaInicial: categoriaSalva,
+                      manutencaoOrigemIdInicial: idSalvo,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
       return;
     } on OdometroRecusado catch (e) {
       _erro = mensagemOdometro(e);

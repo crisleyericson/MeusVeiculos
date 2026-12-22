@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'funcionalidades/backup/apresentacao/backup_page.dart';
 import 'funcionalidades/backup/dados/backup_local.dart';
+import 'funcionalidades/lembretes/dados/lembretes_locais.dart';
+import 'funcionalidades/lembretes/dados/notificacoes_lembretes.dart';
 import 'funcionalidades/identidade/apresentacao/tela_alterar_senha.dart';
 import 'funcionalidades/identidade/apresentacao/tela_perfil.dart';
 import 'funcionalidades/veiculos/apresentacao/estado_garagem.dart';
@@ -47,13 +49,23 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
     subject: widget.identidade.subject,
   );
   late final ControladorGaragem _controlador = ControladorGaragem(_repositorio);
-  late final RegistrosLocais _registros = RegistrosLocais(_repositorio);
+  late final RegistrosLocais _registros = RegistrosLocais(
+    _repositorio,
+    aoMudarOdometro: (veiculoId) =>
+        _notificacoes.reavaliarPorOdometro(veiculoId),
+  );
+  late final ServicoNotificacoesLembretes _notificacoes =
+      ServicoNotificacoesLembretes(
+        LembretesLocais(_registros),
+        AgendadorNotificacoesAndroid(),
+      );
   int _legados = 0;
 
   @override
   void initState() {
     super.initState();
     unawaited(_verificarLegados());
+    unawaited(_notificacoes.reconciliarTodas());
   }
 
   @override
@@ -147,7 +159,12 @@ class _AreaAutenticadaState extends State<AreaAutenticada> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => BackupPage(backup: BackupLocal(_repositorio)),
+        builder: (_) => BackupPage(
+          backup: BackupLocal(
+            _repositorio,
+            aoRestaurar: _notificacoes.reconciliarTodas,
+          ),
+        ),
       ),
     );
     if (mounted) await _controlador.carregar();
