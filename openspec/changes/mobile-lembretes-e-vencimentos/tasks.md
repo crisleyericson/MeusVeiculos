@@ -60,3 +60,12 @@
 - [x] 9.4 Testes de regressão (9 novos), demonstrando 6 falhas no código anterior e aprovação após a correção.
 - [x] 9.5 Validação: `flutter analyze`, `flutter test` (358), Kotlin/Robolectric (10), `openspec validate --strict`, builds debug e pessoal, permissões do APK pessoal, UAT e reboots no `emulator-5554`.
 - [ ] 9.6 Aguardar a revisão independente incremental do Codex; merge, push, rebase e arquivamento OpenSpec não autorizados nesta etapa.
+
+## 10. Revisão dos critérios de notificação e resultado de `exibirAgora`
+
+- [x] 10.1 Assinatura estável dos critérios + coluna nullable `assinatura_criterios` (schema 7 não publicado, fora do backup formato 4); entregas de critérios antigos não marcam a revisão atual; descarte idempotente de alocações obsoletas preservando publicação vigente.
+- [x] 10.2 `exibirAgora` com resultado detalhado (`publicada`, `jaRegistrada`, `semPermissao`, `sessaoInvalida`, `falha`) no Manager/canal, sem alterar a arquitetura de autorização.
+- [x] 10.3 Testes: 9 Dart de regressão, 1 Kotlin, coluna verificada na migração histórica 6→7 (fixture real, dados fictícios).
+- [x] 10.4 Validação completa (analyze, test 367, Kotlin 11, openspec, builds debug/pessoal, permissões, UAT e reboots no Pixel8 com `.debug`).
+- [x] 10.5 Registrar o incidente de desinstalação no Pixel8 e as regras de proteção de dispositivos em `revisoes.md`.
+- [ ] 10.6 Revisão independente final do Codex; merge, push, rebase e arquivamento não autorizados.

@@ -87,9 +87,9 @@ A decisão arquitetural (Alternativa B), a implementação Kotlin, os escopos op
 - Sobre o código anterior (`1a517cb`, com apenas o ajuste de assinatura de `cancelarParaLembrete` para retornar `bool`) os testes novos produziram **6 falhas em 9**: `exibirAgora` retornando `false` na antecedência e no vencimento (geração reconciliada avançava), exclusão, conclusão, odômetro não pertinente e lembrete inativo (linha removida com a marcação nativa ainda presente). As variantes com exceção já passavam (já eram tratadas). O teste de `agendarParaLembrete` de concluído também cobre o caminho corrigido.
 - Após a correção: 9/9 novos testes passam.
 
-### Achado adicional registrado e NÃO corrigido (fora do escopo desta demanda)
+### Achado adicional (edição de critérios)
 
-- Ao editar critérios de um lembrete já notificado por km (`LembretesLocais.salvar` zera `notificado*_em`), uma entrega confirmada anterior ainda presente na camada nativa é sincronizada **antes** de ser limpa e volta a marcar `notificado*_em`. A limpeza posterior da emissão nativa ocorre, mas o lembrete permanece marcado como notificado, podendo suprimir um aviso futuro do mesmo estágio. Comparar `entregue_em` com `atualizado_em` foi avaliado e descartado nesta rodada por introduzir risco de regressão (entregas não sincronizadas antes de uma edição). Recomenda-se decisão de projeto na revisão independente.
+Resolvido na Rodada 6 abaixo.
 
 ### Evidências de validação da rodada (emulador `Pixel8`, `emulator-5554`; Samsung não utilizado)
 
@@ -98,6 +98,40 @@ A decisão arquitetural (Alternativa B), a implementação Kotlin, os escopos op
 - `openspec validate mobile-lembretes-e-vencimentos --strict`: válido.
 - `:app:assembleDebug :app:assemblePessoal`: BUILD SUCCESSFUL. APK pessoal: apenas `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` e a permissão de receiver dinâmico próprio; sem `INTERNET` nem `SCHEDULE_EXACT_ALARM`; `LembreteAlarmeReceiver` e `LembreteBootReceiver` com `exported="false"`.
 - UAT (`integration_test/lembretes_uat_test.dart`, com `POST_NOTIFICATIONS` concedida ao pacote `.debug`, dados fictícios e banco em memória, sem migração): passou, inclusive `ESPERAR_PERMISSAO=true`; reboot real com sessão ativa (`preparar_ativo` → `verificar_pos_reboot_ativo`) e após logout (`preparar_logout` → `verificar_pos_reboot`) passaram.
+
+## Rodada 6 — Revisão dos critérios de notificação e resultado de `exibirAgora`
+
+Autorizada após a aprovação de `8ce855c`/`c42ec1b`. Decisões aprovadas: coluna Drift (opção recomendada) e código de resultado no canal `exibirAgora`.
+
+### Problema
+Ao editar critérios, `LembretesLocais.salvar` zera `notificado*_em`, mas uma entrega nativa de critérios antigos continuava em `entregasConfirmadas` e era sincronizada de novo, re-marcando a revisão atual como notificada (supressão de aviso futuro). `entregue_em` × `atualizado_em` foi rejeitado por ser frágil (edição só descritiva, entrega não sincronizada).
+
+### Solução (mínima)
+- **Assinatura estável** `assinaturaCriterios(Lembrete)` = data alvo, hora, km alvo, antecedência em dias e em km. Título, observação, recorrência e categoria **não** a alteram.
+- **Persistência:** coluna nullable `assinatura_criterios` em `notificacoes_lembretes` (definição do schema 7, ainda não publicado; criada junto com a tabela na migração 6→7; **fora do backup**, formato 4 inalterado). Linhas sem assinatura (legadas) são compatíveis; sem backfill. A assinatura é gravada **antes** de agendar/publicar, de modo que uma publicação vigente ainda não sincronizada continua reconhecida após crash.
+- **Sincronização:** entrega cuja linha tem assinatura diferente da atual é ignorada (não atualiza a linha nem marca `notificado*`).
+- **Descarte de obsoletas** (`_descartarAlocacoesObsoletas`, na reconciliação e antes de publicar por odômetro): cancelar → limpar emissão do estágio → remover linha; se existir publicação vigente do mesmo estágio, só cancela/remove (não limpa a marcação), evitando duplicata. Em falha a linha obsoleta permanece como referência e é repetida (idempotente, inclusive após reinicialização); o estágio afetado fica como falha recuperável (reconstrução não confirmada).
+- **`exibirAgora`:** o canal devolve `publicada | jaRegistrada | semPermissao | sessaoInvalida | falha` (`NotificacoesLembretesManager.exibirAgoraDetalhado`; `exibirAgora` booleano mantido como `== publicada`). `jaRegistrada` só é sucesso se houver entrega **vigente** do estágio (marca o lembrete a partir dela, sem republicar); marcação órfã/obsoleta é limpa e tratada como falha recuperável (autocorreção na tentativa seguinte). `semPermissao`, `sessaoInvalida` e `falha` nunca são sucesso.
+
+### Matriz complementar
+| Cenário | Estado persistido | Resultado |
+| --- | --- | --- |
+| Edição só de título/observação | assinatura inalterada | notificação e linha preservadas; sem republicação |
+| Edição de km/data/hora/antecedência | assinatura difere | linhas antigas descartadas; entrega antiga ignorada; nova revisão reavaliada e agendada/publicada com novas alocações |
+| Entrega antiga não sincronizada durante edição | linha obsoleta + entrega nativa | ignorada na sincronização; marcação limpa no descarte |
+| Publicação vigente não sincronizada | linha com assinatura atual | reconhecida na sincronização ou via `jaRegistrada`; sem duplicata |
+| Limpeza falha no descarte | linha obsoleta mantida | repetida em nova reconciliação/reinicialização |
+| Marcação nativa órfã | marcação sem entrega vigente | limpa e republicada na tentativa seguinte |
+| Permissão/sessão/falha | sem `notificado*` | reconstrução não confirmada |
+
+### Evidências
+- Mutação (assinatura desativada: `_obsoleta` sempre `false`): **4 dos 9 testes novos falham** (entrega antiga na edição, km de vencimento, data e antecedência, falha de limpeza com reinicialização); os demais são testes de garantia (título/observação, `jaRegistrada`, órfã, falhas reais) que também devem passar.
+- `flutter analyze`: 0 issues. `flutter test`: **367/367** (358 + 9). Kotlin/Robolectric: **11/11** (10 + `exibirAgoraDetalhadoDistingueMotivosDaRecusa`). `openspec validate --strict`: válido. `:app:assembleDebug :app:assemblePessoal`: BUILD SUCCESSFUL. APK pessoal: apenas `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` e permissão de receiver dinâmico próprio; sem `INTERNET`/`SCHEDULE_EXACT_ALARM`; receivers `exported="false"`.
+- **Migração histórica 6→7** (`migracao_test.dart`, fixture binária real `banco_v6_bfc9849.sqlite`, dados fictícios): passa, com verificação adicional da coluna `assinatura_criterios` (nula por padrão, utilizável), `user_version = 7`, índices e dados v6 preservados; reabertura idempotente.
+- UAT no `emulator-5554` (Pixel8), pacote `.debug` apenas (instalado com `adb install -r`, permissão `POST_NOTIFICATIONS` concedida só a ele): roteiro principal (`ESPERAR_PERMISSAO=true`) e reboots com sessão ativa e após logout, todos aprovados.
+
+### Registro de incidente de dispositivo (rodada anterior)
+Na Rodada 5, ao depurar a permissão de notificação, o pacote `com.meusveiculos.meus_veiculos` (versão 1.3.0, variante pessoal/instalação anterior) foi **desinstalado do emulador `emulator-5554` (Pixel8)** com `adb uninstall`, sem verificar dados, sem backup e sem autorização específica. Era um emulador de testes (não o Samsung), mas os dados desse pacote foram perdidos e não há como recuperá-los. Medidas a partir desta rodada: nenhuma desinstalação nem limpeza de dados sem verificar dados importantes, preservar backup quando aplicável e obter autorização específica; usar somente o pacote `.debug`; o Samsung não é tocado.
 
 ## Evidências de verificação final executadas (rodada 4, preservadas)
 
