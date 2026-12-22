@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/formatacao/capitalizacao.dart';
+import '../../../nucleo/formatacao/limites_data.dart';
 import '../../../nucleo/formatacao/numeros.dart';
 import '../../../nucleo/visual/tema.dart';
 import '../../veiculos/apresentacao/campo_numero.dart';
@@ -251,6 +252,83 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
     ),
   );
 
+  /// Fonte ampliada ou largura estreita: o formulário empilha o que não cabe
+  /// lado a lado e encurta rótulos (sem perder o "*" dos obrigatórios).
+  bool _ampliada(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;
+
+  String _opc(BuildContext context, String rotulo) =>
+      _ampliada(context) ? rotulo : '$rotulo (opcional)';
+
+  Future<void> _escolherData() async {
+    final data = await showDatePicker(
+      context: context,
+      initialDate: _data,
+      firstDate: primeiraDataPermitida,
+      lastDate: widget.agora(),
+    );
+    if (data == null) return;
+    _mudar(
+      () => _data = DateTime(
+        data.year,
+        data.month,
+        data.day,
+        _data.hour,
+        _data.minute,
+      ),
+    );
+  }
+
+  Future<void> _escolherHora() async {
+    final hora = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_data),
+    );
+    if (hora == null) return;
+    _mudar(
+      () => _data = DateTime(
+        _data.year,
+        _data.month,
+        _data.day,
+        hora.hour,
+        hora.minute,
+      ),
+    );
+  }
+
+  Widget _campoToque(String rotulo, String texto, VoidCallback aoTocar) =>
+      InkWell(
+        borderRadius: BorderRadius.circular(Visual.raio),
+        onTap: aoTocar,
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: rotulo),
+          child: Text(texto),
+        ),
+      );
+
+  /// Data e hora lado a lado; empilhadas quando não há largura legível.
+  Widget _dataHora() => LayoutBuilder(
+    builder: (context, caixa) {
+      final data = _campoToque('Data *', formatarData(_data), _escolherData);
+      final hora = _campoToque('Hora *', formatarHora(_data), _escolherHora);
+      if (_ampliada(context) || caixa.maxWidth < 300) {
+        return Column(
+          key: const Key('data_hora_empilhadas'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [data, const SizedBox(height: 12), hora],
+        );
+      }
+      return Row(
+        key: const Key('data_hora_lado_a_lado'),
+        children: [
+          Expanded(child: data),
+          const SizedBox(width: 12),
+          Expanded(child: hora),
+        ],
+      );
+    },
+  );
+
   Future<void> _confirmarDescarte() async {
     final descartar = await showDialog<bool>(
       context: context,
@@ -441,6 +519,15 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_ampliada(context))
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Campos sem * são opcionais.',
+                    key: Key('nota_opcionais'),
+                    style: TextStyle(color: Visual.secundario, fontSize: 12),
+                  ),
+                ),
               _campoVeiculo(),
               _campoCategoria(),
               const SizedBox(height: 12),
@@ -452,10 +539,7 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
                 aoMudar: (_) => _mudar(() {}),
               ),
               const SizedBox(height: 12),
-              CampoDataHora(
-                valor: _data,
-                aoMudar: (v) => _mudar(() => _data = v),
-              ),
+              _dataHora(),
               const SizedBox(height: 12),
               CampoNumero(
                 key: const Key('campo_valor'),
@@ -471,13 +555,26 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
                 CampoNumero(
                   key: const Key('campo_km'),
                   controller: _km,
-                  rotulo: 'Odômetro (opcional)',
+                  rotulo: _opc(context, 'Odômetro'),
                   sufixo: 'km',
                   aoMudar: (_) => _mudar(() {}),
-                  ajuda: _ultimoKm == null
+                  // Ampliada: a dica sai do campo (que a trunca em uma linha).
+                  ajuda: _ultimoKm == null || _ampliada(context)
                       ? null
                       : 'Última leitura: ${formatarOdometro(_ultimoKm)}',
                 ),
+                if (_ultimoKm != null && _ampliada(context))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, left: 4),
+                    child: Text(
+                      'Última leitura: ${formatarOdometro(_ultimoKm)}',
+                      key: const Key('ultima_leitura'),
+                      style: const TextStyle(
+                        color: Visual.secundario,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
               ],
               const SizedBox(height: 12),
               DropdownButtonFormField<FormaPagamento?>(
@@ -485,9 +582,10 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
                 initialValue: _forma,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: _ehDespesa
-                      ? 'Forma de pagamento (opcional)'
-                      : 'Forma de recebimento (opcional)',
+                  labelText: _opc(
+                    context,
+                    _ehDespesa ? 'Forma de pagamento' : 'Forma de recebimento',
+                  ),
                 ),
                 items: [
                   const DropdownMenuItem(
@@ -503,9 +601,10 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
               CampoTexto(
                 key: const Key('campo_lugar'),
                 controller: _lugar,
-                rotulo: _ehDespesa
-                    ? 'Estabelecimento (opcional)'
-                    : 'Origem, quem pagou (opcional)',
+                rotulo: _opc(
+                  context,
+                  _ehDespesa ? 'Estabelecimento' : 'Origem, quem pagou',
+                ),
                 maxLength: textoCurtoMaximo,
                 aoMudar: (_) => _mudar(() {}),
               ),
@@ -513,7 +612,7 @@ class _FormularioFinanceiroPageState extends State<FormularioFinanceiroPage> {
               CampoTexto(
                 key: const Key('campo_observacao'),
                 controller: _observacao,
-                rotulo: 'Observações (opcional)',
+                rotulo: _opc(context, 'Observações'),
                 maxLinhas: 3,
                 maxLength: observacaoMaxima,
                 aoMudar: (_) => _mudar(() {}),

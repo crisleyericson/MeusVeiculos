@@ -96,6 +96,7 @@ final completo = DadosFinanceiros(
 
 void main() {
   _distribuicaoAmpliada();
+  _cartoesEmpilhaveis();
   testWidgets(
     'com receitas: totais, saldo e custos por km com rótulos distintos',
     (tester) async {
@@ -291,4 +292,44 @@ void _distribuicaoAmpliada() {
       expect(tester.getSize(find.text('Reembolso')).height, lessThan(40));
     },
   );
+}
+
+void _cartoesEmpilhaveis() {
+  Future<void> abrirCom(WidgetTester tester, Size tela, double fonte) async {
+    tester.view.physicalSize = tela;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(fonte)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PainelFinanceiro(relatorio: relatorio(completo)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Combustível e Manutenção ficam lado a lado em tela normal', (
+    tester,
+  ) async {
+    await abrirCom(tester, const Size(800, 6000), 1);
+    expect(find.byKey(const Key('cartoes_empilhados')), findsNothing);
+  });
+
+  testWidgets('fonte 200% empilha os cartões sem quebrar os títulos', (
+    tester,
+  ) async {
+    await abrirCom(tester, const Size(360, 6000), 2);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('cartoes_empilhados')), findsOneWidget);
+    expect(tester.getSize(find.text('Combustível').first).height, lessThan(50));
+    expect(tester.getSize(find.text('Manutenção').first).height, lessThan(50));
+  });
 }

@@ -24,7 +24,7 @@
 - [x] A2.5 Relatórios: cartões, comparativos, distribuição e gráficos (resumo textual e tabela). Widget tests, tema escuro atual, fonte 200%, semântica.
 - [x] A2.7 Ajustes das decisões: F11 (data futura, domínio + formulário), F13 (`CategoriaReceita.outras.exigeDescricao`), F2 aprovada, seletor `DropdownMenu` pesquisável com "Nova categoria" sempre visível e restauração ao cancelar.
 - [x] A2.8 Revisão crítica: aritmética de percentuais só com inteiros (`percentualInteiro`), desempate determinístico em `percentuaisQueFecham`, testes de regressão, tela 320 dp com fonte 200%.
-- [x] A2.6 Validação visual e de teclado no emulador `Pixel8` com ambiente de demonstração isolado (`tool/demo_financeiro.dart`, repositório em memória, dados fictícios): resolução normal, 360 dp e fonte 200%; teclado (setas, Enter, Escape, Tab, foco); contraste. Defeitos corrigidos com testes de regressão (ver `uat/README.md`).
+- [x] A2.6 Validação visual e de teclado no emulador `Pixel8` com ambiente de demonstração isolado (`tool/demo_financeiro.dart`, repositório em memória, dados fictícios): resolução normal, 360 dp e fonte 200%; teclado (setas, Enter, Escape, Tab, foco); contraste. Defeitos corrigidos com testes de regressão (ver `uat/README.md`). Acabamento visual aprovado (22/12/2026): Data/Hora, cartões Combustível/Manutenção e rótulos/odômetro adaptam-se a fonte ampliada e 360 dp; etapas **A e A2 encerradas**; B só com nova autorização.
 
 ## Etapa B — Persistência e backup (**somente após os lembretes na `main`**; rebase obrigatório)
 - [ ] B.1 Atualizar o worktree sobre a `main` com schema 7/formato 4; reler `registros_locais`, `banco_local`, `backup_local` e o hook `aoMudarOdometro`.
@@ -35,7 +35,7 @@
 
 ## Etapa C — Integração de UI (arquivos compartilhados; mudanças mínimas, commits separados)
 - [ ] C.1 Botão central (`inicio_page.dart`): Registrar despesa/receita; leitura/edição/exclusão com desfazer. Testes de widget e regressão.
-- [ ] C.2 Linha do tempo e `detalhes_veiculo_page.dart`: categorias, filtros, acesso ao histórico financeiro.
+- [ ] C.2 Linha do tempo e `detalhes_veiculo_page.dart`: categorias, filtros, acesso ao histórico financeiro. **Filtros do histórico financeiro compactos/recolhíveis** (decisão da validação A2.6): com fonte 200% em 360 dp o cabeçalho de filtros (veículo, período, tipos) ocupa mais de uma tela antes da lista; usar painel recolhível (resumo do filtro ativo + "Filtros" que expande) ou cabeçalho fixo compacto, com teste de widget em fonte 200%.
 - [ ] C.3 Injeção do `FinanceiroLocais` (`main.dart`, `area_*`) no padrão dos lembretes.
 - [ ] C.4 Relatórios: `CarregadorRelatorio` com despesas e receitas; troca dos rótulos ("Despesas totais registradas").
 

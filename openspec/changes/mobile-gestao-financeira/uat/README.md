@@ -2,6 +2,8 @@
 
 Ambiente: emulador **Pixel8** (`emulator-5554`, Android 35), build debug de `src/mobile/tool/demo_financeiro.dart` (pacote `…meus_veiculos.debug`). Somente **repositório em memória e dados fictícios**; sem banco, backup, telas oficiais ou Samsung. Tamanho/densidade/fonte do emulador restaurados ao final (1080×2400, 420 dpi, fonte 1,0). O app oficial instalado no emulador não foi tocado.
 
+Atualização (acabamento visual, aprovado): 09/10 refeitas — a duplicação "Pneus de invernPneus de invero" era **erro do roteiro ADB** (texto digitado duas vezes; o limite de 30 caracteres truncou), não do componente; teste `nome digitado uma vez…` confirma. Novos ajustes: Data/Hora empilhadas e cartões Combustível/Manutenção empilhados com fonte ampliada ou largura estreita; rótulos sem "(opcional)" truncado (nota única "Campos sem * são opcionais") e "Última leitura" completa fora do campo. `tool/demo_financeiro.dart` preservado com `tool/README.md` e guarda `test/estrutura/demo_isolado_test.dart` (não referenciado por lib/, Gradle ou pubspec). Evidências 31–36 e 20 refeitas.
+
 Linha de base: **377 testes** (1.5.0+7). Branch financeira antes da validação: **506**. Após esta etapa: **519** (+13 de regressão).
 
 ## Defeitos encontrados e corrigidos
@@ -25,7 +27,8 @@ Texto/fundo 18,6; secundário/superfície 8,7; azulClaro/fundo 7,66; texto/botã
 - **Bordas de campos** do tema (`#344155`) têm 1,88:1 sobre o fundo e 1,65:1 sobre cartões (WCAG 1.4.11 pede 3:1). Vale ao app inteiro: decidir em change própria (`nucleo/visual/tema.dart`).
 - **Ações de texto e erro em diálogos de outras telas** continuam usando o azul primário/vermelho do tema (mesmo problema do item 7).
 - O campo "Nome" do diálogo de nova categoria não recebe foco automático (`CampoTexto` compartilhado não expõe `autofocus`).
-- Histórico financeiro com fonte 200% em 360 dp: cabeçalho de filtros ocupa mais de uma tela antes da lista (rola junto); aceitável, melhorar na integração (Etapa C).
+- Histórico financeiro com fonte 200% em 360 dp: cabeçalho de filtros ocupa mais de uma tela antes da lista (rola junto). **Registrado na tarefa C.2** (filtros compactos/recolhíveis).
+- Adaptações de fonte ampliada ficaram só nos componentes financeiros; `CampoNumero` (ajuda truncada) e `CampoDataHora` compartilhados não foram alterados — o formulário financeiro usa equivalentes locais. Alinhar com o compartilhado na integração/change de acessibilidade.
 - Enter de **teclado físico** só foi verificado no emulador (os testes de widget cobrem a rota IME).
 
 ## Capturas (`uat/`)

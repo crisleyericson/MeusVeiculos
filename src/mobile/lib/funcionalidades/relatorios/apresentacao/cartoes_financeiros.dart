@@ -106,35 +106,27 @@ class PainelFinanceiro extends StatelessWidget {
             ),
           ],
         ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _Moldura(
-                filhos: [
-                  const Text('Combustível', style: _titulo),
-                  _valor(
-                    formatarReais(r.combustivelCentavos),
-                    chave: const Key('fin_combustivel'),
-                    tamanho: 18,
-                  ),
-                ],
+        _DoisCartoes(
+          esquerda: _Moldura(
+            filhos: [
+              const Text('Combustível', style: _titulo),
+              _valor(
+                formatarReais(r.combustivelCentavos),
+                chave: const Key('fin_combustivel'),
+                tamanho: 18,
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _Moldura(
-                filhos: [
-                  const Text('Manutenção', style: _titulo),
-                  _valor(
-                    formatarReais(r.manutencaoCentavos),
-                    chave: const Key('fin_manutencao'),
-                    tamanho: 18,
-                  ),
-                ],
+            ],
+          ),
+          direita: _Moldura(
+            filhos: [
+              const Text('Manutenção', style: _titulo),
+              _valor(
+                formatarReais(r.manutencaoCentavos),
+                chave: const Key('fin_manutencao'),
+                tamanho: 18,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         _Moldura(
           filhos: [
@@ -574,5 +566,36 @@ class _Legenda extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Dois cartões lado a lado; empilhados quando a fonte é ampliada ou a largura
+/// é estreita (títulos como "Combustível" não podem quebrar no meio).
+class _DoisCartoes extends StatelessWidget {
+  const _DoisCartoes({required this.esquerda, required this.direita});
+
+  final Widget esquerda;
+  final Widget direita;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, caixa) {
+      final ampliada = MediaQuery.textScalerOf(context).scale(12) / 12 > 1.3;
+      if (ampliada || caixa.maxWidth < 300) {
+        return Column(
+          key: const Key('cartoes_empilhados'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [esquerda, const SizedBox(height: 10), direita],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: esquerda),
+          const SizedBox(width: 10),
+          Expanded(child: direita),
+        ],
+      );
+    },
   );
 }

@@ -192,4 +192,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(texto(tester), 'Seguro');
   });
+
+  teste('nome digitado uma vez é criado e exibido uma vez (sem duplicar)', (
+    tester,
+  ) async {
+    await abrir(tester);
+    await tester.tap(find.byKey(const Key('nova_categoria')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('campo_nome_categoria')),
+      'Pneus de inverno',
+    );
+    await tester.tap(find.byKey(const Key('confirmar_categoria')));
+    await tester.pumpAndSettle();
+    expect(repo.categorias.single.nome, 'Pneus de inverno');
+    expect(texto(tester), 'Pneus de inverno');
+  });
 }
