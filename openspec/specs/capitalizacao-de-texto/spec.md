@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mobile-gestao-manutencoes. Update Purpose after archive.
+Padronizar a primeira letra maiúscula dos textos livres digitados, sem alterar placa, busca, e-mail ou senha.
 
 ## Requirements
 

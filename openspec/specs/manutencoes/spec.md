@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mobile-gestao-manutencoes. Update Purpose after archive.
+Registrar, editar, excluir e desfazer manutenções do veículo, com custos e leitura de odômetro vinculada.
 
 ## Requirements
 

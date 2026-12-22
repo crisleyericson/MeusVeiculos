@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mobile-gestao-manutencoes. Update Purpose after archive.
+Manter a leitura de odômetro de cada veículo coerente e em ordem cronológica, com correções explícitas.
 
 ## Requirements
 

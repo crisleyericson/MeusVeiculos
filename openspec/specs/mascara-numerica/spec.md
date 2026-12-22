@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mobile-gestao-manutencoes. Update Purpose after archive.
+Entrada de valores e quantidades por máscara decimal, com casas fixas e sem perda de dígitos.
 
 ## Requirements
 
