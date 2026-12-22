@@ -448,14 +448,14 @@ class BackupLocal {
             );
           });
     final idsManutencoes = {for (final m in manutencoes) m.id.value};
-    final veiculoDaManutencao = {
-      for (final m in manutencoes) m.id.value: m.veiculoId.value,
-    };
 
+    // Em lembretes, ler() valida apenas estrutura e tipos para que registros
+    // identificáveis com regras/vínculos inválidos sejam apresentados na prévia
+    // D-R1 contra o estado final efetivo (locais mantidos + substituídos + importados).
     final lembretes = versao < 4
         ? <LembretesCompanion>[]
         : _lista(dados, 'lembretes', (r) {
-            final veiculo = veiculoId(r);
+            final veiculo = r.campo<String>('veiculoId');
             final titulo = r.campo<String>('titulo');
             final dataAlvo = r.dataOpcional('dataAlvo');
             final horaMinutos = r.campo<int>('horaNotificacaoMinutos');
@@ -473,26 +473,6 @@ class BackupLocal {
             final lembreteOrigem = r.campo<String?>('lembreteOrigemId');
             final concluidoEm = r.dataOpcional('concluidoEm');
             final odometroConclusaoKm = r.campo<int?>('odometroConclusaoKm');
-            r.exigir(
-              titulo.trim().isNotEmpty &&
-                  (dataAlvo != null || odometroAlvoKm != null) &&
-                  horaMinutos >= 0 &&
-                  horaMinutos <= 1439 &&
-                  (odometroAlvoKm == null || odometroAlvoKm >= 0) &&
-                  (odometroConclusaoKm == null || odometroConclusaoKm >= 0) &&
-                  (antecedenciaDias == null || antecedenciaDias >= 1) &&
-                  (antecedenciaKm == null || antecedenciaKm >= 1) &&
-                  (recorrenciaDias == null || recorrenciaDias >= 1) &&
-                  (recorrenciaMeses == null || recorrenciaMeses >= 1) &&
-                  (recorrenciaKm == null || recorrenciaKm >= 1) &&
-                  (categoria == null ||
-                      CategoriaManutencao.porNome(categoria) != null) &&
-                  (manutencaoOrigem == null ||
-                      veiculoDaManutencao[manutencaoOrigem] == veiculo) &&
-                  (manutencaoConclusao == null ||
-                      veiculoDaManutencao[manutencaoConclusao] == veiculo) &&
-                  lembreteOrigem != r.id,
-            );
             return LembretesCompanion(
               id: Value(r.id),
               criadoEm: Value(r.data('criadoEm')),
@@ -519,22 +499,6 @@ class BackupLocal {
               notificadoVencidoEm: Value(r.dataOpcional('notificadoVencidoEm')),
             );
           });
-    if (lembretes.isNotEmpty) {
-      final veiculoDoLembrete = {
-        for (final l in lembretes) l.id.value: l.veiculoId.value,
-      };
-      final origensAtivas = <String>{};
-      for (final l in lembretes) {
-        final origem = l.lembreteOrigemId.value;
-        if (origem == null) continue;
-        if (veiculoDoLembrete[origem] != l.veiculoId.value) {
-          throw const BackupInvalido();
-        }
-        if (l.excluidoEm.value == null && !origensAtivas.add(origem)) {
-          throw const BackupInvalido();
-        }
-      }
-    }
 
     final leituras = _lista(dados, 'leituras', (r) {
       final km = r.campo<int>('km');
@@ -1174,6 +1138,18 @@ class BackupLocal {
         idLeituraLocal: leituraLocalDaManutencao[id],
         leiturasDoArquivo: porVinculo[id] ?? 0,
       );
+      if (atual != null &&
+          doEscopo(atual.issuer, atual.subject) &&
+          atual.veiculoId != veiculo) {
+        recusar(
+          'm:$id',
+          veiculo,
+          'Manutenção',
+          leitura?.dataHora.value ?? item.dataHora.value,
+          leitura?.km.value,
+          'Identificador já pertence a outro veículo neste aparelho.',
+        );
+      }
       if ((atual == null || substituir) && leitura != null) {
         candidato('m:$id', veiculo, 'Manutenção', leitura);
       }
@@ -1264,45 +1240,175 @@ class BackupLocal {
         recusar(c.chave, c.veiculo, c.origem, c.data, c.km, motivo);
       }
     }
-    final idsLembretesArquivo = {
-      for (final l in conteudo.lembretes) l.id.value: l,
+    // Estado final efetivo de manutenções (locais mantidas + substituídas + importadas)
+    // no escopo atual, excluindo registros de outras contas.
+    final manutencoesFinais = <String, ({String veiculoId})>{
+      for (final m in existentes.values)
+        if (doEscopo(m.issuer, m.subject)) m.id: (veiculoId: m.veiculoId),
     };
-    final sucessorAtivoLocal = <String, String>{};
-    for (final l in lembretesExistentes.values) {
-      if (!doEscopo(l.issuer, l.subject)) continue;
-      if (l.excluidoEm != null || l.lembreteOrigemId == null) continue;
-      final substituido = substituir ? idsLembretesArquivo[l.id] : null;
-      if (substituido != null && substituido.excluidoEm.value != null) continue;
-      sucessorAtivoLocal[l.lembreteOrigemId!] = l.id;
+    for (final item in conteudo.manutencoes) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo) || recusados.containsKey('m:$id')) {
+        continue;
+      }
+      final atual = existentes[id];
+      if (atual != null && !doEscopo(atual.issuer, atual.subject)) continue;
+      if (atual == null || substituir) {
+        manutencoesFinais[id] = (veiculoId: veiculo);
+      }
     }
+
+    // Estado final efetivo de lembretes (locais mantidos + substituídos + importados)
+    // no escopo atual, excluindo registros de outras contas.
+    final lembretesFinais =
+        <String, ({String veiculoId, DateTime? excluidoEm, String? origemId})>{
+          for (final l in lembretesExistentes.values)
+            if (doEscopo(l.issuer, l.subject))
+              l.id: (
+                veiculoId: l.veiculoId,
+                excluidoEm: l.excluidoEm,
+                origemId: l.lembreteOrigemId,
+              ),
+        };
     for (final item in conteudo.lembretes) {
       final id = item.id.value;
       final veiculo = item.veiculoId.value;
-      if (!veiculos.contains(veiculo)) continue;
+      final atual = lembretesExistentes[id];
+      final outraConta = atual != null && !doEscopo(atual.issuer, atual.subject);
+      final outroVeiculo =
+          atual != null && !outraConta && atual.veiculoId != veiculo;
+      if (outraConta || outroVeiculo || !veiculos.contains(veiculo)) continue;
+      if (atual == null || substituir) {
+        lembretesFinais[id] = (
+          veiculoId: veiculo,
+          excluidoEm: item.excluidoEm.value,
+          origemId: item.lembreteOrigemId.value,
+        );
+      }
+    }
+
+    // Mapeia origens com múltiplos sucessores ativos no estado final efetivo.
+    final ativosPorOrigem = <String, List<String>>{};
+    for (final entry in lembretesFinais.entries) {
+      final l = entry.value;
+      if (l.excluidoEm != null || l.origemId == null) continue;
+      (ativosPorOrigem[l.origemId!] ??= []).add(entry.key);
+    }
+
+    for (final item in conteudo.lembretes) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
       total++;
       final atual = lembretesExistentes[id];
-      final origem = item.lembreteOrigemId.value;
+      final data = item.dataAlvo.value;
+      final km = item.odometroAlvoKm.value;
+      void recusarLembrete(String motivo) =>
+          recusar('lem:$id', veiculo, 'Lembrete', data, km, motivo);
+
       if (atual != null && !doEscopo(atual.issuer, atual.subject)) {
-        recusar(
-          'lem:$id',
-          veiculo,
-          'Lembrete',
-          item.dataAlvo.value,
-          item.odometroAlvoKm.value,
-          'Identificador já em uso neste aparelho.',
+        recusarLembrete('Identificador já em uso neste aparelho.');
+        continue;
+      }
+      if (!veiculos.contains(veiculo)) {
+        recusarLembrete('Veículo vinculado não está disponível nesta garagem.');
+        continue;
+      }
+      if (atual != null && atual.veiculoId != veiculo) {
+        recusarLembrete(
+          'Identificador já pertence a outro veículo neste aparelho.',
         );
-      } else if (item.excluidoEm.value == null &&
-          origem != null &&
-          sucessorAtivoLocal[origem] != null &&
-          sucessorAtivoLocal[origem] != id) {
-        recusar(
-          'lem:$id',
-          veiculo,
-          'Lembrete',
-          item.dataAlvo.value,
-          item.odometroAlvoKm.value,
-          'Já existe outro lembrete sucessor ativo para a mesma origem neste aparelho.',
-        );
+        continue;
+      }
+
+      // Validação semântica dos campos do lembrete (apresentada na prévia D-R1).
+      final titulo = item.titulo.value;
+      final horaMinutos = item.horaNotificacaoMinutos.value;
+      final odometroConclusaoKm = item.odometroConclusaoKm.value;
+      final antecedenciaDias = item.antecedenciaDias.value;
+      final antecedenciaKm = item.antecedenciaKm.value;
+      final recorrenciaDias = item.recorrenciaDias.value;
+      final recorrenciaMeses = item.recorrenciaMeses.value;
+      final recorrenciaKm = item.recorrenciaKm.value;
+      final categoria = item.categoriaManutencao.value;
+      if (titulo.trim().isEmpty) {
+        recusarLembrete('Título do lembrete não informado.');
+        continue;
+      }
+      if (data == null && km == null) {
+        recusarLembrete('Lembrete sem data-alvo e sem quilometragem-alvo.');
+        continue;
+      }
+      if (horaMinutos < 0 || horaMinutos > 1439) {
+        recusarLembrete('Horário de notificação inválido.');
+        continue;
+      }
+      if ((km != null && km < 0) ||
+          (odometroConclusaoKm != null && odometroConclusaoKm < 0)) {
+        recusarLembrete('Quilometragem negativa no lembrete.');
+        continue;
+      }
+      if ((antecedenciaDias != null && antecedenciaDias < 1) ||
+          (antecedenciaKm != null && antecedenciaKm < 1)) {
+        recusarLembrete('Antecedência inválida no lembrete.');
+        continue;
+      }
+      if ((recorrenciaDias != null && recorrenciaDias < 1) ||
+          (recorrenciaMeses != null && recorrenciaMeses < 1) ||
+          (recorrenciaKm != null && recorrenciaKm < 1)) {
+        recusarLembrete('Recorrência inválida no lembrete.');
+        continue;
+      }
+      if (categoria != null && CategoriaManutencao.porNome(categoria) == null) {
+        recusarLembrete('Categoria de manutenção inválida.');
+        continue;
+      }
+
+      // Validação de vínculos contra o estado final efetivo (mantidos + substituídos + importados).
+      final manutencaoOrigem = item.manutencaoOrigemId.value;
+      if (manutencaoOrigem != null) {
+        final alvo = manutencoesFinais[manutencaoOrigem];
+        if (alvo == null || alvo.veiculoId != veiculo) {
+          recusarLembrete(
+            'A manutenção de origem vinculada não pertence a este veículo ou conta.',
+          );
+          continue;
+        }
+      }
+      final manutencaoConclusao = item.manutencaoConclusaoId.value;
+      if (manutencaoConclusao != null) {
+        final alvo = manutencoesFinais[manutencaoConclusao];
+        if (alvo == null || alvo.veiculoId != veiculo) {
+          recusarLembrete(
+            'A manutenção de conclusão vinculada não pertence a este veículo ou conta.',
+          );
+          continue;
+        }
+      }
+      final origem = item.lembreteOrigemId.value;
+      if (origem != null) {
+        if (origem == id) {
+          recusarLembrete(
+            'O lembrete não pode referenciar a si mesmo como origem.',
+          );
+          continue;
+        }
+        final alvoOrigem = lembretesFinais[origem];
+        if (alvoOrigem == null || alvoOrigem.veiculoId != veiculo) {
+          recusarLembrete(
+            'O lembrete de origem vinculado não pertence a este veículo ou conta.',
+          );
+          continue;
+        }
+        final sucessores = ativosPorOrigem[origem];
+        if (item.excluidoEm.value == null &&
+            sucessores != null &&
+            sucessores.length > 1) {
+          recusarLembrete(
+            'Já existe outro lembrete sucessor ativo para a mesma origem neste aparelho.',
+          );
+          continue;
+        }
       }
     }
     final lista = [...recusadosPosto, ...recusados.values]
