@@ -15,6 +15,7 @@ import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
 
 import 'veiculos/manutencoes_locais_test.dart' show servico;
 import 'veiculos/registros_test.dart' show bancoVazio, flex, lancamento;
+import '../suporte/schema_anterior.dart';
 
 DateTime dia(int d) => DateTime(2026, 12, d, 12);
 
@@ -34,7 +35,9 @@ Future<Map<String, List<String>>> despejo(BancoLocal b) async {
             in await b.customSelect('SELECT * FROM $t ORDER BY id').get())
           jsonEncode(
             Map.fromEntries(
-              l.data.entries.where((e) => e.key != 'manutencao_id'),
+              l.data.entries.where(
+                (e) => e.key != 'manutencao_id' && e.key != 'despesa_id',
+              ),
             ),
           ),
       ],
@@ -74,6 +77,7 @@ void main() {
     expect(antes['leituras_odometro'], hasLength(greaterThan(5)));
 
     // Banco como gravado pela 1.3.1 (schema 5).
+    await removerEstruturaSchema8(b);
     await b.customStatement('DROP TABLE lembretes');
     await b.customStatement('DROP TABLE manutencoes');
     await b.customStatement(
@@ -296,7 +300,11 @@ void main() {
         utf8.decode((await backup.exportar()).bytes),
       ) as Map<String, dynamic>;
       j['versao'] = 2;
-      j.remove('manutencoes');
+      j
+        ..remove('manutencoes')
+        ..remove('categoriasFinanceiras')
+        ..remove('despesas')
+        ..remove('receitas');
       for (final l in j['leituras'] as List) {
         (l as Map).remove('manutencaoId');
       }

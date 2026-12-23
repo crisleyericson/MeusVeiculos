@@ -58,14 +58,16 @@ void main() {
     await abrir(tester);
     expect(find.text('Honda Fit'), findsOneWidget);
     expect(find.text('Dezembro 2026'), findsOneWidget);
-    expect(find.text('Total registrado no app'), findsOneWidget);
-    expect(find.textContaining('Não inclui despesas avulsas'), findsOneWidget);
+    expect(find.text('Despesas totais registradas'), findsOneWidget);
+    expect(find.textContaining('Não inclui depreciação'), findsOneWidget);
+    expect(find.text('Total registrado no app'), findsNothing);
+    expect(find.textContaining('Não inclui despesas avulsas'), findsNothing);
     expect(
       find.textContaining('custo total', findRichText: true),
       findsNothing,
     );
     expect(find.textContaining('Custo do veículo'), findsNothing);
-    expect(find.byKey(chaveRelatoriosTotal), findsOneWidget);
+    expect(find.byKey(const Key('fin_despesas_totais')), findsOneWidget);
   });
 
   testWidgets('período sem registros mostra estado vazio e leva a "Tudo"', (
@@ -83,7 +85,7 @@ void main() {
     await tester.tap(find.text('Ver todo o histórico'));
     await tester.pumpAndSettle();
     expect(find.byKey(chaveRelatoriosVazio), findsNothing);
-    expect(find.byKey(chaveRelatoriosTotal), findsOneWidget);
+    expect(find.byKey(const Key('fin_despesas_totais')), findsOneWidget);
   });
 
   testWidgets('próximo período fica desabilitado no mês atual', (tester) async {
@@ -203,7 +205,7 @@ void main() {
     await popularVeiculoFicticio(registros, carro);
     await abrirCom(tester, const Size(400, 6000), 2.0);
     expect(tester.takeException(), isNull);
-    expect(find.text('Total registrado no app'), findsOneWidget);
+    expect(find.text('Despesas totais registradas'), findsOneWidget);
   });
 
   testWidgets('paisagem não estoura o layout', (tester) async {
@@ -397,7 +399,7 @@ void main() {
       for (final a in await banco.select(banco.abastecimentos).get())
         a.atualizadoEm,
     ], atualizacoes);
-    expect(banco.schemaVersion, 7);
+    expect(banco.schemaVersion, 8);
   });
 
   test('excluído sai do relatório e desfazer volta', () async {

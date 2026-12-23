@@ -314,6 +314,13 @@ void main() {
   testWidgets(
     'ManutencaoPage oferece ação não bloqueante para criar lembrete após salvar',
     (tester) async {
+      // A página usa DateTime.now() como data padrão do formulário (não
+      // injetável); o relógio dos registros acompanha o relógio real para a
+      // data padrão nunca ser "futura", em qualquer dia de execução.
+      final registrosRelogioReal = RegistrosLocais(
+        veiculos,
+        agora: () => DateTime.now().add(const Duration(hours: 1)),
+      );
       await tester.pumpWidget(
         _app(
           Builder(
@@ -322,7 +329,7 @@ void main() {
                 child: ElevatedButton(
                   onPressed: () => abrirManutencao(
                     context,
-                    registros: registros,
+                    registros: registrosRelogioReal,
                     veiculo: veiculo,
                     categoriaInicial: CategoriaManutencao.oleo,
                     descricaoInicial: 'Troca de óleo 5W30',

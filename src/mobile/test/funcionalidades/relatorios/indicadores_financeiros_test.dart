@@ -340,6 +340,17 @@ void main() {
       expect(i.custo.exibivel, isTrue);
     });
 
+    test('99 km é amostra pequena e 100 km é confiável (limite)', () {
+      EstadoCusto estado(int km) => calcularIndicadoresFinanceiros(
+        cenario(
+          leituras: [leitura(10000, dia(30, 11)), leitura(10000 + km, dia(31))],
+        ),
+        dez,
+      ).custo.estado;
+      expect(estado(99), EstadoCusto.amostraPequena);
+      expect(estado(100), EstadoCusto.disponivel);
+    });
+
     test('distância estimada por correção: indisponível, nunca zero', () {
       final i = calcularIndicadoresFinanceiros(
         cenario(
@@ -375,19 +386,6 @@ void main() {
       );
       expect(zero.custo.estado, EstadoCusto.indisponivel);
       expect(zero.custo.brutoMilesimos, isNull);
-    });
-
-    test('mesma regra do custo existente (consistência com CustoPorKm)', () {
-      final dados = cenario();
-      final i = calcularIndicadoresFinanceiros(dados, dez);
-      final gastos = calcularGastos(
-        dados.abastecimentos,
-        dados.manutencoes,
-        dez,
-      );
-      final antigo = CustoPorKm.de(gastos, i.distancia);
-      expect(antigo.estado, i.custo.estado);
-      expect(antigo.combustivelMilesimos, i.custo.combustivelMilesimos);
     });
 
     test('distância é a mesma função de antes, sem influência de despesas', () {

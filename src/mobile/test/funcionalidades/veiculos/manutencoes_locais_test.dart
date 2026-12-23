@@ -11,6 +11,7 @@ import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart'
     hide Veiculo;
 
 import 'registros_test.dart' show bancoVazio, flex, lancamento;
+import '../../suporte/schema_anterior.dart';
 
 DadosManutencao servico({
   required int km,
@@ -230,6 +231,7 @@ void main() {
     final id = await v.cadastrar(flex());
     final r = RegistrosLocais(v);
     await r.salvarAbastecimento(id, lancamento(km: 10400));
+    await removerEstruturaSchema8(b);
     await b.customStatement('DROP TABLE manutencoes');
     await b.customStatement(
       'ALTER TABLE leituras_odometro DROP COLUMN manutencao_id',

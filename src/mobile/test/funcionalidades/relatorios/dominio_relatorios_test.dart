@@ -343,47 +343,6 @@ void main() {
     });
   });
 
-  group('custo por km', () {
-    final g = Gastos(
-      abastecimentosCentavos: 50000,
-      manutencoesCentavos: 20000,
-      porCombustivel: const {},
-      porCategoria: const {},
-      registros: 2,
-    );
-
-    test('calcula em milésimos', () {
-      final c = CustoPorKm.de(g, const DistanciaPeriodo(km: 1000));
-      expect(c.estado, EstadoCusto.disponivel);
-      expect(c.totalMilesimos, 700);
-      expect(c.combustivelMilesimos, 500);
-    });
-
-    test('abaixo de 100 km é amostra pequena', () {
-      expect(
-        CustoPorKm.de(g, const DistanciaPeriodo(km: 99)).estado,
-        EstadoCusto.amostraPequena,
-      );
-      expect(
-        CustoPorKm.de(g, const DistanciaPeriodo(km: 100)).estado,
-        EstadoCusto.disponivel,
-      );
-    });
-
-    test('indisponível sem distância confiável', () {
-      for (final d in const [
-        DistanciaPeriodo.indisponivel,
-        DistanciaPeriodo(km: 0),
-        DistanciaPeriodo(km: 500, ajustes: 1),
-      ]) {
-        final c = CustoPorKm.de(g, d);
-        expect(c.estado, EstadoCusto.indisponivel);
-        expect(c.totalMilesimos, isNull);
-        expect(c.motivo, isNotEmpty);
-      }
-    });
-  });
-
   group('consumo e atípicos', () {
     // Seis tanques cheios a cada 120 km com 10 L = 12 km/L, mais um atípico.
     List<Abastecimento> base() => [

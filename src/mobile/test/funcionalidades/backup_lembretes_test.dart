@@ -92,13 +92,13 @@ void main() {
       final exportado = await BackupLocal(veiculos).exportar();
       final json =
           jsonDecode(utf8.decode(exportado.bytes)) as Map<String, dynamic>;
-      expect(json['versao'], 4);
+      expect(json['versao'], versaoBackup);
       expect((json['lembretes'] as List).length, 2);
 
       final repoDestino = VeiculoRepositorioLocal(bancoDestino);
       final backupDestino = BackupLocal(repoDestino);
       final conteudo = backupDestino.ler(exportado.bytes);
-      expect(conteudo.versao, 4);
+      expect(conteudo.versao, versaoBackup);
       expect(conteudo.lembretes, hasLength(2));
 
       final resumo = await backupDestino.restaurar(conteudo);
@@ -119,7 +119,7 @@ void main() {
   );
 
   test(
-    'aceita backups v1, v2 e v3 retrocompatíveis e recusa versão 5',
+    'aceita backups v1, v2 e v3 retrocompatíveis e recusa versão futura',
     () async {
       final veiculos = VeiculoRepositorioLocal(bancoOrigem);
       await cadastrarCarro(veiculos);
@@ -148,7 +148,10 @@ void main() {
       final mapaV2 = Map<String, dynamic>.from(mapaBase)
         ..['versao'] = 2
         ..remove('manutencoes')
-        ..remove('lembretes');
+        ..remove('lembretes')
+        ..remove('categoriasFinanceiras')
+        ..remove('despesas')
+        ..remove('receitas');
       final bancoV2 = BancoLocal.comExecutor(NativeDatabase.memory());
       addTearDown(bancoV2.close);
       final backupV2 = BackupLocal(VeiculoRepositorioLocal(bancoV2));
@@ -162,7 +165,10 @@ void main() {
       // Formato 3 (sem lembretes).
       final mapaV3 = Map<String, dynamic>.from(mapaBase)
         ..['versao'] = 3
-        ..remove('lembretes');
+        ..remove('lembretes')
+        ..remove('categoriasFinanceiras')
+        ..remove('despesas')
+        ..remove('receitas');
       final backupDestino = BackupLocal(VeiculoRepositorioLocal(bancoDestino));
       final conteudoV3 = backupDestino.ler(
         Uint8List.fromList(utf8.encode(jsonEncode(mapaV3))),
@@ -172,8 +178,8 @@ void main() {
       final resumo = await backupDestino.restaurar(conteudoV3);
       expect(resumo.adicionados, 1);
 
-      // Versão futura 5 recusada.
-      mapaV3['versao'] = 5;
+      // Versão futura 6 recusada.
+      mapaV3['versao'] = versaoBackup + 1;
       final bytesV5 = Uint8List.fromList(utf8.encode(jsonEncode(mapaV3)));
       expect(() => backupDestino.ler(bytesV5), throwsA(isA<BackupInvalido>()));
     },
