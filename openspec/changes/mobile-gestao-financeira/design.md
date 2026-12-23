@@ -41,7 +41,7 @@ Migração: `createTable` ×3 + `addColumn`; nada é reescrito. Testes: 7→8, 6
 
 Regras de edição do odômetro da despesa: informar onde não havia → cria leitura; alterar km/data → revalida; limpar → marca a leitura vinculada como excluída na mesma transação (remover leitura não cria regressão). Exclusão/desfazer afetam lançamento e leitura juntos; desfazer reavalia a leitura (`validarLeituraRestaurada`), conflito mantém o lançamento excluído e mostra o motivo (padrão `mensagemDesfazerRecusado`). Desfazer despesa **sem** leitura é permitido (diferente de manutenção, onde a leitura é obrigatória).
 
-Hook dos lembretes: depois da integração, despesa com odômetro deve chamar o mesmo ponto central que dispara `aoMudarOdometro`/reavaliação de lembretes por km (teste de integração na Etapa B). Hoje o hook só existe na branch de lembretes.
+Hook dos lembretes: depois da integração, despesa com odômetro deve chamar o mesmo ponto central que dispara `aoMudarOdometro`/reavaliação de lembretes por km (teste de integração na Etapa B). O hook já está na `main` (`RegistrosLocais.aoMudarOdometro` → `reavaliarPorOdometro`, ligado em `area_local.dart` e `area_autenticada.dart`).
 
 ## Categorias
 
@@ -110,16 +110,16 @@ Regra: não alterar `main`, banco, migrations, backup, `pubspec.yaml` nem worktr
 |---|---|---|---|
 | **A — Domínio e cálculo** | Enums de categoria/forma, `DadosDespesa`/`DadosReceita`, validações, regras de valor, `categorias` (nome único, normalização), indicadores novos (`relatorios/dominio`), série mensal, comparativos | **Não** | Somente novos (`financeiro/dominio`) e `relatorios/dominio` |
 | **A2 — UI isolada** | Formulários, seletor de categoria, extrato, cartões de relatório e gráficos contra uma interface `FinanceiroRepositorio` com fake em memória; widget tests e golden/mockup | **Não** | Somente novos (`financeiro/apresentacao`, `relatorios/apresentacao`) |
-| **B — Persistência** | Schema 8, `FinanceiroLocais`, leitura vinculada, backup 5, D-R1, hook de lembretes | **Sim** (rebase sobre `main` com schema 7 / formato 4) | `tabelas/*`, `banco_local*.dart`, `registros_locais.dart`, `backup_local.dart`, testes de migração/backup |
+| **B — Persistência** | Schema 8, `FinanceiroLocais`, leitura vinculada, backup 5, D-R1, hook de lembretes | **Sim** (base integrada por merge da `main`, schema 7 / formato 4) | `tabelas/*`, `banco_local*.dart`, `registros_locais.dart`, `backup_local.dart`, testes de migração/backup |
 | **C — Integração de UI** | Botão central, linha do tempo, detalhes do veículo, ligação das telas ao repositório real, navegação | Parcial (arquivos compartilhados) | `inicio_page.dart`, `historico.dart`, `detalhes_veiculo_page.dart`, `main.dart`/`area_*` |
 | **D — Verificação** | Regressão, revisão de código/segurança, UAT em emulador, versão 1.7.0+9 | Sim | `pubspec.yaml` só na integração |
 
-### Arquivos compartilhados e pontos de conflito (branch `feat/mobile-lembretes`, 56 arquivos alterados em 22/12/2026)
+### Arquivos compartilhados e pontos de conflito (lembretes já integrados na `main`; levantamento histórico de 22/12/2026, tratamento válido para a Etapa B)
 
 | Arquivo | Alterado por lembretes? | Nossa alteração | Tratamento |
 |---|---|---|---|
-| `nucleo/armazenamento/banco_local.dart`, `banco_local.g.dart`, `tabelas/*` | Sim (schema 7; `.g.dart` com ~5.200 linhas) | Tabelas, `schemaVersion = 8`, migração 7→8 | Etapa B apenas após merge; **regenerar** `.g.dart` (`build_runner`), nunca mesclar à mão |
-| `backup/dados/backup_local.dart` | Sim (+378: formato 4) | Formato 5 | Etapa B; rebase obrigatório; manter a ordem v4 → v5 |
+| `nucleo/armazenamento/banco_local.dart`, `banco_local.g.dart`, `tabelas/*` | Sim (schema 7; `.g.dart` com ~5.200 linhas) | Tabelas, `schemaVersion = 8`, migração 7→8 | Etapa B (merge feito); **regenerar** `.g.dart` (`build_runner`), nunca mesclar à mão |
+| `backup/dados/backup_local.dart` | Sim (+378: formato 4) | Formato 5 | Etapa B; reler o arquivo atual (merge `c16ec04`); manter a ordem v4 → v5 |
 | `veiculos/dados/registros_locais.dart` | Sim (+158: `aoMudarOdometro`, `notificarOdometroAlterado`, `odometroAtual`, `_marcarExclusao` assíncrono) | Origem `despesa`, vínculo | Etapa B; reutilizar o hook, não duplicar |
 | `veiculos/dados/manutencoes_locais.dart`, `manutencao_page.dart` | Sim | **Nenhuma** (apenas molde) | Não tocar |
 | `inicio/apresentacao/inicio_page.dart` | Sim (+55: card de lembretes) | Duas ações no botão central; leitura/exclusão de despesa/receita | Mudança mínima, commit separado, Etapa C |
@@ -182,4 +182,42 @@ Dados locais, escopo por conta, sem rede e sem logs de dados financeiros; textos
 
 ## Estimativa de complexidade
 
-**Alta**, comparável a manutenções + relatórios somadas, porém dividida em etapas de risco distinto: domínio/cálculo **média**; persistência e backup **alta** (schema, D-R1, compatibilidade com lembretes); UI de formulários **média**; extrato, linha do tempo e Início **média** (km anulável, arquivos compartilhados); relatórios **média**; verificação/UAT **média**. Maior risco: integração com a branch de lembretes, não a regra de negócio.
+**Alta**, comparável a manutenções + relatórios somadas, porém dividida em etapas de risco distinto: domínio/cálculo **média**; persistência e backup **alta** (schema, D-R1, compatibilidade com lembretes); UI de formulários **média**; extrato, linha do tempo e Início **média** (km anulável, arquivos compartilhados); relatórios **média**; verificação/UAT **média**. Maior risco: persistência/backup sobre o schema 7 e o hook de lembretes já integrados, não a regra de negócio.
+
+## Plano detalhado da B.2 (schema 8) — base `c16ec04`
+
+- **Pré-condição verificada:** `schemaVersion = 7`, `versaoBackup = 4`; `registros.origem` é `TextColumn` gravada com `OrigemLeitura.name` e lida com `values.byName`. Logo, **não há índice numérico**: acrescentar `despesa` **ao final** do enum (`inicial, avulsa, abastecimento, manutencao, despesa`) preserva ordem e valores persistidos. Proibido reordenar/renomear. Um app 1.6.0 que leia um banco 8 não é suportado (sem downgrade); backup v5 é recusado por app anterior pela mensagem existente.
+- **Tabelas novas** (arquivos novos em `financeiro/dados/tabelas/`): `categorias_financeiras` (id, conta, tipo despesa|receita, nome, nome_normalizado, arquivada, criada_em; único por conta+tipo+nome_normalizado), `despesas`, `receitas` (valores em centavos inteiros, categoria por id ou chave do enum iniciais, veículo, data/hora, exclusão reversível como manutenções).
+- **Coluna nova** `registros.despesa_id` (nullable), espelhando `manutencao_id`. Sem reescrever linhas existentes.
+- **Migração `from < 8`**, somente aditiva: `createTable` das três tabelas + `addColumn(registros, despesaId)` + índices. Nenhum `UPDATE`/`DELETE`. Ramos `from` anteriores ficam intactos (7→8, 6→8, 1→8 passam pela mesma cadeia).
+- **Geração:** `build_runner` regenera `banco_local.g.dart`; nunca editar à mão.
+- **Testes B.2:** fixture `banco_v7` (copiar de um banco real schema 7 gerado pelo app/teste, dados fictícios); migração 7→8, 6→8 (fixture `banco_v6_*` existente) e 1→8; dados existentes intactos (contagens e conteúdo de veículos, leituras, abastecimentos, manutenções, lembretes); `origem` legada continua lida; índices/unicidade.
+- **Fora da B.2:** `FinanceiroLocais` (B.3), hook de lembretes (B.4), backup (B.5), versão `1.7.0+9` (D.4).
+
+### Pontos de integração com a reavaliação de lembretes por odômetro
+1. `RegistrosLocais.notificarOdometroAlterado(veiculoId)` → `aoMudarOdometro` → `NotificacoesLembretes.reavaliarPorOdometro` (`area_local.dart:51`, `area_autenticada.dart:63`). É o único ponto; `FinanceiroLocais` deve recebê-lo por injeção e chamá-lo **após o commit** da transação, de forma tolerante a falha (padrão do `try/catch` existente).
+2. Chamar quando a despesa criar, alterar, remover ou desfazer uma leitura vinculada (incluindo edição que adiciona/remove odômetro e exclusão/desfazer); não chamar quando não houver leitura.
+3. Reaproveitar `avaliarLeitura`/leitura vinculada e `_marcarExclusao` de `RegistrosLocais`, como `manutencoes_locais.dart`; sem segundo caminho de gravação de odômetro.
+4. `notificacoes_lembretes.dart` (`reavaliarPorOdometro`, `_reavaliarPorOdometroInterno`) **não é alterado**.
+
+### Registro da implementação da B.2 (desvios e decisões)
+- Tabela das leituras é `leituras_odometro` (não `registros`); `despesa_id` foi adicionada nela.
+- `categorias_financeiras` usa `ativa` e ganhou `nome_normalizado` (necessário para o índice único). Unicidade por **dois índices parciais** (escopo local `issuer/subject IS NULL`; escopo de conta), porque índices únicos tratam NULL como distinto. Categoria arquivada continua reservando o nome.
+- **Sem chaves estrangeiras** (nenhuma tabela do app as usa; exclusão de veículo e restauração apagam e reinserem linhas). A integridade é feita por **gatilhos `BEFORE INSERT/UPDATE`** nas tabelas filhas: veículo existente e do mesmo escopo; categoria existente, do mesmo escopo e tipo; leitura com origem `despesa` ⇔ `despesa_id`, despesa do mesmo veículo e escopo. Mais `CHECK`s: valor 1..999.999.999 centavos, exatamente uma categoria, `issuer` e `subject` ambos nulos ou ambos preenchidos.
+- Índice único parcial `leituras_odometro_despesa_unica`: no máximo **uma leitura ativa** por despesa (excluída libera novo vínculo).
+- Consequência para a B.5: restaurar linhas filhas antes dos pais (categorias → despesas → leituras) e validar a origem `despesa` em backups formato 4 (hoje o validador aceita qualquer nome de origem; um arquivo v4 forjado com origem `despesa` sem vínculo seria recusado só pelo gatilho).
+
+### Registro da implementação da B.3 (decisões)
+- `FinanceiroLocais(RegistrosLocais)` implementa `FinanceiroRepositorio`; cada operação em uma transação; `notificarOdometroAlterado` só **após o commit** e só se uma leitura foi criada, alterada, removida ou restaurada.
+- A categoria é conferida contra o banco (existência, conta, tipo, ativa); arquivada só é aceita se for a já gravada no lançamento em edição. Nomes validados pelo domínio; o índice único é a última defesa (erro `UNIQUE` vira `RegistroInvalido`).
+- Edição: revalida a leitura se km, data ou motivo mudou; limpar o km marca a leitura vinculada como excluída. Reinformar cria nova leitura (o índice parcial libera o vínculo).
+- Exclusão/desfazer: a leitura que sai com a despesa tem o mesmo `excluido_em` da despesa e só ela é restaurada; leituras removidas antes por edição permanecem excluídas (se coincidirem no mesmo segundo, a exclusão desloca 1 s). Desfazer reavalia a leitura; conflito desfaz a transação e a despesa segue excluída. Excluir/desfazer repetidos são idempotentes.
+- Despesa sem leitura é desfeita sem criar leitura; receita nunca toca em leituras.
+
+### Registro da implementação da B.4 e da B.5 (decisões)
+- **B.4:** nenhuma alteração de produção; o hook `notificarOdometroAlterado` já é chamado por `FinanceiroLocais` após o commit e só se uma leitura mudou. Cobertura por testes de integração com o serviço de notificações real.
+- **Exportação v5:** `categoriasFinanceiras`, `despesas`, `receitas`, e `despesaId` nas leituras. Cada despesa leva **no máximo uma** leitura: a que vale com ela (ativa; ou a que saiu junto com a despesa excluída). Leituras removidas antes por edição do odômetro são marcas de exclusão sem lançamento visível e **não entram** no arquivo (não afetam odômetro, relatórios nem lembretes).
+- **Leitura do arquivo (`ler`, `BackupInvalido`):** estrutura e valores (valor inteiro 1..999.999.999, exatamente uma categoria, categoria inicial do tipo certo, forma válida, tipo de categoria, nome não vazio, veículo do arquivo, `despesaId` ⇔ origem `despesa` e existente no arquivo). Formatos < 5 recusam os arrays novos, `despesaId` e a origem `despesa`.
+- **Prévia D-R1 (`RegistroRecusado`, origens “Categoria”, “Despesa”, “Receita”):** id em outra conta; despesa/receita de outro veículo; categoria personalizada inexistente na conta ou de outro tipo (estado final = locais + arquivo); nome de categoria duplicado, igual a inicial ou fora de 2–30 caracteres; categoria local de outro tipo com o mesmo id; mais de uma leitura por despesa; leitura de outro veículo, de outro lançamento, de outra origem ou com estado de exclusão diferente; divergência com a leitura local da despesa (substituir nunca solta odômetro local); conflito de sequência de odômetro (mesma regra dos demais lançamentos).
+- **Gravação:** na mesma transação da restauração, na ordem exigida pelos gatilhos: veículos → categorias → manutenções → abastecimentos → despesas → receitas → leituras → lembretes. Nada é apagado; “substituir” regrava por id. Protocolo de bloqueio de notificações, marcador de restauração e revisões de lembretes inalterados.
+- **Veículos:** não há exclusão física (`inativar`/`recuperar` só alteram `ativo`), então lançamentos financeiros permanecem íntegros; coberto por teste.

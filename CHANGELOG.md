@@ -2,6 +2,19 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Versões do aplicativo móvel (`src/mobile`): `nome+código` (versionName+versionCode).
 
+## [1.7.0+9] - 2026-12-23
+
+Gestão financeira (mudança `mobile-gestao-financeira`). Schema Drift 8 e backup formato 5: a atualização da 1.6.0 migra sem perda de dados.
+
+### Adicionado
+- Despesas avulsas (com categorias iniciais e personalizadas, odômetro opcional) e receitas (operacionais e reembolsos), com exclusão reversível, busca e filtros no histórico financeiro.
+- Relatórios: despesas totais, saldo, custo bruto por km e resultado líquido por km (receitas − despesas), comparativos, distribuição por tipo e categoria.
+- Gráfico "Gastos por mês" com combustível, manutenção e despesas avulsas empilhados, além do gráfico despesas × receitas.
+- Backup formato 5 com despesas, receitas e categorias; formatos 1 a 4 continuam aceitos na restauração.
+
+### Alterado
+- O cartão "Custo por km" foi unificado ao painel financeiro (custo bruto por km inclui despesas avulsas).
+
 ## [1.6.0+8] - 2026-12-22
 
 Lembretes e vencimentos (mudança `mobile-lembretes-e-vencimentos`). Schema Drift 7 e backup formato 4: a atualização da 1.5.0 migra sem perda de dados.

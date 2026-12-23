@@ -9,7 +9,7 @@ O aplicativo registra abastecimentos, manutenções e odômetro, mas não o rest
 Estado confirmado no diagnóstico (22/12/2026):
 - `main` em 1.5.0+7, **schema 6, backup formato 3** (D-R1 integral). Relatórios e indicadores já integrados (módulo `lib/funcionalidades/relatorios/`).
 - Não existe nenhum código ou spec de despesa/receita. `docs/modelo-de-dominio.md` §2.3 prevê `Despesa` com enum fechado e "reavaliar como tabela configurável só se o usuário pedir categorias customizadas" — o pedido foi feito, o que justifica a tabela de categorias personalizadas.
-- Antigravity desenvolve **lembretes** (`D:\Projetos\MeusVeiculos-agy`, `feat/mobile-lembretes`): schema 7, backup formato 4, ainda não integrado (56 arquivos alterados, vários compartilhados — ver `design.md` §Coordenação).
+- Antigravity desenvolve **lembretes** (`D:\Projetos\MeusVeiculos-agy`, `feat/mobile-lembretes`): schema 7, backup formato 4, **já integrado na `main`** (`8bbdb79`, 1.6.0+8) e mesclado nesta branch por merge em 22/12/2026 (`c16ec04`).
 - `git status` do worktree: apenas `openspec/changes/mobile-relatorios-e-indicadores/uat/` preexistente (não tocado).
 
 ## What Changes
@@ -50,7 +50,7 @@ F1–F13 em `design.md` §Decisões; todas aprovadas em 22/12/2026 (F2, F8, F11,
 
 ## Dependências
 
-1. **Lembretes (schema 7, backup 4)** deve estar integrado na `main` antes de qualquer alteração de banco/backup desta mudança (Etapa B). As Etapas A e C não dependem dele.
+1. **Lembretes (schema 7, backup 4)**: cumprida; integrados na `main` e mesclados nesta branch. A Etapa B parte do schema 7 / formato 4.
 2. Aprovação humana da mudança e das decisões bloqueantes.
 3. Número de schema/formato/versão (8 / 5 / 1.7.0+9) só é fixado na integração, como em `docs/coordenacao.md`; se os lembretes mudarem de número, ajustar.
 

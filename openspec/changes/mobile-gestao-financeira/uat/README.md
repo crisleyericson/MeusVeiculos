@@ -33,3 +33,8 @@ Texto/fundo 18,6; secundário/superfície 8,7; azulClaro/fundo 7,66; texto/botã
 
 ## Capturas (`uat/`)
 01 menu · 02 despesa · 03–07 teclado/categoria · 08–10 nova categoria (diálogo, erro, criada) · 11 receita · 12 categorias · 13–14 histórico · 15–18 relatório (normal) · 20–21 tela pequena 360 dp · 31–38 fonte 200% (despesa, busca, categorias, histórico, relatório, distribuição, legenda).
+
+## Etapa D — UAT parcial no emulador (2026-12-23, aceita)
+Pixel8 (`emulator-5554`), pacote `.debug`, `adb install -r` sobre dados existentes (1.4.0 → 1.7.0), sem desinstalar nem limpar dados. Verificado manualmente: migração sem perda nem crash, registro de despesa avulsa, relatório (distribuição e gráfico "Gastos por mês" com três tipos). Capturas 40–42.
+
+**Limitações aceitas:** não repetidos manualmente no emulador — receita, exclusão/desfazer, odômetro com conflito, backup v5 e restauração em instalação limpa, arquivo inválido, fonte 200%, leitor de tela e teclado. A cobertura destes itens é automatizada (`integracao_ui_test`, `formulario_financeiro_test`, `backup_financeiro_test`, `migracao_schema8_test`, `layout_ampliado_test`, `categoria_teclado_test`, `custo_evolucao_test`). Observação visual: em 360 dp o valor "R$ 250,00 · 33%" da distribuição quebra em duas linhas (aprovado nas etapas anteriores).
