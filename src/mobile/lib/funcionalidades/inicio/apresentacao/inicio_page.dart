@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../nucleo/visual/tema.dart';
+import '../../financeiro/apresentacao/fluxos_financeiros.dart';
+import '../../financeiro/dados/financeiro_locais.dart';
+import '../../financeiro/dominio/categorias.dart';
+import '../../financeiro/dominio/lancamentos.dart';
+import '../../financeiro/dominio/repositorio.dart';
 import '../../lembretes/apresentacao/cadastro_lembrete_page.dart';
 import '../../lembretes/apresentacao/card_proximos_lembretes.dart';
 import '../../lembretes/apresentacao/lembretes_page.dart';
@@ -29,6 +34,8 @@ const chaveInicioPage = Key('inicio_page');
 const chaveInicioSeletor = Key('inicio_seletor_veiculo');
 const chaveInicioBuscar = Key('inicio_buscar');
 const chaveInicioRelatorios = Key('inicio_relatorios');
+const chaveInicioFiltros = Key('inicio_filtros');
+const chaveInicioHistoricoFinanceiro = Key('inicio_historico_financeiro');
 const chaveInicioCampoBusca = Key('inicio_campo_busca');
 const chaveInicioSemLancamentos = Key('inicio_sem_lancamentos');
 const chaveInicioSemVeiculo = Key('inicio_sem_veiculo');
@@ -40,6 +47,7 @@ class InicioPage extends StatefulWidget {
     required this.repositorio,
     required this.registros,
     required this.aoAbrirGaragem,
+    this.financeiro,
     super.key = chaveInicioPage,
   });
 
@@ -47,6 +55,9 @@ class InicioPage extends StatefulWidget {
   final VeiculoRepositorio repositorio;
   final RegistrosLocais registros;
   final VoidCallback aoAbrirGaragem;
+
+  /// Persistência financeira; por padrão a local, sobre os mesmos registros.
+  final FinanceiroRepositorio? financeiro;
 
   @override
   State<InicioPage> createState() => InicioPageState();
@@ -58,6 +69,8 @@ class InicioPageState extends State<InicioPage> {
   List<Abastecimento> _abastecimentos = const [];
   List<Leitura> _leituras = const [];
   List<Manutencao> _manutencoes = const [];
+  List<Despesa> _despesas = const [];
+  List<Receita> _receitas = const [];
   List<Lembrete> _lembretesAtivos = const [];
   bool _carregando = true;
   String? _erro;
@@ -65,6 +78,9 @@ class InicioPageState extends State<InicioPage> {
   bool _buscando = false;
   final _busca = TextEditingController();
   String? _carregadoPara;
+
+  late final FinanceiroRepositorio _financeiro =
+      widget.financeiro ?? FinanceiroLocais(widget.registros);
 
   @override
   void initState() {
@@ -110,6 +126,8 @@ class InicioPageState extends State<InicioPage> {
       final leituras = await widget.registros.listarLeituras(v.id);
       final manutencoes = await ManutencoesLocais(widget.registros)
           .listar(v.id);
+      final despesas = await _financeiro.listarDespesas(v.id);
+      final receitas = await _financeiro.listarReceitas(v.id);
       final lembretes = await LembretesLocais(widget.registros)
           .listarAtivos(v.id);
       if (!mounted || veiculo?.id != v.id) return;
@@ -117,6 +135,8 @@ class InicioPageState extends State<InicioPage> {
         _abastecimentos = abastecimentos;
         _leituras = leituras;
         _manutencoes = manutencoes;
+        _despesas = despesas;
+        _receitas = receitas;
         _lembretesAtivos = lembretes;
         _carregadoPara = v.id;
         _carregando = false;
@@ -204,6 +224,39 @@ class InicioPageState extends State<InicioPage> {
     if (mounted) await atualizar();
   }
 
+  Future<void> _abrirFinanceiro(
+    TipoLancamento tipo, {
+    Despesa? despesa,
+    Receita? receita,
+  }) async {
+    final v = veiculo;
+    if (v == null) return;
+    await abrirFormularioFinanceiro(
+      context,
+      financeiro: _financeiro,
+      tipo: tipo,
+      veiculos: _veiculos,
+      idVeiculoAtivo: v.id,
+      despesa: despesa,
+      receita: receita,
+    );
+    if (mounted) await atualizar();
+  }
+
+  Future<void> _abrirHistoricoFinanceiro() async {
+    final v = veiculo;
+    if (v == null) return;
+    await abrirHistoricoFinanceiro(
+      context,
+      repositorio: widget.repositorio,
+      registros: widget.registros,
+      financeiro: _financeiro,
+      veiculos: _veiculos,
+      idVeiculoAtivo: v.id,
+    );
+    if (mounted) await atualizar();
+  }
+
   Future<void> _excluir(Abastecimento item) async {
     final mensagens = ScaffoldMessenger.of(context);
     try {
@@ -257,28 +310,35 @@ class InicioPageState extends State<InicioPage> {
   }
 
   Future<void> _opcoes(EventoHistorico evento) async {
-    if (evento is! EventoAbastecimento && evento is! EventoManutencao) return;
-    final editar = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Editar'),
-              onTap: () => Navigator.pop(context, true),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Excluir'),
-              onTap: () => Navigator.pop(context, false),
-            ),
-          ],
-        ),
-      ),
-    );
+    if (evento is EventoLeitura) return;
+    final editar = await opcoesLancamento(context);
     if (editar == null || !mounted) return;
+    if (evento is EventoDespesa) {
+      if (editar) {
+        await _abrirFinanceiro(TipoLancamento.despesa, despesa: evento.despesa);
+      } else {
+        await excluirDespesaComDesfazer(
+          context,
+          financeiro: _financeiro,
+          despesa: evento.despesa,
+          aoMudar: atualizar,
+        );
+      }
+      return;
+    }
+    if (evento is EventoReceita) {
+      if (editar) {
+        await _abrirFinanceiro(TipoLancamento.receita, receita: evento.receita);
+      } else {
+        await excluirReceitaComDesfazer(
+          context,
+          financeiro: _financeiro,
+          receita: evento.receita,
+          aoMudar: atualizar,
+        );
+      }
+      return;
+    }
     if (evento is EventoManutencao) {
       if (editar) {
         await _abrirManutencao(evento.manutencao);
@@ -308,31 +368,45 @@ class InicioPageState extends State<InicioPage> {
     final acao = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      // Com seis ações e fonte ampliada a folha precisa rolar.
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.local_gas_station),
-              title: const Text('Abastecer'),
-              onTap: () => Navigator.pop(context, 'abastecer'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.build),
-              title: const Text('Registrar manutenção'),
-              onTap: () => Navigator.pop(context, 'manutencao'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.speed),
-              title: const Text('Atualizar odômetro'),
-              onTap: () => Navigator.pop(context, 'odometro'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.notifications_active_outlined),
-              title: const Text('Criar lembrete'),
-              onTap: () => Navigator.pop(context, 'lembrete'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.local_gas_station),
+                title: const Text('Abastecer'),
+                onTap: () => Navigator.pop(context, 'abastecer'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.build),
+                title: const Text('Registrar manutenção'),
+                onTap: () => Navigator.pop(context, 'manutencao'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.payments_outlined),
+                title: const Text('Registrar despesa'),
+                onTap: () => Navigator.pop(context, 'despesa'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.savings_outlined),
+                title: const Text('Registrar receita'),
+                onTap: () => Navigator.pop(context, 'receita'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.speed),
+                title: const Text('Atualizar odômetro'),
+                onTap: () => Navigator.pop(context, 'odometro'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_active_outlined),
+                title: const Text('Criar lembrete'),
+                onTap: () => Navigator.pop(context, 'lembrete'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -341,6 +415,10 @@ class InicioPageState extends State<InicioPage> {
       await _abrirAbastecimento();
     } else if (acao == 'manutencao') {
       await _abrirManutencao();
+    } else if (acao == 'despesa') {
+      await _abrirFinanceiro(TipoLancamento.despesa);
+    } else if (acao == 'receita') {
+      await _abrirFinanceiro(TipoLancamento.receita);
     } else if (acao == 'lembrete') {
       await _abrirCadastroLembrete(v);
     } else {
@@ -396,6 +474,9 @@ class InicioPageState extends State<InicioPage> {
               if (!_buscando) _busca.clear();
             }),
             aoDigitar: () => setState(() {}),
+            aoAbrirHistoricoFinanceiro: v == null
+                ? null
+                : _abrirHistoricoFinanceiro,
             aoAbrirRelatorios: v == null
                 ? null
                 : () => Navigator.push<void>(
@@ -441,7 +522,13 @@ class InicioPageState extends State<InicioPage> {
     if (_carregando || _carregadoPara != v.id) {
       return const Center(child: CircularProgressIndicator());
     }
-    final eventos = montarHistorico(_abastecimentos, _leituras, _manutencoes);
+    final eventos = montarHistorico(
+      _abastecimentos,
+      _leituras,
+      _manutencoes,
+      _despesas,
+      _receitas,
+    );
     final filtrados = filtrarHistorico(
       eventos,
       categoria: _categoria,
@@ -480,7 +567,7 @@ class InicioPageState extends State<InicioPage> {
                     padding: const EdgeInsets.all(Visual.margem),
                     child: Text(
                       eventos.isEmpty
-                          ? 'Nenhum lançamento ainda. Toque em + para abastecer, registrar manutenção ou atualizar o odômetro.'
+                          ? 'Nenhum lançamento ainda. Toque em + para abastecer, registrar manutenção, despesa ou receita, ou atualizar o odômetro.'
                           : 'Nada encontrado com este filtro.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -532,6 +619,7 @@ class _Cabecalho extends StatelessWidget {
     required this.aoBuscar,
     required this.aoDigitar,
     required this.aoAbrirRelatorios,
+    required this.aoAbrirHistoricoFinanceiro,
   });
 
   final Veiculo? veiculo;
@@ -541,6 +629,7 @@ class _Cabecalho extends StatelessWidget {
   final VoidCallback aoBuscar;
   final VoidCallback aoDigitar;
   final VoidCallback? aoAbrirRelatorios;
+  final VoidCallback? aoAbrirHistoricoFinanceiro;
 
   String get _subtitulo {
     final v = veiculo;
@@ -642,6 +731,13 @@ class _Cabecalho extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   IconButton.filledTonal(
+                    key: chaveInicioHistoricoFinanceiro,
+                    tooltip: 'Histórico financeiro',
+                    onPressed: aoAbrirHistoricoFinanceiro,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
                     key: chaveInicioRelatorios,
                     tooltip: 'Relatórios',
                     onPressed: aoAbrirRelatorios,
@@ -664,7 +760,8 @@ class _Cabecalho extends StatelessWidget {
                   autofocus: true,
                   onChanged: (_) => aoDigitar(),
                   decoration: const InputDecoration(
-                    hintText: 'Buscar posto, combustível, observação ou km',
+                    hintText:
+                        'Buscar posto, categoria, descrição, observação ou km',
                     prefixIcon: Icon(Icons.search),
                   ),
                 ),
@@ -687,6 +784,7 @@ class _Filtros extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: 52,
     child: ListView(
+      key: chaveInicioFiltros,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(
         horizontal: Visual.espaco,

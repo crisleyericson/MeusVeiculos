@@ -1,3 +1,4 @@
+import '../../financeiro/dominio/lancamentos.dart';
 import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
 import '../../relatorios/dominio/distancia.dart';
@@ -6,7 +7,9 @@ import 'consumo.dart';
 enum CategoriaHistorico {
   abastecimento('Abastecimentos'),
   manutencao('Manutenções'),
-  odometro('Odômetro');
+  odometro('Odômetro'),
+  despesa('Despesas'),
+  receita('Receitas');
 
   const CategoriaHistorico(this.rotulo);
   final String rotulo;
@@ -17,7 +20,10 @@ sealed class EventoHistorico {
   const EventoHistorico();
 
   DateTime get dataHora;
-  int get km;
+
+  /// Nulo quando o lançamento não tem odômetro (receitas e despesas sem km):
+  /// nunca se mostra zero nem valor estimado.
+  int? get km;
   CategoriaHistorico get categoria;
   String get id;
 }
@@ -50,6 +56,34 @@ class EventoManutencao extends EventoHistorico {
   String get id => manutencao.id;
 }
 
+class EventoDespesa extends EventoHistorico {
+  const EventoDespesa(this.despesa);
+  final Despesa despesa;
+
+  @override
+  DateTime get dataHora => despesa.dataHora;
+  @override
+  int? get km => despesa.km;
+  @override
+  CategoriaHistorico get categoria => CategoriaHistorico.despesa;
+  @override
+  String get id => despesa.id;
+}
+
+class EventoReceita extends EventoHistorico {
+  const EventoReceita(this.receita);
+  final Receita receita;
+
+  @override
+  DateTime get dataHora => receita.dataHora;
+  @override
+  int? get km => null;
+  @override
+  CategoriaHistorico get categoria => CategoriaHistorico.receita;
+  @override
+  String get id => receita.id;
+}
+
 class EventoLeitura extends EventoHistorico {
   const EventoLeitura(this.leitura);
   final Leitura leitura;
@@ -64,19 +98,24 @@ class EventoLeitura extends EventoHistorico {
   String get id => leitura.id;
 }
 
-/// Do mais recente ao mais antigo. As leituras geradas por abastecimentos e
-/// manutenções não entram: o próprio lançamento já aparece.
+/// Do mais recente ao mais antigo. As leituras geradas por abastecimentos,
+/// manutenções e despesas não entram: o próprio lançamento já aparece.
 List<EventoHistorico> montarHistorico(
   Iterable<Abastecimento> abastecimentos,
   Iterable<Leitura> leituras, [
   Iterable<Manutencao> manutencoes = const [],
+  Iterable<Despesa> despesas = const [],
+  Iterable<Receita> receitas = const [],
 ]) {
   final eventos = <EventoHistorico>[
     for (final a in abastecimentos) EventoAbastecimento(a),
     for (final m in manutencoes) EventoManutencao(m),
+    for (final d in despesas) EventoDespesa(d),
+    for (final r in receitas) EventoReceita(r),
     for (final l in leituras)
       if (l.origem != OrigemLeitura.abastecimento &&
-          l.origem != OrigemLeitura.manutencao)
+          l.origem != OrigemLeitura.manutencao &&
+          l.origem != OrigemLeitura.despesa)
         EventoLeitura(l),
   ]..sort((a, b) => b.dataHora.compareTo(a.dataHora));
   return eventos;
@@ -113,15 +152,31 @@ List<EventoHistorico> filtrarHistorico(
         manutencao.oficina,
         manutencao.observacao,
       ],
+      EventoDespesa(:final despesa) => [
+        despesa.titulo,
+        despesa.categoria.rotulo,
+        despesa.descricao,
+        despesa.estabelecimento,
+        despesa.observacao,
+        despesa.forma?.rotulo,
+      ],
+      EventoReceita(:final receita) => [
+        receita.titulo,
+        receita.categoria.rotulo,
+        receita.descricao,
+        receita.origem,
+        receita.observacao,
+        receita.forma?.rotulo,
+      ],
       EventoLeitura(:final leitura) => [
         leitura.origem.rotulo,
         leitura.observacao,
       ],
     };
+    final km = e.km;
     return [
       ...textos,
-      e.km.toString(),
-      _comMilhar(e.km),
+      if (km != null) ...[km.toString(), _comMilhar(km)],
     ].any((t) => t != null && t.toLowerCase().contains(alvo));
   }
 

@@ -36,7 +36,9 @@ enum OrigemLeitura {
   inicial('Odômetro inicial'),
   avulsa('Leitura avulsa'),
   abastecimento('Abastecimento'),
-  manutencao('Manutenção');
+  manutencao('Manutenção'),
+  // Sempre ao final: a origem é persistida pelo nome, mas a ordem é contrato.
+  despesa('Despesa');
 
   const OrigemLeitura(this.rotulo);
   final String rotulo;

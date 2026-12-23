@@ -1,3 +1,4 @@
+import '../../financeiro/dominio/lancamentos.dart';
 import '../../inicio/dominio/consumo.dart';
 import '../../veiculos/dominio/manutencoes.dart';
 import '../../veiculos/dominio/registros.dart';
@@ -11,14 +12,25 @@ class DadosRelatorio {
     this.abastecimentos = const [],
     this.leituras = const [],
     this.manutencoes = const [],
+    this.despesas = const [],
+    this.receitas = const [],
   });
 
   final List<Abastecimento> abastecimentos;
   final List<Leitura> leituras;
   final List<Manutencao> manutencoes;
 
+  /// Lançamentos financeiros avulsos (fontes disjuntas de abastecimentos e
+  /// manutenções: nada é contado duas vezes).
+  final List<Despesa> despesas;
+  final List<Receita> receitas;
+
   bool get vazio =>
-      abastecimentos.isEmpty && leituras.isEmpty && manutencoes.isEmpty;
+      abastecimentos.isEmpty &&
+      leituras.isEmpty &&
+      manutencoes.isEmpty &&
+      despesas.isEmpty &&
+      receitas.isEmpty;
 }
 
 /// Gastos em centavos inteiros. O total é o **registrado no aplicativo**:
@@ -269,36 +281,6 @@ int milesimosPorKm(int centavos, int km) {
   return centavos < 0 ? -abs : abs;
 }
 
-/// Custo por km em milésimos de real (3 casas), a partir de centavos inteiros.
-class CustoPorKm {
-  const CustoPorKm._(
-    this.estado, {
-    this.totalMilesimos,
-    this.combustivelMilesimos,
-    this.motivo,
-  });
-
-  factory CustoPorKm.de(Gastos gastos, DistanciaPeriodo distancia) {
-    final aval = avaliarDistanciaParaCusto(distancia);
-    final km = aval.km;
-    if (km == null) {
-      return CustoPorKm._(EstadoCusto.indisponivel, motivo: aval.motivo);
-    }
-    return CustoPorKm._(
-      aval.estado,
-      totalMilesimos: milesimosPorKm(gastos.totalCentavos, km),
-      combustivelMilesimos: milesimosPorKm(gastos.abastecimentosCentavos, km),
-    );
-  }
-
-  final EstadoCusto estado;
-  final int? totalMilesimos;
-  final int? combustivelMilesimos;
-  final String? motivo;
-
-  bool get exibivel => estado != EstadoCusto.indisponivel;
-}
-
 class PontoConsumo {
   const PontoConsumo(this.intervalo, this.atipico);
   final IntervaloConsumo intervalo;
@@ -324,7 +306,6 @@ class Indicadores {
     required this.consumoSemAtipicos,
     required this.temAtipicos,
     required this.motivoConsumoIndisponivel,
-    required this.custo,
   });
 
   final Periodo periodo;
@@ -351,7 +332,6 @@ class Indicadores {
       ignorarAtipicos && temAtipicos ? consumoSemAtipicos : consumo;
 
   final String? motivoConsumoIndisponivel;
-  final CustoPorKm custo;
 }
 
 Indicadores calcularIndicadores(
@@ -396,7 +376,6 @@ Indicadores calcularIndicadores(
     consumoSemAtipicos: temAtipicos ? alternativa : null,
     temAtipicos: temAtipicos,
     motivoConsumoIndisponivel: motivo,
-    custo: CustoPorKm.de(gastos, distancia),
   );
 }
 

@@ -108,6 +108,8 @@ class ExtratoFinanceiroPage extends StatefulWidget {
     required this.veiculos,
     this.idVeiculoInicial,
     this.aoAbrir,
+    this.recarregarQuando,
+    this.aoGerenciarCategorias,
     this.agora = DateTime.now,
     super.key,
   });
@@ -117,6 +119,12 @@ class ExtratoFinanceiroPage extends StatefulWidget {
   final List<Veiculo> veiculos;
   final String? idVeiculoInicial;
   final Future<void> Function(ItemExtrato item)? aoAbrir;
+
+  /// Recarrega a lista quando notificado (ex.: desfazer uma exclusão).
+  final Listenable? recarregarQuando;
+
+  /// Mostra o atalho "Gerenciar categorias" na barra, se informado.
+  final VoidCallback? aoGerenciarCategorias;
   final DateTime Function() agora;
 
   @override
@@ -139,11 +147,13 @@ class _ExtratoFinanceiroPageState extends State<ExtratoFinanceiroPage> {
   void initState() {
     super.initState();
     _veiculoId = widget.idVeiculoInicial;
+    widget.recarregarQuando?.addListener(_carregar);
     _carregar();
   }
 
   @override
   void dispose() {
+    widget.recarregarQuando?.removeListener(_carregar);
     _busca.dispose();
     super.dispose();
   }
@@ -236,7 +246,18 @@ class _ExtratoFinanceiroPageState extends State<ExtratoFinanceiroPage> {
         _periodo.tipo == TipoPeriodo.anual;
     final ativos = widget.veiculos.where((v) => v.ativo).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Histórico financeiro')),
+      appBar: AppBar(
+        title: const Text('Histórico financeiro'),
+        actions: [
+          if (widget.aoGerenciarCategorias != null)
+            IconButton(
+              key: const Key('extrato_gerenciar_categorias'),
+              tooltip: 'Gerenciar categorias',
+              onPressed: widget.aoGerenciarCategorias,
+              icon: const Icon(Icons.category_outlined),
+            ),
+        ],
+      ),
       body: _erro != null
           ? Center(child: Text(_erro!))
           : todos == null

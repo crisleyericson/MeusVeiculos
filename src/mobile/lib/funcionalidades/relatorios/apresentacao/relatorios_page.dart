@@ -11,13 +11,14 @@ import '../../veiculos/dominio/veiculo.dart';
 import '../dados/carregador_relatorio.dart';
 import '../dominio/indicadores.dart';
 import '../dominio/periodo.dart';
+import '../dominio/indicadores_financeiros.dart';
 import 'cartoes.dart';
+import 'cartoes_financeiros.dart';
 import 'graficos.dart';
 
 const chaveRelatoriosPage = Key('relatorios_page');
 const chaveRelatoriosVeiculo = Key('relatorios_veiculo');
 const chaveRelatoriosVazio = Key('relatorios_vazio');
-const chaveRelatoriosTotal = Key('relatorios_total');
 const chaveRelatoriosIgnorarAtipicos = Key('relatorios_ignorar_atipicos');
 const chaveRelatoriosProximo = Key('relatorios_proximo');
 const chaveRelatoriosAnterior = Key('relatorios_anterior');
@@ -279,9 +280,25 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
       ignorarAtipicos: _ignorarAtipicos,
     );
     final a = r.atual;
+    final financeiro = montarRelatorioFinanceiro(
+      DadosFinanceiros(
+        abastecimentos: dados.abastecimentos,
+        manutencoes: dados.manutencoes,
+        leituras: dados.leituras,
+        despesas: dados.despesas,
+        receitas: dados.receitas,
+      ),
+      periodo,
+      _agora,
+      veiculoUnico: !_ehTodos,
+    );
+    final lancamentosFinanceiros =
+        dados.despesas.where((d) => periodo.contem(d.dataHora)).length +
+        dados.receitas.where((x) => periodo.contem(x.dataHora)).length;
     final semRegistros = _ehTodos
-        ? a.gastos.registros == 0
+        ? a.gastos.registros == 0 && lancamentosFinanceiros == 0
         : a.gastos.registros == 0 &&
+              lancamentosFinanceiros == 0 &&
               !a.distancia.disponivel &&
               r.odometro.isEmpty;
     if (semRegistros) {
@@ -313,7 +330,6 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         ),
       ];
     }
-    final ref = r.referencia;
     final refPeriodo = periodo.anteriorEquivalente(_agora);
     return [
       if (refPeriodo != null)
@@ -324,43 +340,9 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
             style: const TextStyle(color: Visual.secundario, fontSize: 12),
           ),
         ),
-      CartaoTotal(
-        chave: chaveRelatoriosTotal,
-        gastos: a.gastos,
-        variacao: ref == null
-            ? null
-            : Variacao(a.gastos.totalCentavos, ref.gastos.totalCentavos),
-      ),
-      ParDeCartoes(
-        primeiro: Indicador(
-          titulo: 'Abastecimentos',
-          valor: formatarReais(a.gastos.abastecimentosCentavos),
-          cor: corGasto,
-          variacao: ref == null
-              ? null
-              : TextoVariacao(
-                  variacao: Variacao(
-                    a.gastos.abastecimentosCentavos,
-                    ref.gastos.abastecimentosCentavos,
-                  ),
-                  formatar: formatarReais,
-                ),
-        ),
-        segundo: Indicador(
-          titulo: 'Manutenções',
-          valor: formatarReais(a.gastos.manutencoesCentavos),
-          cor: corManutencaoGrafico,
-          variacao: ref == null
-              ? null
-              : TextoVariacao(
-                  variacao: Variacao(
-                    a.gastos.manutencoesCentavos,
-                    ref.gastos.manutencoesCentavos,
-                  ),
-                  formatar: formatarReais,
-                ),
-        ),
-      ),
+      // "Despesas totais registradas" = combustível + manutenção + avulsas
+      // (fontes disjuntas), com receitas, saldo e custo bruto × líquido por km.
+      PainelFinanceiro(relatorio: financeiro),
       if (_ehTodos)
         const IndicadorIndisponivel(
           titulo: 'Consumo, distância e custo por km',
@@ -368,7 +350,7 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
         )
       else
         ..._indicadoresVeiculo(r),
-      ..._graficos(r),
+      ..._graficos(r, financeiro.serie),
       ..._distribuicao(a.gastos),
     ];
   }
@@ -426,7 +408,6 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
               ),
         segundo: _cartaoDistancia(a, ref),
       ),
-      _cartaoCusto(a, ref),
       if (a.temAtipicos || (ref?.temAtipicos ?? false))
         AvisoAtipicos(
           chave: chaveRelatoriosIgnorarAtipicos,
@@ -475,68 +456,38 @@ class _RelatoriosPageState extends State<RelatoriosPage> {
     );
   }
 
-  Widget _cartaoCusto(Indicadores a, Indicadores? ref) {
-    final c = a.custo;
-    if (!c.exibivel) {
-      return IndicadorIndisponivel(
-        titulo: 'Custo por km',
-        motivo: c.motivo ?? 'Indisponível.',
-      );
-    }
-    String reais(int m) => 'R\$ ${formatarDecimal(m, 3)}/km';
-    final comparavel =
-        ref != null && ref.custo.estado == EstadoCusto.disponivel;
-    return Indicador(
-      titulo: 'Custo por km',
-      valor: reais(c.totalMilesimos!),
-      cor: corDistancia,
-      nota: [
-        'Só combustível: ${reais(c.combustivelMilesimos!)}',
-        if (c.estado == EstadoCusto.amostraPequena)
-          'Amostra pequena (menos de $minimoKmCustoConfiavel km): use com cautela.',
-      ].join('\n'),
-      variacao: ref == null
-          ? null
-          : TextoVariacao(
-              variacao: Variacao(
-                c.totalMilesimos,
-                comparavel ? ref.custo.totalMilesimos : null,
-              ),
-              formatar: reais,
-              semBase:
-                  'Sem base: custo por km indisponível no período anterior',
-            ),
-    );
-  }
-
-  List<Widget> _graficos(Relatorio r) {
+  List<Widget> _graficos(Relatorio r, List<TotaisMensais> serie) {
     final a = r.atual;
     final widgets = <Widget>[];
     final destaque = _tipo == TipoPeriodo.mensal
         ? (a.periodo.inicio.year, a.periodo.inicio.month)
         : null;
-    final serieTemGasto = r.serie.any((s) => s.totalCentavos > 0);
+    final serieTemGasto = serie.any((s) => s.despesasCentavos > 0);
     widgets.add(
       serieTemGasto
           ? CartaoGrafico(
               titulo: 'Gastos por mês',
               resumo:
-                  'Gastos registrados de ${r.serie.length} meses, combustível e manutenção.',
-              grafico: GraficoGastos(serie: r.serie, destaque: destaque),
-              nota: r.serie.length > mesesSemRolagem
-                  ? 'Deslize o gráfico para os lados para ver todos os ${r.serie.length} meses.'
+                  'Gastos registrados de ${serie.length} meses: combustível, manutenção e despesas avulsas.',
+              grafico: GraficoGastos(serie: serie, destaque: destaque),
+              nota: serie.length > mesesSemRolagem
+                  ? 'Deslize o gráfico para os lados para ver todos os ${serie.length} meses.'
                   : null,
               legenda: const Wrap(
                 children: [
                   LegendaItem(corGasto, 'Combustível'),
                   LegendaItem(corManutencaoGrafico, 'Manutenção'),
+                  LegendaItem(corAvulsaGrafico, 'Despesas avulsas'),
                 ],
               ),
               valores: [
-                for (final s in r.serie)
+                for (final s in serie)
                   (
-                    '${mesAbreviado(s.mes)}/${s.ano}',
-                    formatarReais(s.totalCentavos),
+                    '${mesAbreviado(s.mes)}/${s.ano} · '
+                        'comb. ${formatarReais(s.combustivelCentavos)} · '
+                        'manut. ${formatarReais(s.manutencaoCentavos)} · '
+                        'avulsas ${formatarReais(s.avulsasCentavos)}',
+                    formatarReais(s.despesasCentavos),
                   ),
               ],
             )

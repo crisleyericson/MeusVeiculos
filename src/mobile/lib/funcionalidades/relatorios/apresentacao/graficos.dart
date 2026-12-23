@@ -10,6 +10,7 @@ import '../dominio/indicadores.dart';
 /// Manutenção usa violeta, distinta do âmbar do combustível; os rótulos e
 /// as formas dos marcadores reforçam a cor.
 const corManutencaoGrafico = corEntreCompletos;
+const corAvulsaGrafico = Color(0xFFF472B6);
 const corAtipico = Color(0xFFF87171);
 
 const _estiloEixo = TextStyle(color: Visual.secundario, fontSize: 10.5);
@@ -291,7 +292,7 @@ class GraficoConsumo extends StatelessWidget {
   }
 }
 
-/// Gastos por mês, empilhando combustível e manutenção.
+/// Gastos por mês, empilhando combustível, manutenção e despesas avulsas.
 /// Até este número de meses o gráfico cabe na largura; acima, rola na
 /// horizontal (a série nunca é truncada).
 const mesesSemRolagem = 12;
@@ -299,7 +300,7 @@ const _larguraPorMes = 56.0;
 
 class GraficoGastos extends StatelessWidget {
   const GraficoGastos({required this.serie, this.destaque, super.key});
-  final List<GastoMensal> serie;
+  final List<TotaisMensais> serie;
 
   /// Mês (ano, mês) do período escolhido, com contorno.
   final (int, int)? destaque;
@@ -323,7 +324,7 @@ class GraficoGastos extends StatelessWidget {
   Widget _grafico() {
     final muitos = serie.length > mesesSemRolagem;
     final maxCent = serie
-        .map((s) => s.totalCentavos)
+        .map((s) => s.despesasCentavos)
         .fold<int>(0, (a, b) => a > b ? a : b);
     final maxY = maxCent == 0 ? 100.0 : maxCent / 100 * 1.15;
     return BarChart(
@@ -355,9 +356,10 @@ class GraficoGastos extends StatelessWidget {
               final s = serie[i];
               return BarTooltipItem(
                 '${mesAbreviado(s.mes)}/${s.ano}\n'
-                'Combustível ${formatarReais(s.abastecimentosCentavos)}\n'
-                'Manutenção ${formatarReais(s.manutencoesCentavos)}\n'
-                'Total ${formatarReais(s.totalCentavos)}',
+                'Combustível ${formatarReais(s.combustivelCentavos)}\n'
+                'Manutenção ${formatarReais(s.manutencaoCentavos)}\n'
+                'Avulsas ${formatarReais(s.avulsasCentavos)}\n'
+                'Total ${formatarReais(s.despesasCentavos)}',
                 _estiloTooltip,
               );
             },
@@ -369,7 +371,7 @@ class GraficoGastos extends StatelessWidget {
               x: i,
               barRods: [
                 BarChartRodData(
-                  toY: serie[i].totalCentavos / 100,
+                  toY: serie[i].despesasCentavos / 100,
                   width: 22,
                   borderRadius: BorderRadius.circular(4),
                   borderSide: destaque == (serie[i].ano, serie[i].mes)
@@ -378,13 +380,22 @@ class GraficoGastos extends StatelessWidget {
                   rodStackItems: [
                     BarChartRodStackItem(
                       0,
-                      serie[i].abastecimentosCentavos / 100,
+                      serie[i].combustivelCentavos / 100,
                       corGasto,
                     ),
                     BarChartRodStackItem(
-                      serie[i].abastecimentosCentavos / 100,
-                      serie[i].totalCentavos / 100,
+                      serie[i].combustivelCentavos / 100,
+                      (serie[i].combustivelCentavos +
+                              serie[i].manutencaoCentavos) /
+                          100,
                       corManutencaoGrafico,
+                    ),
+                    BarChartRodStackItem(
+                      (serie[i].combustivelCentavos +
+                              serie[i].manutencaoCentavos) /
+                          100,
+                      serie[i].despesasCentavos / 100,
+                      corAvulsaGrafico,
                     ),
                   ],
                 ),

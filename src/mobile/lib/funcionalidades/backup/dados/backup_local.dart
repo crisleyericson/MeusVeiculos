@@ -5,6 +5,8 @@ import 'package:drift/drift.dart' show Insertable, Table, TableInfo, Value;
 
 import '../../../nucleo/armazenamento/banco_local.dart';
 import '../../../nucleo/formatacao/numeros.dart';
+import '../../financeiro/dominio/categorias.dart';
+import '../../financeiro/dominio/lancamentos.dart';
 import '../../lembretes/dados/notificacoes_lembretes.dart'
     show escopoContaNotificacao, ProtocoloRestauracaoNotificacoes;
 import '../../veiculos/dados/veiculo_repositorio_local.dart';
@@ -15,9 +17,11 @@ import '../../veiculos/dominio/veiculo_regras.dart';
 const formatoBackup = 'meusveiculos-backup';
 
 /// Formato 2 acrescenta combustíveis, leituras, abastecimentos e postos; o 3
-/// acrescenta manutenções (app 1.4.0); o 4 acrescenta lembretes e vencimentos.
-/// Os formatos 1, 2 e 3 continuam aceitos.
-const versaoBackup = 4;
+/// acrescenta manutenções (app 1.4.0); o 4 acrescenta lembretes e vencimentos;
+/// o 5 acrescenta categorias financeiras, despesas, receitas e as leituras de
+/// odômetro de despesas. Os formatos 1 a 4 continuam aceitos pelos contratos
+/// originais (sem os arrays novos e sem a origem `despesa`).
+const versaoBackup = 5;
 const tamanhoMaximoBackup = 5 * 1024 * 1024;
 
 /// Arquivo que não pode ser restaurado. A mensagem pode ser exibida.
@@ -105,6 +109,9 @@ class ConteudoBackup {
     this.postos = const [],
     this.manutencoes = const [],
     this.lembretes = const [],
+    this.categoriasFinanceiras = const [],
+    this.despesas = const [],
+    this.receitas = const [],
   });
 
   final int versao;
@@ -115,6 +122,9 @@ class ConteudoBackup {
   final List<PostosCompanion> postos;
   final List<ManutencoesCompanion> manutencoes;
   final List<LembretesCompanion> lembretes;
+  final List<CategoriasFinanceirasCompanion> categoriasFinanceiras;
+  final List<DespesasCompanion> despesas;
+  final List<ReceitasCompanion> receitas;
 }
 
 /// Exporta e restaura somente a garagem do escopo do repositório. O arquivo
@@ -148,11 +158,42 @@ class BackupLocal {
             .where((a) => ids.contains(a.veiculoId))
             .toList();
     final idsAbastecimentos = {for (final a in abastecimentos) a.id};
+    final despesas =
+        (await (_banco.select(
+              _banco.despesas,
+            )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get())
+            .where((d) => ids.contains(d.veiculoId))
+            .toList();
+    final despesasPorId = {for (final d in despesas) d.id: d};
+    final receitas =
+        (await (_banco.select(
+              _banco.receitas,
+            )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get())
+            .where((r) => ids.contains(r.veiculoId));
+    final categorias = await (_banco.select(
+      _banco.categoriasFinanceiras,
+    )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get();
+    // Cada despesa leva no máximo uma leitura: a que vale com ela (ativa, ou a
+    // que saiu junto com a despesa excluída). Leituras removidas antes por
+    // edição do odômetro são marcas de exclusão sem lançamento visível e não
+    // entram no arquivo.
+    bool leituraDeDespesaVale(LeituraLinha l) {
+      final d = despesasPorId[l.despesaId];
+      if (d == null) return false;
+      return d.excluidoEm == null
+          ? l.excluidoEm == null
+          : l.excluidoEm == d.excluidoEm;
+    }
+
     final leituras =
         (await (_banco.select(
               _banco.leiturasOdometro,
             )..where((t) => _repositorio.escopoDe(t.issuer, t.subject))).get())
-            .where((l) => ids.contains(l.veiculoId));
+            .where(
+              (l) =>
+                  ids.contains(l.veiculoId) &&
+                  (l.despesaId == null || leituraDeDespesaVale(l)),
+            );
     final manutencoes =
         (await (_banco.select(
               _banco.manutencoes,
@@ -218,6 +259,7 @@ class BackupLocal {
               'manutencaoId': idsManutencoes.contains(l.manutencaoId)
                   ? l.manutencaoId
                   : null,
+              'despesaId': l.despesaId,
               'motivoCorrecao': l.motivoCorrecao,
               'observacao': l.observacao,
             },
@@ -252,6 +294,45 @@ class BackupLocal {
               'totalCentavos': m.totalCentavos,
               'oficina': m.oficina,
               'observacao': m.observacao,
+            },
+        ],
+        'categoriasFinanceiras': [
+          for (final c in categorias)
+            {
+              ..._comuns(c.id, c.criadoEm, c.atualizadoEm, c.excluidoEm),
+              'tipo': c.tipo,
+              'nome': c.nome,
+              'ativa': c.ativa,
+            },
+        ],
+        'despesas': [
+          for (final d in despesas)
+            {
+              ..._comuns(d.id, d.criadoEm, d.atualizadoEm, d.excluidoEm),
+              'veiculoId': d.veiculoId,
+              'dataHora': _segundos(d.dataHora),
+              'categoriaPadrao': d.categoriaPadrao,
+              'categoriaId': d.categoriaId,
+              'descricao': d.descricao,
+              'valorCentavos': d.valorCentavos,
+              'formaPagamento': d.formaPagamento,
+              'estabelecimento': d.estabelecimento,
+              'observacao': d.observacao,
+            },
+        ],
+        'receitas': [
+          for (final r in receitas)
+            {
+              ..._comuns(r.id, r.criadoEm, r.atualizadoEm, r.excluidoEm),
+              'veiculoId': r.veiculoId,
+              'dataHora': _segundos(r.dataHora),
+              'categoriaPadrao': r.categoriaPadrao,
+              'categoriaId': r.categoriaId,
+              'descricao': r.descricao,
+              'valorCentavos': r.valorCentavos,
+              'formaRecebimento': r.formaRecebimento,
+              'origem': r.origem,
+              'observacao': r.observacao,
             },
         ],
         'postos': [
@@ -344,6 +425,17 @@ class BackupLocal {
       throw const BackupInvalido(
         'Este backup foi criado por uma versão mais nova do aplicativo.',
       );
+    }
+
+    // Os arrays financeiros só existem a partir do formato 5; num formato
+    // anterior indicam arquivo adulterado ou rotulado errado.
+    if (versao < 5 &&
+        const [
+          'categoriasFinanceiras',
+          'despesas',
+          'receitas',
+        ].any(dados.containsKey)) {
+      throw const BackupInvalido();
     }
 
     final placas = <String>{};
@@ -517,14 +609,113 @@ class BackupLocal {
             );
           });
 
+    final categorias = versao < 5
+        ? <CategoriasFinanceirasCompanion>[]
+        : _lista(dados, 'categoriasFinanceiras', (r) {
+            final tipo = r.campo<String>('tipo');
+            final nome = r.campo<String>('nome');
+            r.exigir(
+              TipoLancamento.porNome(tipo) != null &&
+                  nome.trim().isNotEmpty &&
+                  normalizarNomeCategoria(nome).isNotEmpty &&
+                  r.dataOpcional('excluidoEm') == null,
+            );
+            return CategoriasFinanceirasCompanion(
+              id: Value(r.id),
+              criadoEm: Value(r.data('criadoEm')),
+              atualizadoEm: Value(r.data('atualizadoEm')),
+              excluidoEm: const Value(null),
+              tipo: Value(tipo),
+              nome: Value(nome),
+              nomeNormalizado: Value(normalizarNomeCategoria(nome)),
+              ativa: Value(r.campo<bool>('ativa')),
+            );
+          });
+
+    ({String? padrao, String? categoriaId}) categoriaDe(
+      _Registro r,
+      TipoLancamento tipo,
+    ) {
+      final padrao = r.campo<String?>('categoriaPadrao');
+      final id = r.campo<String?>('categoriaId');
+      final valida = switch (tipo) {
+        TipoLancamento.despesa => CategoriaDespesa.porNome(padrao) != null,
+        TipoLancamento.receita => CategoriaReceita.porNome(padrao) != null,
+      };
+      // Exatamente uma entre a categoria inicial e a personalizada.
+      r.exigir((padrao == null) != (id == null) && (padrao == null || valida));
+      return (padrao: padrao, categoriaId: id);
+    }
+
+    int valorCentavos(_Registro r) {
+      final valor = r.campo<int>('valorCentavos');
+      r.exigir(valor > 0 && valor <= valorMaximoCentavos);
+      return valor;
+    }
+
+    String? forma(_Registro r, String campo) {
+      final nome = r.campo<String?>(campo);
+      r.exigir(nome == null || FormaPagamento.porNome(nome) != null);
+      return nome;
+    }
+
+    final despesas = versao < 5
+        ? <DespesasCompanion>[]
+        : _lista(dados, 'despesas', (r) {
+            final categoria = categoriaDe(r, TipoLancamento.despesa);
+            return DespesasCompanion(
+              id: Value(r.id),
+              criadoEm: Value(r.data('criadoEm')),
+              atualizadoEm: Value(r.data('atualizadoEm')),
+              excluidoEm: Value(r.dataOpcional('excluidoEm')),
+              veiculoId: Value(veiculoId(r)),
+              dataHora: Value(r.data('dataHora')),
+              categoriaPadrao: Value(categoria.padrao),
+              categoriaId: Value(categoria.categoriaId),
+              descricao: Value(r.campo<String?>('descricao')),
+              valorCentavos: Value(valorCentavos(r)),
+              formaPagamento: Value(forma(r, 'formaPagamento')),
+              estabelecimento: Value(r.campo<String?>('estabelecimento')),
+              observacao: Value(r.campo<String?>('observacao')),
+            );
+          });
+    final idsDespesas = {for (final d in despesas) d.id.value};
+    final receitas = versao < 5
+        ? <ReceitasCompanion>[]
+        : _lista(dados, 'receitas', (r) {
+            final categoria = categoriaDe(r, TipoLancamento.receita);
+            return ReceitasCompanion(
+              id: Value(r.id),
+              criadoEm: Value(r.data('criadoEm')),
+              atualizadoEm: Value(r.data('atualizadoEm')),
+              excluidoEm: Value(r.dataOpcional('excluidoEm')),
+              veiculoId: Value(veiculoId(r)),
+              dataHora: Value(r.data('dataHora')),
+              categoriaPadrao: Value(categoria.padrao),
+              categoriaId: Value(categoria.categoriaId),
+              descricao: Value(r.campo<String?>('descricao')),
+              valorCentavos: Value(valorCentavos(r)),
+              formaRecebimento: Value(forma(r, 'formaRecebimento')),
+              origem: Value(r.campo<String?>('origem')),
+              observacao: Value(r.campo<String?>('observacao')),
+            );
+          });
+
     final leituras = _lista(dados, 'leituras', (r) {
       final km = r.campo<int>('km');
       final origem = r.campo<String>('origem');
       final abastecimento = r.campo<String?>('abastecimentoId');
       // Ausente nos formatos 1 e 2.
       final manutencao = versao < 3 ? null : r.campo<String?>('manutencaoId');
+      // Ausente nos formatos anteriores ao 5, que não aceitam a origem.
+      final despesa = r.campo<String?>('despesaId');
+      // Formatos anteriores ao 5 não conhecem o vínculo.
+      r.exigir(versao >= 5 || despesa == null);
       r.exigir(
         km >= 0 &&
+            (origem != OrigemLeitura.despesa.name || versao >= 5) &&
+            (origem == OrigemLeitura.despesa.name) == (despesa != null) &&
+            (despesa == null || idsDespesas.contains(despesa)) &&
             (manutencao == null || idsManutencoes.contains(manutencao)) &&
             (origem == OrigemLeitura.manutencao.name) == (manutencao != null) &&
             OrigemLeitura.values.any((o) => o.name == origem) &&
@@ -548,6 +739,7 @@ class BackupLocal {
         origem: Value(origem),
         abastecimentoId: Value(abastecimento),
         manutencaoId: Value(manutencao),
+        despesaId: Value(despesa),
         motivoCorrecao: Value(r.campo<String?>('motivoCorrecao')),
         observacao: Value(r.campo<String?>('observacao')),
       );
@@ -562,6 +754,9 @@ class BackupLocal {
       postos: postos,
       manutencoes: manutencoes,
       lembretes: lembretes,
+      categoriasFinanceiras: categorias,
+      despesas: despesas,
+      receitas: receitas,
     );
   }
 
@@ -987,7 +1182,8 @@ class BackupLocal {
 
     final porVinculo = <String, int>{};
     for (final l in conteudo.leituras) {
-      final v = l.manutencaoId.value ?? l.abastecimentoId.value;
+      final v =
+          l.manutencaoId.value ?? l.abastecimentoId.value ?? l.despesaId.value;
       if (v != null) porVinculo[v] = (porVinculo[v] ?? 0) + 1;
     }
     final leituraDoAbastecimento = {
@@ -1010,6 +1206,32 @@ class BackupLocal {
     };
     final lembretesExistentes = {
       for (final l in await _banco.select(_banco.lembretes).get()) l.id: l,
+    };
+    final categoriasLocais = {
+      for (final c in await _banco.select(_banco.categoriasFinanceiras).get())
+        c.id: c,
+    };
+    final despesasLocais = {
+      for (final d in await _banco.select(_banco.despesas).get()) d.id: d,
+    };
+    final receitasLocais = {
+      for (final r in await _banco.select(_banco.receitas).get()) r.id: r,
+    };
+    // Leitura que vale com a despesa local: a ativa, ou a que saiu junto com a
+    // despesa excluída (as removidas antes por edição não contam).
+    final leituraLocalDaDespesa = <String, String>{};
+    for (final l in leituras.values) {
+      final d = l.despesaId == null ? null : despesasLocais[l.despesaId];
+      if (d == null) continue;
+      if (d.excluidoEm == null
+          ? l.excluidoEm == null
+          : l.excluidoEm == d.excluidoEm) {
+        leituraLocalDaDespesa[d.id] = l.id;
+      }
+    }
+    final leituraDaDespesa = {
+      for (final l in conteudo.leituras)
+        if (l.despesaId.value != null) l.despesaId.value!: l,
     };
 
     final leituraLocalDaManutencao = {
@@ -1224,7 +1446,8 @@ class BackupLocal {
       final veiculo = item.veiculoId.value;
       if (!veiculos.contains(veiculo) ||
           item.abastecimentoId.value != null ||
-          item.manutencaoId.value != null) {
+          item.manutencaoId.value != null ||
+          item.despesaId.value != null) {
         continue;
       }
       total++;
@@ -1240,7 +1463,9 @@ class BackupLocal {
           'Identificador já em uso neste aparelho.',
         );
       } else if (atual != null &&
-          (atual.abastecimentoId != null || atual.manutencaoId != null)) {
+          (atual.abastecimentoId != null ||
+              atual.manutencaoId != null ||
+              atual.despesaId != null)) {
         // Soltar a leitura de um lançamento deixaria o lançamento sem odômetro.
         recusar(
           'l:$id',
@@ -1252,6 +1477,176 @@ class BackupLocal {
         );
       } else if (atual == null || substituir) {
         candidato('l:$id', veiculo, origem, item);
+      }
+    }
+    // Financeiro (formato 5). Categorias: estado final = locais do escopo
+    // (mantidas ou substituídas) + novas do arquivo.
+    final categoriasFinais = <String, CategoriaPersonalizada>{
+      for (final c in categoriasLocais.values)
+        if (doEscopo(c.issuer, c.subject))
+          c.id: CategoriaPersonalizada(
+            id: c.id,
+            tipo: TipoLancamento.porNome(c.tipo) ?? TipoLancamento.despesa,
+            nome: c.nome,
+            ativa: c.ativa,
+          ),
+    };
+    // Primeiro as que substituem categorias locais, depois as novas: o nome
+    // liberado por uma renomeação do arquivo pode ser usado por outra nova.
+    final categoriasOrdenadas = [
+      ...conteudo.categoriasFinanceiras.where(
+        (c) => categoriasLocais.containsKey(c.id.value),
+      ),
+      ...conteudo.categoriasFinanceiras.where(
+        (c) => !categoriasLocais.containsKey(c.id.value),
+      ),
+    ];
+    for (final item in categoriasOrdenadas) {
+      final id = item.id.value;
+      final tipo = TipoLancamento.porNome(item.tipo.value)!;
+      total++;
+      void recusarCategoria(String motivo) =>
+          recusar('cat:$id', item.nome.value, 'Categoria', null, null, motivo);
+      final local = categoriasLocais[id];
+      if (local != null && !doEscopo(local.issuer, local.subject)) {
+        recusarCategoria('Identificador já em uso neste aparelho.');
+        continue;
+      }
+      if (local != null && !substituir) continue; // mantida como está
+      if (local != null && local.tipo != item.tipo.value) {
+        recusarCategoria(
+          'Identificador já pertence a uma categoria de outro tipo neste '
+          'aparelho.',
+        );
+        continue;
+      }
+      final erro = validarNomeCategoria(
+        item.nome.value,
+        tipo,
+        categoriasFinais.values,
+        ignorarId: id,
+      );
+      if (erro != null) {
+        recusarCategoria(erro);
+        continue;
+      }
+      categoriasFinais[id] = CategoriaPersonalizada(
+        id: id,
+        tipo: tipo,
+        nome: item.nome.value,
+        ativa: item.ativa.value,
+      );
+    }
+
+    /// Motivo da recusa da categoria personalizada [id] para lançamentos do
+    /// [tipo], ou nulo.
+    String? motivoCategoria(String? id, TipoLancamento tipo) {
+      if (id == null) return null;
+      final c = categoriasFinais[id];
+      if (c == null) {
+        return 'A categoria personalizada não existe nesta conta.';
+      }
+      if (c.tipo != tipo) return 'A categoria personalizada é de outro tipo.';
+      return null;
+    }
+
+    for (final item in conteudo.despesas) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo)) continue;
+      total++;
+      final atual = despesasLocais[id];
+      final leitura = leituraDaDespesa[id];
+      final local = leituraLocalDaDespesa[id];
+      final noLocal = leitura == null ? null : leituras[leitura.id.value];
+      final chave = 'd:$id';
+      void recusarDespesa(String motivo) => recusar(
+        chave,
+        veiculo,
+        'Despesa',
+        leitura?.dataHora.value ?? item.dataHora.value,
+        leitura?.km.value,
+        motivo,
+      );
+      if (atual != null && !doEscopo(atual.issuer, atual.subject)) {
+        recusarDespesa('Identificador já em uso neste aparelho.');
+      } else if (atual != null && atual.veiculoId != veiculo) {
+        recusarDespesa(
+          'Identificador já pertence a outro veículo neste aparelho.',
+        );
+      } else if ((porVinculo[id] ?? 0) > 1) {
+        recusarDespesa('Mais de uma leitura de odômetro vinculada.');
+      } else if (atual != null &&
+          (substituir
+              ? (local != null && leitura?.id.value != local)
+              : (leitura != null && leitura.id.value != local))) {
+        // Nada é apagado nem solto: o odômetro local precisa coincidir.
+        recusarDespesa(
+          'A leitura de odômetro da despesa difere da já registrada neste '
+          'aparelho.',
+        );
+      } else if (leitura != null &&
+          noLocal != null &&
+          !doEscopo(noLocal.issuer, noLocal.subject)) {
+        recusarDespesa('Identificador da leitura já em uso neste aparelho.');
+      } else if (leitura != null && _ligadaAOutro(noLocal, id)) {
+        recusarDespesa(
+          'A leitura vinculada já pertence a outro lançamento neste aparelho.',
+        );
+      } else if (leitura != null &&
+          noLocal != null &&
+          noLocal.origem != OrigemLeitura.despesa.name) {
+        recusarDespesa(
+          'A leitura vinculada já existe neste aparelho com outra origem.',
+        );
+      } else if (leitura != null && leitura.veiculoId.value != veiculo) {
+        recusarDespesa(
+          'A leitura de odômetro vinculada pertence a outro veículo.',
+        );
+      } else if (leitura != null &&
+          (leitura.excluidoEm.value == null) !=
+              (item.excluidoEm.value == null)) {
+        recusarDespesa(
+          'Estado de exclusão diferente entre o lançamento e a leitura.',
+        );
+      } else if (atual == null || substituir) {
+        final motivo = motivoCategoria(
+          item.categoriaId.value,
+          TipoLancamento.despesa,
+        );
+        if (motivo != null) {
+          recusarDespesa(motivo);
+        } else if (leitura != null) {
+          candidato(chave, veiculo, 'Despesa', leitura);
+        }
+      }
+    }
+    for (final item in conteudo.receitas) {
+      final id = item.id.value;
+      final veiculo = item.veiculoId.value;
+      if (!veiculos.contains(veiculo)) continue;
+      total++;
+      final atual = receitasLocais[id];
+      void recusarReceita(String motivo) => recusar(
+        'r:$id',
+        veiculo,
+        'Receita',
+        item.dataHora.value,
+        null,
+        motivo,
+      );
+      if (atual != null && !doEscopo(atual.issuer, atual.subject)) {
+        recusarReceita('Identificador já em uso neste aparelho.');
+      } else if (atual != null && atual.veiculoId != veiculo) {
+        recusarReceita(
+          'Identificador já pertence a outro veículo neste aparelho.',
+        );
+      } else if (atual == null || substituir) {
+        final motivo = motivoCategoria(
+          item.categoriaId.value,
+          TipoLancamento.receita,
+        );
+        if (motivo != null) recusarReceita(motivo);
       }
     }
     for (final MapEntry(:key, :value) in iniciaisTrocados.entries) {
@@ -1522,6 +1917,14 @@ class BackupLocal {
     // Com qualquer recusa a restauração é bloqueada: não se grava nada.
     if (lista.isNotEmpty) return resultado;
 
+    // Ordem exigida pelos gatilhos: categorias → despesas/receitas → leituras.
+    for (final item in conteudo.categoriasFinanceiras) {
+      await gravarEm(
+        _banco.categoriasFinanceiras,
+        item.copyWith(issuer: issuer, subject: subject),
+        atualizar: categoriasLocais[item.id.value],
+      );
+    }
     for (final item in conteudo.manutencoes) {
       final id = item.id.value;
       if (!veiculos.contains(item.veiculoId.value)) continue;
@@ -1544,6 +1947,24 @@ class BackupLocal {
           postoId: Value(destinoPosto[item.postoId.value]),
         ),
         atualizar: abastecimentos[id],
+      );
+    }
+    for (final item in conteudo.despesas) {
+      if (!veiculos.contains(item.veiculoId.value)) continue;
+      await gravarEm(
+        _banco.despesas,
+        conta: true,
+        item.copyWith(issuer: issuer, subject: subject),
+        atualizar: despesasLocais[item.id.value],
+      );
+    }
+    for (final item in conteudo.receitas) {
+      if (!veiculos.contains(item.veiculoId.value)) continue;
+      await gravarEm(
+        _banco.receitas,
+        conta: true,
+        item.copyWith(issuer: issuer, subject: subject),
+        atualizar: receitasLocais[item.id.value],
       );
     }
     for (final item in conteudo.leituras) {
@@ -1612,7 +2033,8 @@ class BackupLocal {
 
   /// A leitura local já está ligada a um lançamento que não é [id].
   static bool _ligadaAOutro(LeituraLinha? local, String id) {
-    final vinculo = local?.abastecimentoId ?? local?.manutencaoId;
+    final vinculo =
+        local?.abastecimentoId ?? local?.manutencaoId ?? local?.despesaId;
     return vinculo != null && vinculo != id;
   }
 

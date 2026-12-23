@@ -199,6 +199,7 @@ class RegistrosLocais {
     required OrigemLeitura origem,
     String? abastecimentoId,
     String? manutencaoId,
+    String? despesaId,
   }) async {
     final valores = LeiturasOdometroCompanion(
       dataHora: Value(data),
@@ -218,6 +219,7 @@ class RegistrosLocais {
               origem: Value(origem.name),
               abastecimentoId: Value(abastecimentoId),
               manutencaoId: Value(manutencaoId),
+              despesaId: Value(despesaId),
             ),
           );
     } else {
