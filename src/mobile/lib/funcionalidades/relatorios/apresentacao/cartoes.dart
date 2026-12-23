@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../nucleo/formatacao/numeros.dart';
 import '../../../nucleo/visual/tema.dart';
 import '../dominio/indicadores.dart';
 import '../dominio/periodo.dart';
@@ -144,44 +143,6 @@ const _estiloTitulo = TextStyle(
   fontWeight: FontWeight.w600,
   fontSize: 12,
 );
-
-class CartaoTotal extends StatelessWidget {
-  const CartaoTotal({
-    required this.chave,
-    required this.gastos,
-    required this.variacao,
-    super.key,
-  });
-
-  final Key chave;
-  final Gastos gastos;
-  final Variacao? variacao;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.all(14),
-    decoration: _moldura,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Total registrado no app', style: _estiloTitulo),
-        Text(
-          formatarReais(gastos.totalCentavos),
-          key: chave,
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-        ),
-        if (variacao != null)
-          TextoVariacao(variacao: variacao!, formatar: formatarReais),
-        const SizedBox(height: 4),
-        const Text(
-          'Soma de abastecimentos e manutenções. Não inclui despesas avulsas.',
-          style: TextStyle(color: Visual.secundario, fontSize: 11.5),
-        ),
-      ],
-    ),
-  );
-}
 
 class Indicador extends StatelessWidget {
   const Indicador({

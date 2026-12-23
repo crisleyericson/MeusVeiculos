@@ -228,7 +228,11 @@ void main() {
         final j = await arquivoBase();
         final v2 = jsonDecode(jsonEncode(j)) as Map<String, dynamic>;
         v2['versao'] = 2;
-        v2.remove('manutencoes');
+        v2
+          ..remove('manutencoes')
+          ..remove('categoriasFinanceiras')
+          ..remove('despesas')
+          ..remove('receitas');
         v2['leituras'] = [
           for (final l in v2['leituras'] as List)
             if (l['manutencaoId'] == null) l..remove('manutencaoId'),

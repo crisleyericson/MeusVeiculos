@@ -220,7 +220,7 @@ void main() {
       abast(DateTime(2026, 1, 9), 12800, 10, cheio: false),
     ], const []);
     List<int> kms(String busca) => [
-      for (final e in filtrarHistorico(eventos, busca: busca)) e.km,
+      for (final e in filtrarHistorico(eventos, busca: busca)) e.km!,
     ];
 
     test('km com ou sem separador de milhar', () {

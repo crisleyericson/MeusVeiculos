@@ -13,6 +13,7 @@ import 'package:meus_veiculos/funcionalidades/veiculos/dominio/veiculo_repositor
 import 'package:meus_veiculos/nucleo/armazenamento/banco_local.dart';
 
 import 'agendador_nativo_fake.dart';
+import '../../suporte/schema_anterior.dart';
 
 class _FusoFixo implements ProvedorFusoHorario {
   @override
@@ -456,7 +457,7 @@ void main() {
       await lembreteKm(11000);
       final exp = await BackupLocal(veiculos).exportar();
       expect(utf8.decode(exp.bytes), isNot(contains('revisao')));
-      expect(jsonDecode(utf8.decode(exp.bytes))['versao'], 4);
+      expect(jsonDecode(utf8.decode(exp.bytes))['versao'], 5);
     });
 
     test('lembrete restaurado em banco vazio nasce com revisão 1', () async {
@@ -531,6 +532,9 @@ void main() {
       final arquivo = File('${dir.path}/v7.sqlite');
       final b = BancoLocal.comExecutor(NativeDatabase(arquivo));
       await b.customSelect('SELECT 1').get();
+      // Base gravada no schema 7 (anterior ao financeiro).
+      await removerEstruturaSchema8(b);
+      await b.customStatement('PRAGMA user_version = 7');
       await b.customStatement(
         'ALTER TABLE lembretes DROP COLUMN revisao_criterios',
       );

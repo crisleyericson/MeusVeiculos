@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../nucleo/visual/tema.dart';
 import '../../lembretes/apresentacao/lembretes_page.dart';
+import '../../financeiro/apresentacao/fluxos_financeiros.dart';
+import '../../financeiro/dados/financeiro_locais.dart';
 import '../dados/registros_locais.dart';
 import '../dominio/calculo_abastecimento.dart';
 import '../dominio/registros.dart';
@@ -401,6 +403,25 @@ class _DetalhesVeiculoPageState extends State<DetalhesVeiculoPage> {
                 fontWeight: FontWeight.w700,
               ),
             ),
+          ],
+        ),
+      if (registros != null && widget.repositorio != null)
+        Cartao(
+          key: const Key('cartao_financeiro'),
+          aoTocar: () async {
+            await abrirHistoricoFinanceiro(
+              context,
+              repositorio: widget.repositorio!,
+              registros: registros,
+              financeiro: FinanceiroLocais(registros),
+              veiculos: [_veiculo],
+              idVeiculoAtivo: _veiculo.id,
+            );
+            if (mounted) await _atualizar();
+          },
+          filhos: [
+            const Text('Histórico financeiro', style: secundario),
+            const Text('Despesas, receitas, combustível e manutenção'),
           ],
         ),
       Cartao(

@@ -74,7 +74,11 @@ void main() {
     await manutencoes.salvar(carro, servico(10500));
     final j = await exportado();
     j['versao'] = 2;
-    j.remove('manutencoes');
+    j
+      ..remove('manutencoes')
+      ..remove('categoriasFinanceiras')
+      ..remove('despesas')
+      ..remove('receitas');
     j['leituras'] = [
       for (final l in j['leituras'] as List)
         if ((l as Map)['origem'] != 'manutencao') l..remove('manutencaoId'),

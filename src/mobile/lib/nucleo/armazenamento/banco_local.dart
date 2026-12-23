@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:path_provider/path_provider.dart';
 
+import '../../funcionalidades/financeiro/dados/tabelas/financeiro.dart';
 import '../../funcionalidades/lembretes/dados/tabelas/lembretes.dart';
 import '../../funcionalidades/veiculos/dados/tabelas/registros.dart';
 import '../../funcionalidades/veiculos/dados/tabelas/veiculos.dart';
@@ -51,6 +52,9 @@ QueryExecutor _abrirConexaoLocal() {
     Lembretes,
     NotificacoesLembretes,
     EstadoNotificacoesEscopo,
+    CategoriasFinanceiras,
+    Despesas,
+    Receitas,
   ],
 )
 class BancoLocal extends _$BancoLocal {
@@ -70,7 +74,7 @@ class BancoLocal extends _$BancoLocal {
   final bool repararSchemaIntermediario7;
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   Future<void> _indicesLembretes() async {
     await customStatement(
@@ -96,6 +100,83 @@ class BancoLocal extends _$BancoLocal {
     );
   }
 
+  /// Índices e gatilhos de integridade do schema 8 (financeiro). Idempotente.
+  ///
+  /// Não há chaves estrangeiras no banco (nenhuma tabela as usa e a exclusão de
+  /// veículos/restauração apaga e reinsere linhas), então a integridade dos
+  /// vínculos é garantida por gatilhos `BEFORE INSERT/UPDATE` nas tabelas
+  /// filhas: não impedem apagar o pai nem reescrevem dados.
+  Future<void> _estruturaFinanceira() async {
+    // Unicidade de categoria por escopo e tipo. Índices únicos tratam NULL como
+    // distinto, então o escopo local (issuer/subject nulos) tem índice próprio.
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS categorias_financeiras_nome_local '
+      'ON categorias_financeiras (tipo, nome_normalizado) '
+      'WHERE issuer IS NULL AND subject IS NULL',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS categorias_financeiras_nome_conta '
+      'ON categorias_financeiras (issuer, subject, tipo, nome_normalizado) '
+      'WHERE issuer IS NOT NULL AND subject IS NOT NULL',
+    );
+    for (final t in const ['despesas', 'receitas']) {
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS ${t}_veiculo_idx '
+        'ON $t (veiculo_id, excluido_em, data_hora)',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS ${t}_categoria_idx '
+        'ON $t (categoria_id) WHERE categoria_id IS NOT NULL',
+      );
+    }
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS leituras_odometro_despesa_unica '
+      'ON leituras_odometro (despesa_id) '
+      'WHERE despesa_id IS NOT NULL AND excluido_em IS NULL',
+    );
+
+    for (final (tabela, tipo) in const [
+      ('despesas', 'despesa'),
+      ('receitas', 'receita'),
+    ]) {
+      final regras =
+          "SELECT RAISE(ABORT, '$tabela: veiculo inexistente ou de outro escopo') "
+          'WHERE NOT EXISTS (SELECT 1 FROM veiculos v WHERE v.id = NEW.veiculo_id '
+          'AND v.issuer IS NEW.issuer AND v.subject IS NEW.subject); '
+          "SELECT RAISE(ABORT, '$tabela: categoria inexistente, de outro escopo ou de outro tipo') "
+          'WHERE NEW.categoria_id IS NOT NULL AND NOT EXISTS ('
+          'SELECT 1 FROM categorias_financeiras c WHERE c.id = NEW.categoria_id '
+          "AND c.tipo = '$tipo' AND c.issuer IS NEW.issuer AND c.subject IS NEW.subject);";
+      await customStatement(
+        'CREATE TRIGGER IF NOT EXISTS ${tabela}_integridade_ins '
+        'BEFORE INSERT ON $tabela BEGIN $regras END',
+      );
+      await customStatement(
+        'CREATE TRIGGER IF NOT EXISTS ${tabela}_integridade_upd '
+        'BEFORE UPDATE OF veiculo_id, categoria_id, issuer, subject ON $tabela '
+        'BEGIN $regras END',
+      );
+    }
+
+    final regrasLeitura =
+        "SELECT RAISE(ABORT, 'leitura: origem despesa exige despesa_id e vice-versa') "
+        "WHERE (NEW.origem = 'despesa') <> (NEW.despesa_id IS NOT NULL); "
+        "SELECT RAISE(ABORT, 'leitura: despesa inexistente, de outro veiculo ou de outro escopo') "
+        'WHERE NEW.despesa_id IS NOT NULL AND NOT EXISTS ('
+        'SELECT 1 FROM despesas d WHERE d.id = NEW.despesa_id '
+        'AND d.veiculo_id = NEW.veiculo_id '
+        'AND d.issuer IS NEW.issuer AND d.subject IS NEW.subject);';
+    await customStatement(
+      'CREATE TRIGGER IF NOT EXISTS leituras_odometro_despesa_ins '
+      'BEFORE INSERT ON leituras_odometro BEGIN $regrasLeitura END',
+    );
+    await customStatement(
+      'CREATE TRIGGER IF NOT EXISTS leituras_odometro_despesa_upd '
+      'BEFORE UPDATE OF origem, despesa_id, veiculo_id, issuer, subject '
+      'ON leituras_odometro BEGIN $regrasLeitura END',
+    );
+  }
+
   Future<void> _indicesPorConta() async {
     await customStatement(
       'CREATE UNIQUE INDEX veiculos_placa_legado '
@@ -113,6 +194,7 @@ class BancoLocal extends _$BancoLocal {
       await m.createAll();
       await _indicesPorConta();
       await _indicesLembretes();
+      await _estruturaFinanceira();
     },
     onUpgrade: (Migrator m, int from, int to) async {
       await transaction(() async {
@@ -165,6 +247,18 @@ class BancoLocal extends _$BancoLocal {
           await m.createTable(notificacoesLembretes);
           await m.createTable(estadoNotificacoesEscopo);
           await _indicesLembretes();
+        }
+        if (from < 8) {
+          // Somente acrescenta: nenhuma linha existente é reescrita nem
+          // recalculada. Quem vem de antes da 4 já recebe `despesa_id` ao criar
+          // `leituras_odometro` com a definição atual.
+          if (from >= 4) {
+            await m.addColumn(leiturasOdometro, leiturasOdometro.despesaId);
+          }
+          await m.createTable(categoriasFinanceiras);
+          await m.createTable(despesas);
+          await m.createTable(receitas);
+          await _estruturaFinanceira();
         }
       });
     },

@@ -35,13 +35,17 @@ class LeiturasOdometro extends Table with _Registro {
 
   IntColumn get km => integer()();
 
-  /// `inicial`, `avulsa`, `abastecimento` ou `manutencao`.
+  /// `inicial`, `avulsa`, `abastecimento`, `manutencao` ou `despesa`.
   TextColumn get origem => text()();
 
   TextColumn get abastecimentoId => text().nullable()();
 
   /// Leitura gerada por uma manutenção (schema 6).
   TextColumn get manutencaoId => text().nullable()();
+
+  /// Leitura gerada por uma despesa (schema 8). No máximo uma ativa por
+  /// despesa (índice parcial em `BancoLocal`).
+  TextColumn get despesaId => text().nullable()();
 
   TextColumn get motivoCorrecao => text().nullable()();
 

@@ -210,6 +210,27 @@ class LinhaLancamento extends StatelessWidget {
       ].join(' · '),
       valor: formatarReais(manutencao.totalCentavos),
     ),
+    EventoDespesa(:final despesa) => (
+      titulo: despesa.titulo,
+      detalhe: [
+        if (despesa.descricao?.trim().isNotEmpty == true)
+          despesa.categoria.rotulo,
+        if (despesa.km != null) formatarOdometro(despesa.km!),
+        ?despesa.forma?.rotulo,
+        ?despesa.estabelecimento,
+      ].join(' · '),
+      valor: '−${formatarReais(despesa.valorCentavos)}',
+    ),
+    EventoReceita(:final receita) => (
+      titulo: receita.titulo,
+      detalhe: [
+        if (receita.descricao?.trim().isNotEmpty == true)
+          receita.categoria.rotulo,
+        ?receita.forma?.rotulo,
+        ?receita.origem,
+      ].join(' · '),
+      valor: '+${formatarReais(receita.valorCentavos)}',
+    ),
     EventoLeitura(:final leitura) => (
       titulo: leitura.origem.rotulo,
       detalhe: leitura.observacao?.trim().isNotEmpty == true
@@ -262,15 +283,17 @@ class LinhaLancamento extends StatelessWidget {
                               fontSize: 16,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            t.detalhe,
-                            style: const TextStyle(
-                              color: Visual.secundario,
-                              fontSize: 13.5,
-                              height: 1.3,
+                          if (t.detalhe.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              t.detalhe,
+                              style: const TextStyle(
+                                color: Visual.secundario,
+                                fontSize: 13.5,
+                                height: 1.3,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

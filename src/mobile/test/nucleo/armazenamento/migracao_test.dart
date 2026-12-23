@@ -43,7 +43,8 @@ Future<Map<String, List<String>>> _despejarTabelasV6(
       t: [
         for (final row
             in await db.customSelect('SELECT * FROM $t ORDER BY id').get())
-          jsonEncode(row.data),
+          // `despesa_id` só existe a partir do schema 8 (sempre nula aqui).
+          jsonEncode(Map.of(row.data)..remove('despesa_id')),
       ],
   };
 }
@@ -94,7 +95,7 @@ void main() {
         final arquivo = File('${diretorioTemporario.path}/banco_teste.sqlite');
 
         final primeiro = BancoLocal.comExecutor(NativeDatabase(arquivo));
-        expect(primeiro.schemaVersion, 7);
+        expect(primeiro.schemaVersion, 8);
         final id = await primeiro.inserirVeiculo();
         await primeiro.close();
 
@@ -110,7 +111,7 @@ void main() {
     );
 
     test(
-      'DeveMigrarDoSchema6RealDoCommitBfc9849Para7PreservandoTodosOsRegistros',
+      'DeveMigrarDoSchema6RealDoCommitBfc9849Para8PreservandoTodosOsRegistros',
       () async {
         final fixture = File(
           'test/nucleo/armazenamento/fixtures/banco_v6_bfc9849.sqlite',
@@ -142,7 +143,7 @@ void main() {
         expect(antes.dados['postos'], hasLength(1));
         expect(antes.dados['manutencoes'], hasLength(1));
 
-        // Agora abre com o BancoLocal atual (schema 7) executando a migração real 6 -> 7.
+        // Agora abre com o BancoLocal atual (schema 8) executando a migração real 6 -> 8.
         final b = BancoLocal.comExecutor(NativeDatabase(arquivo));
         try {
           final depois = await _despejarTabelasV6(b);
@@ -166,7 +167,7 @@ void main() {
               row.data['name'] as String,
           ];
 
-          expect(versao, 7);
+          expect(versao, 8);
           expect(depois, antes.dados);
           expect(lembretesLinhas, isEmpty);
           expect(notifLinhas, isEmpty);
@@ -224,7 +225,7 @@ void main() {
                   .data
                   .values
                   .first;
-          expect(versaoReaberta, 7);
+          expect(versaoReaberta, 8);
           expect(await _despejarTabelasV6(reaberto), antes.dados);
         } finally {
           await reaberto.close();
@@ -232,9 +233,12 @@ void main() {
       },
     );
 
-    test('DeveMigrarDoSchema1Para7PreservandoVeiculoExistente', () async {
+    test('DeveMigrarDoSchema1Para8PreservandoVeiculoExistente', () async {
       final arquivo = File('${diretorioTemporario.path}/mig_1_7.sqlite');
       var b = BancoLocal.comExecutor(NativeDatabase(arquivo));
+      await b.customStatement('DROP TABLE receitas');
+      await b.customStatement('DROP TABLE despesas');
+      await b.customStatement('DROP TABLE categorias_financeiras');
       await b.customStatement('DROP TABLE estado_notificacoes_escopo');
       await b.customStatement('DROP TABLE notificacoes_lembretes');
       await b.customStatement('DROP TABLE lembretes');
@@ -266,7 +270,7 @@ void main() {
           .first;
       await b.close();
 
-      expect(versao, 7);
+      expect(versao, 8);
       expect(veiculo, isNotNull);
       expect(veiculo!.id, 'legado-v1');
       expect(lembretesLinhas, isEmpty);

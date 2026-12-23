@@ -1588,6 +1588,17 @@ class $LeiturasOdometroTable extends LeiturasOdometro
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _despesaIdMeta = const VerificationMeta(
+    'despesaId',
+  );
+  @override
+  late final GeneratedColumn<String> despesaId = GeneratedColumn<String>(
+    'despesa_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _motivoCorrecaoMeta = const VerificationMeta(
     'motivoCorrecao',
   );
@@ -1624,6 +1635,7 @@ class $LeiturasOdometroTable extends LeiturasOdometro
     origem,
     abastecimentoId,
     manutencaoId,
+    despesaId,
     motivoCorrecao,
     observacao,
   ];
@@ -1724,6 +1736,12 @@ class $LeiturasOdometroTable extends LeiturasOdometro
         ),
       );
     }
+    if (data.containsKey('despesa_id')) {
+      context.handle(
+        _despesaIdMeta,
+        despesaId.isAcceptableOrUnknown(data['despesa_id']!, _despesaIdMeta),
+      );
+    }
     if (data.containsKey('motivo_correcao')) {
       context.handle(
         _motivoCorrecaoMeta,
@@ -1796,6 +1814,10 @@ class $LeiturasOdometroTable extends LeiturasOdometro
         DriftSqlType.string,
         data['${effectivePrefix}manutencao_id'],
       ),
+      despesaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}despesa_id'],
+      ),
       motivoCorrecao: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}motivo_correcao'],
@@ -1824,12 +1846,16 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
   final DateTime dataHora;
   final int km;
 
-  /// `inicial`, `avulsa`, `abastecimento` ou `manutencao`.
+  /// `inicial`, `avulsa`, `abastecimento`, `manutencao` ou `despesa`.
   final String origem;
   final String? abastecimentoId;
 
   /// Leitura gerada por uma manutenção (schema 6).
   final String? manutencaoId;
+
+  /// Leitura gerada por uma despesa (schema 8). No máximo uma ativa por
+  /// despesa (índice parcial em `BancoLocal`).
+  final String? despesaId;
   final String? motivoCorrecao;
   final String? observacao;
   const LeituraLinha({
@@ -1845,6 +1871,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     required this.origem,
     this.abastecimentoId,
     this.manutencaoId,
+    this.despesaId,
     this.motivoCorrecao,
     this.observacao,
   });
@@ -1872,6 +1899,9 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     }
     if (!nullToAbsent || manutencaoId != null) {
       map['manutencao_id'] = Variable<String>(manutencaoId);
+    }
+    if (!nullToAbsent || despesaId != null) {
+      map['despesa_id'] = Variable<String>(despesaId);
     }
     if (!nullToAbsent || motivoCorrecao != null) {
       map['motivo_correcao'] = Variable<String>(motivoCorrecao);
@@ -1906,6 +1936,9 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       manutencaoId: manutencaoId == null && nullToAbsent
           ? const Value.absent()
           : Value(manutencaoId),
+      despesaId: despesaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(despesaId),
       motivoCorrecao: motivoCorrecao == null && nullToAbsent
           ? const Value.absent()
           : Value(motivoCorrecao),
@@ -1933,6 +1966,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       origem: serializer.fromJson<String>(json['origem']),
       abastecimentoId: serializer.fromJson<String?>(json['abastecimentoId']),
       manutencaoId: serializer.fromJson<String?>(json['manutencaoId']),
+      despesaId: serializer.fromJson<String?>(json['despesaId']),
       motivoCorrecao: serializer.fromJson<String?>(json['motivoCorrecao']),
       observacao: serializer.fromJson<String?>(json['observacao']),
     );
@@ -1953,6 +1987,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       'origem': serializer.toJson<String>(origem),
       'abastecimentoId': serializer.toJson<String?>(abastecimentoId),
       'manutencaoId': serializer.toJson<String?>(manutencaoId),
+      'despesaId': serializer.toJson<String?>(despesaId),
       'motivoCorrecao': serializer.toJson<String?>(motivoCorrecao),
       'observacao': serializer.toJson<String?>(observacao),
     };
@@ -1971,6 +2006,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     String? origem,
     Value<String?> abastecimentoId = const Value.absent(),
     Value<String?> manutencaoId = const Value.absent(),
+    Value<String?> despesaId = const Value.absent(),
     Value<String?> motivoCorrecao = const Value.absent(),
     Value<String?> observacao = const Value.absent(),
   }) => LeituraLinha(
@@ -1988,6 +2024,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
         ? abastecimentoId.value
         : this.abastecimentoId,
     manutencaoId: manutencaoId.present ? manutencaoId.value : this.manutencaoId,
+    despesaId: despesaId.present ? despesaId.value : this.despesaId,
     motivoCorrecao: motivoCorrecao.present
         ? motivoCorrecao.value
         : this.motivoCorrecao,
@@ -2015,6 +2052,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
       manutencaoId: data.manutencaoId.present
           ? data.manutencaoId.value
           : this.manutencaoId,
+      despesaId: data.despesaId.present ? data.despesaId.value : this.despesaId,
       motivoCorrecao: data.motivoCorrecao.present
           ? data.motivoCorrecao.value
           : this.motivoCorrecao,
@@ -2039,6 +2077,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
           ..write('origem: $origem, ')
           ..write('abastecimentoId: $abastecimentoId, ')
           ..write('manutencaoId: $manutencaoId, ')
+          ..write('despesaId: $despesaId, ')
           ..write('motivoCorrecao: $motivoCorrecao, ')
           ..write('observacao: $observacao')
           ..write(')'))
@@ -2059,6 +2098,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
     origem,
     abastecimentoId,
     manutencaoId,
+    despesaId,
     motivoCorrecao,
     observacao,
   );
@@ -2078,6 +2118,7 @@ class LeituraLinha extends DataClass implements Insertable<LeituraLinha> {
           other.origem == this.origem &&
           other.abastecimentoId == this.abastecimentoId &&
           other.manutencaoId == this.manutencaoId &&
+          other.despesaId == this.despesaId &&
           other.motivoCorrecao == this.motivoCorrecao &&
           other.observacao == this.observacao);
 }
@@ -2095,6 +2136,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
   final Value<String> origem;
   final Value<String?> abastecimentoId;
   final Value<String?> manutencaoId;
+  final Value<String?> despesaId;
   final Value<String?> motivoCorrecao;
   final Value<String?> observacao;
   final Value<int> rowid;
@@ -2111,6 +2153,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     this.origem = const Value.absent(),
     this.abastecimentoId = const Value.absent(),
     this.manutencaoId = const Value.absent(),
+    this.despesaId = const Value.absent(),
     this.motivoCorrecao = const Value.absent(),
     this.observacao = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2128,6 +2171,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     required String origem,
     this.abastecimentoId = const Value.absent(),
     this.manutencaoId = const Value.absent(),
+    this.despesaId = const Value.absent(),
     this.motivoCorrecao = const Value.absent(),
     this.observacao = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2149,6 +2193,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     Expression<String>? origem,
     Expression<String>? abastecimentoId,
     Expression<String>? manutencaoId,
+    Expression<String>? despesaId,
     Expression<String>? motivoCorrecao,
     Expression<String>? observacao,
     Expression<int>? rowid,
@@ -2166,6 +2211,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
       if (origem != null) 'origem': origem,
       if (abastecimentoId != null) 'abastecimento_id': abastecimentoId,
       if (manutencaoId != null) 'manutencao_id': manutencaoId,
+      if (despesaId != null) 'despesa_id': despesaId,
       if (motivoCorrecao != null) 'motivo_correcao': motivoCorrecao,
       if (observacao != null) 'observacao': observacao,
       if (rowid != null) 'rowid': rowid,
@@ -2185,6 +2231,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     Value<String>? origem,
     Value<String?>? abastecimentoId,
     Value<String?>? manutencaoId,
+    Value<String?>? despesaId,
     Value<String?>? motivoCorrecao,
     Value<String?>? observacao,
     Value<int>? rowid,
@@ -2202,6 +2249,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
       origem: origem ?? this.origem,
       abastecimentoId: abastecimentoId ?? this.abastecimentoId,
       manutencaoId: manutencaoId ?? this.manutencaoId,
+      despesaId: despesaId ?? this.despesaId,
       motivoCorrecao: motivoCorrecao ?? this.motivoCorrecao,
       observacao: observacao ?? this.observacao,
       rowid: rowid ?? this.rowid,
@@ -2247,6 +2295,9 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
     if (manutencaoId.present) {
       map['manutencao_id'] = Variable<String>(manutencaoId.value);
     }
+    if (despesaId.present) {
+      map['despesa_id'] = Variable<String>(despesaId.value);
+    }
     if (motivoCorrecao.present) {
       map['motivo_correcao'] = Variable<String>(motivoCorrecao.value);
     }
@@ -2274,6 +2325,7 @@ class LeiturasOdometroCompanion extends UpdateCompanion<LeituraLinha> {
           ..write('origem: $origem, ')
           ..write('abastecimentoId: $abastecimentoId, ')
           ..write('manutencaoId: $manutencaoId, ')
+          ..write('despesaId: $despesaId, ')
           ..write('motivoCorrecao: $motivoCorrecao, ')
           ..write('observacao: $observacao, ')
           ..write('rowid: $rowid')
@@ -7418,6 +7470,2402 @@ class EstadoNotificacoesEscopoCompanion
   }
 }
 
+class $CategoriasFinanceirasTable extends CategoriasFinanceiras
+    with TableInfo<$CategoriasFinanceirasTable, CategoriaFinanceiraLinha> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CategoriasFinanceirasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issuerMeta = const VerificationMeta('issuer');
+  @override
+  late final GeneratedColumn<String> issuer = GeneratedColumn<String>(
+    'issuer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subjectMeta = const VerificationMeta(
+    'subject',
+  );
+  @override
+  late final GeneratedColumn<String> subject = GeneratedColumn<String>(
+    'subject',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _criadoEmMeta = const VerificationMeta(
+    'criadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> criadoEm = GeneratedColumn<DateTime>(
+    'criado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _atualizadoEmMeta = const VerificationMeta(
+    'atualizadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> atualizadoEm = GeneratedColumn<DateTime>(
+    'atualizado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _excluidoEmMeta = const VerificationMeta(
+    'excluidoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> excluidoEm = GeneratedColumn<DateTime>(
+    'excluido_em',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tipoMeta = const VerificationMeta('tipo');
+  @override
+  late final GeneratedColumn<String> tipo = GeneratedColumn<String>(
+    'tipo',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nomeMeta = const VerificationMeta('nome');
+  @override
+  late final GeneratedColumn<String> nome = GeneratedColumn<String>(
+    'nome',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nomeNormalizadoMeta = const VerificationMeta(
+    'nomeNormalizado',
+  );
+  @override
+  late final GeneratedColumn<String> nomeNormalizado = GeneratedColumn<String>(
+    'nome_normalizado',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ativaMeta = const VerificationMeta('ativa');
+  @override
+  late final GeneratedColumn<bool> ativa = GeneratedColumn<bool>(
+    'ativa',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("ativa" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    tipo,
+    nome,
+    nomeNormalizado,
+    ativa,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'categorias_financeiras';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CategoriaFinanceiraLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('issuer')) {
+      context.handle(
+        _issuerMeta,
+        issuer.isAcceptableOrUnknown(data['issuer']!, _issuerMeta),
+      );
+    }
+    if (data.containsKey('subject')) {
+      context.handle(
+        _subjectMeta,
+        subject.isAcceptableOrUnknown(data['subject']!, _subjectMeta),
+      );
+    }
+    if (data.containsKey('criado_em')) {
+      context.handle(
+        _criadoEmMeta,
+        criadoEm.isAcceptableOrUnknown(data['criado_em']!, _criadoEmMeta),
+      );
+    }
+    if (data.containsKey('atualizado_em')) {
+      context.handle(
+        _atualizadoEmMeta,
+        atualizadoEm.isAcceptableOrUnknown(
+          data['atualizado_em']!,
+          _atualizadoEmMeta,
+        ),
+      );
+    }
+    if (data.containsKey('excluido_em')) {
+      context.handle(
+        _excluidoEmMeta,
+        excluidoEm.isAcceptableOrUnknown(data['excluido_em']!, _excluidoEmMeta),
+      );
+    }
+    if (data.containsKey('tipo')) {
+      context.handle(
+        _tipoMeta,
+        tipo.isAcceptableOrUnknown(data['tipo']!, _tipoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tipoMeta);
+    }
+    if (data.containsKey('nome')) {
+      context.handle(
+        _nomeMeta,
+        nome.isAcceptableOrUnknown(data['nome']!, _nomeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nomeMeta);
+    }
+    if (data.containsKey('nome_normalizado')) {
+      context.handle(
+        _nomeNormalizadoMeta,
+        nomeNormalizado.isAcceptableOrUnknown(
+          data['nome_normalizado']!,
+          _nomeNormalizadoMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_nomeNormalizadoMeta);
+    }
+    if (data.containsKey('ativa')) {
+      context.handle(
+        _ativaMeta,
+        ativa.isAcceptableOrUnknown(data['ativa']!, _ativaMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CategoriaFinanceiraLinha map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CategoriaFinanceiraLinha(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      issuer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issuer'],
+      ),
+      subject: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject'],
+      ),
+      criadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}criado_em'],
+      )!,
+      atualizadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}atualizado_em'],
+      )!,
+      excluidoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}excluido_em'],
+      ),
+      tipo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tipo'],
+      )!,
+      nome: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nome'],
+      )!,
+      nomeNormalizado: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nome_normalizado'],
+      )!,
+      ativa: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}ativa'],
+      )!,
+    );
+  }
+
+  @override
+  $CategoriasFinanceirasTable createAlias(String alias) {
+    return $CategoriasFinanceirasTable(attachedDatabase, alias);
+  }
+}
+
+class CategoriaFinanceiraLinha extends DataClass
+    implements Insertable<CategoriaFinanceiraLinha> {
+  final String id;
+  final String? issuer;
+  final String? subject;
+  final DateTime criadoEm;
+  final DateTime atualizadoEm;
+  final DateTime? excluidoEm;
+
+  /// `despesa` ou `receita`.
+  final String tipo;
+  final String nome;
+  final String nomeNormalizado;
+  final bool ativa;
+  const CategoriaFinanceiraLinha({
+    required this.id,
+    this.issuer,
+    this.subject,
+    required this.criadoEm,
+    required this.atualizadoEm,
+    this.excluidoEm,
+    required this.tipo,
+    required this.nome,
+    required this.nomeNormalizado,
+    required this.ativa,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || issuer != null) {
+      map['issuer'] = Variable<String>(issuer);
+    }
+    if (!nullToAbsent || subject != null) {
+      map['subject'] = Variable<String>(subject);
+    }
+    map['criado_em'] = Variable<DateTime>(criadoEm);
+    map['atualizado_em'] = Variable<DateTime>(atualizadoEm);
+    if (!nullToAbsent || excluidoEm != null) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm);
+    }
+    map['tipo'] = Variable<String>(tipo);
+    map['nome'] = Variable<String>(nome);
+    map['nome_normalizado'] = Variable<String>(nomeNormalizado);
+    map['ativa'] = Variable<bool>(ativa);
+    return map;
+  }
+
+  CategoriasFinanceirasCompanion toCompanion(bool nullToAbsent) {
+    return CategoriasFinanceirasCompanion(
+      id: Value(id),
+      issuer: issuer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuer),
+      subject: subject == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subject),
+      criadoEm: Value(criadoEm),
+      atualizadoEm: Value(atualizadoEm),
+      excluidoEm: excluidoEm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(excluidoEm),
+      tipo: Value(tipo),
+      nome: Value(nome),
+      nomeNormalizado: Value(nomeNormalizado),
+      ativa: Value(ativa),
+    );
+  }
+
+  factory CategoriaFinanceiraLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CategoriaFinanceiraLinha(
+      id: serializer.fromJson<String>(json['id']),
+      issuer: serializer.fromJson<String?>(json['issuer']),
+      subject: serializer.fromJson<String?>(json['subject']),
+      criadoEm: serializer.fromJson<DateTime>(json['criadoEm']),
+      atualizadoEm: serializer.fromJson<DateTime>(json['atualizadoEm']),
+      excluidoEm: serializer.fromJson<DateTime?>(json['excluidoEm']),
+      tipo: serializer.fromJson<String>(json['tipo']),
+      nome: serializer.fromJson<String>(json['nome']),
+      nomeNormalizado: serializer.fromJson<String>(json['nomeNormalizado']),
+      ativa: serializer.fromJson<bool>(json['ativa']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'issuer': serializer.toJson<String?>(issuer),
+      'subject': serializer.toJson<String?>(subject),
+      'criadoEm': serializer.toJson<DateTime>(criadoEm),
+      'atualizadoEm': serializer.toJson<DateTime>(atualizadoEm),
+      'excluidoEm': serializer.toJson<DateTime?>(excluidoEm),
+      'tipo': serializer.toJson<String>(tipo),
+      'nome': serializer.toJson<String>(nome),
+      'nomeNormalizado': serializer.toJson<String>(nomeNormalizado),
+      'ativa': serializer.toJson<bool>(ativa),
+    };
+  }
+
+  CategoriaFinanceiraLinha copyWith({
+    String? id,
+    Value<String?> issuer = const Value.absent(),
+    Value<String?> subject = const Value.absent(),
+    DateTime? criadoEm,
+    DateTime? atualizadoEm,
+    Value<DateTime?> excluidoEm = const Value.absent(),
+    String? tipo,
+    String? nome,
+    String? nomeNormalizado,
+    bool? ativa,
+  }) => CategoriaFinanceiraLinha(
+    id: id ?? this.id,
+    issuer: issuer.present ? issuer.value : this.issuer,
+    subject: subject.present ? subject.value : this.subject,
+    criadoEm: criadoEm ?? this.criadoEm,
+    atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+    excluidoEm: excluidoEm.present ? excluidoEm.value : this.excluidoEm,
+    tipo: tipo ?? this.tipo,
+    nome: nome ?? this.nome,
+    nomeNormalizado: nomeNormalizado ?? this.nomeNormalizado,
+    ativa: ativa ?? this.ativa,
+  );
+  CategoriaFinanceiraLinha copyWithCompanion(
+    CategoriasFinanceirasCompanion data,
+  ) {
+    return CategoriaFinanceiraLinha(
+      id: data.id.present ? data.id.value : this.id,
+      issuer: data.issuer.present ? data.issuer.value : this.issuer,
+      subject: data.subject.present ? data.subject.value : this.subject,
+      criadoEm: data.criadoEm.present ? data.criadoEm.value : this.criadoEm,
+      atualizadoEm: data.atualizadoEm.present
+          ? data.atualizadoEm.value
+          : this.atualizadoEm,
+      excluidoEm: data.excluidoEm.present
+          ? data.excluidoEm.value
+          : this.excluidoEm,
+      tipo: data.tipo.present ? data.tipo.value : this.tipo,
+      nome: data.nome.present ? data.nome.value : this.nome,
+      nomeNormalizado: data.nomeNormalizado.present
+          ? data.nomeNormalizado.value
+          : this.nomeNormalizado,
+      ativa: data.ativa.present ? data.ativa.value : this.ativa,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoriaFinanceiraLinha(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('tipo: $tipo, ')
+          ..write('nome: $nome, ')
+          ..write('nomeNormalizado: $nomeNormalizado, ')
+          ..write('ativa: $ativa')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    tipo,
+    nome,
+    nomeNormalizado,
+    ativa,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CategoriaFinanceiraLinha &&
+          other.id == this.id &&
+          other.issuer == this.issuer &&
+          other.subject == this.subject &&
+          other.criadoEm == this.criadoEm &&
+          other.atualizadoEm == this.atualizadoEm &&
+          other.excluidoEm == this.excluidoEm &&
+          other.tipo == this.tipo &&
+          other.nome == this.nome &&
+          other.nomeNormalizado == this.nomeNormalizado &&
+          other.ativa == this.ativa);
+}
+
+class CategoriasFinanceirasCompanion
+    extends UpdateCompanion<CategoriaFinanceiraLinha> {
+  final Value<String> id;
+  final Value<String?> issuer;
+  final Value<String?> subject;
+  final Value<DateTime> criadoEm;
+  final Value<DateTime> atualizadoEm;
+  final Value<DateTime?> excluidoEm;
+  final Value<String> tipo;
+  final Value<String> nome;
+  final Value<String> nomeNormalizado;
+  final Value<bool> ativa;
+  final Value<int> rowid;
+  const CategoriasFinanceirasCompanion({
+    this.id = const Value.absent(),
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    this.tipo = const Value.absent(),
+    this.nome = const Value.absent(),
+    this.nomeNormalizado = const Value.absent(),
+    this.ativa = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CategoriasFinanceirasCompanion.insert({
+    required String id,
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    required String tipo,
+    required String nome,
+    required String nomeNormalizado,
+    this.ativa = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       tipo = Value(tipo),
+       nome = Value(nome),
+       nomeNormalizado = Value(nomeNormalizado);
+  static Insertable<CategoriaFinanceiraLinha> custom({
+    Expression<String>? id,
+    Expression<String>? issuer,
+    Expression<String>? subject,
+    Expression<DateTime>? criadoEm,
+    Expression<DateTime>? atualizadoEm,
+    Expression<DateTime>? excluidoEm,
+    Expression<String>? tipo,
+    Expression<String>? nome,
+    Expression<String>? nomeNormalizado,
+    Expression<bool>? ativa,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (issuer != null) 'issuer': issuer,
+      if (subject != null) 'subject': subject,
+      if (criadoEm != null) 'criado_em': criadoEm,
+      if (atualizadoEm != null) 'atualizado_em': atualizadoEm,
+      if (excluidoEm != null) 'excluido_em': excluidoEm,
+      if (tipo != null) 'tipo': tipo,
+      if (nome != null) 'nome': nome,
+      if (nomeNormalizado != null) 'nome_normalizado': nomeNormalizado,
+      if (ativa != null) 'ativa': ativa,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CategoriasFinanceirasCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? issuer,
+    Value<String?>? subject,
+    Value<DateTime>? criadoEm,
+    Value<DateTime>? atualizadoEm,
+    Value<DateTime?>? excluidoEm,
+    Value<String>? tipo,
+    Value<String>? nome,
+    Value<String>? nomeNormalizado,
+    Value<bool>? ativa,
+    Value<int>? rowid,
+  }) {
+    return CategoriasFinanceirasCompanion(
+      id: id ?? this.id,
+      issuer: issuer ?? this.issuer,
+      subject: subject ?? this.subject,
+      criadoEm: criadoEm ?? this.criadoEm,
+      atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+      excluidoEm: excluidoEm ?? this.excluidoEm,
+      tipo: tipo ?? this.tipo,
+      nome: nome ?? this.nome,
+      nomeNormalizado: nomeNormalizado ?? this.nomeNormalizado,
+      ativa: ativa ?? this.ativa,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (issuer.present) {
+      map['issuer'] = Variable<String>(issuer.value);
+    }
+    if (subject.present) {
+      map['subject'] = Variable<String>(subject.value);
+    }
+    if (criadoEm.present) {
+      map['criado_em'] = Variable<DateTime>(criadoEm.value);
+    }
+    if (atualizadoEm.present) {
+      map['atualizado_em'] = Variable<DateTime>(atualizadoEm.value);
+    }
+    if (excluidoEm.present) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm.value);
+    }
+    if (tipo.present) {
+      map['tipo'] = Variable<String>(tipo.value);
+    }
+    if (nome.present) {
+      map['nome'] = Variable<String>(nome.value);
+    }
+    if (nomeNormalizado.present) {
+      map['nome_normalizado'] = Variable<String>(nomeNormalizado.value);
+    }
+    if (ativa.present) {
+      map['ativa'] = Variable<bool>(ativa.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoriasFinanceirasCompanion(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('tipo: $tipo, ')
+          ..write('nome: $nome, ')
+          ..write('nomeNormalizado: $nomeNormalizado, ')
+          ..write('ativa: $ativa, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DespesasTable extends Despesas
+    with TableInfo<$DespesasTable, DespesaLinha> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DespesasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issuerMeta = const VerificationMeta('issuer');
+  @override
+  late final GeneratedColumn<String> issuer = GeneratedColumn<String>(
+    'issuer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subjectMeta = const VerificationMeta(
+    'subject',
+  );
+  @override
+  late final GeneratedColumn<String> subject = GeneratedColumn<String>(
+    'subject',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _criadoEmMeta = const VerificationMeta(
+    'criadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> criadoEm = GeneratedColumn<DateTime>(
+    'criado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _atualizadoEmMeta = const VerificationMeta(
+    'atualizadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> atualizadoEm = GeneratedColumn<DateTime>(
+    'atualizado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _excluidoEmMeta = const VerificationMeta(
+    'excluidoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> excluidoEm = GeneratedColumn<DateTime>(
+    'excluido_em',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _veiculoIdMeta = const VerificationMeta(
+    'veiculoId',
+  );
+  @override
+  late final GeneratedColumn<String> veiculoId = GeneratedColumn<String>(
+    'veiculo_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataHoraMeta = const VerificationMeta(
+    'dataHora',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dataHora = GeneratedColumn<DateTime>(
+    'data_hora',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoriaPadraoMeta = const VerificationMeta(
+    'categoriaPadrao',
+  );
+  @override
+  late final GeneratedColumn<String> categoriaPadrao = GeneratedColumn<String>(
+    'categoria_padrao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoriaIdMeta = const VerificationMeta(
+    'categoriaId',
+  );
+  @override
+  late final GeneratedColumn<String> categoriaId = GeneratedColumn<String>(
+    'categoria_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _descricaoMeta = const VerificationMeta(
+    'descricao',
+  );
+  @override
+  late final GeneratedColumn<String> descricao = GeneratedColumn<String>(
+    'descricao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _valorCentavosMeta = const VerificationMeta(
+    'valorCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> valorCentavos = GeneratedColumn<int>(
+    'valor_centavos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _formaPagamentoMeta = const VerificationMeta(
+    'formaPagamento',
+  );
+  @override
+  late final GeneratedColumn<String> formaPagamento = GeneratedColumn<String>(
+    'forma_pagamento',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _estabelecimentoMeta = const VerificationMeta(
+    'estabelecimento',
+  );
+  @override
+  late final GeneratedColumn<String> estabelecimento = GeneratedColumn<String>(
+    'estabelecimento',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _observacaoMeta = const VerificationMeta(
+    'observacao',
+  );
+  @override
+  late final GeneratedColumn<String> observacao = GeneratedColumn<String>(
+    'observacao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    categoriaPadrao,
+    categoriaId,
+    descricao,
+    valorCentavos,
+    formaPagamento,
+    estabelecimento,
+    observacao,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'despesas';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DespesaLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('issuer')) {
+      context.handle(
+        _issuerMeta,
+        issuer.isAcceptableOrUnknown(data['issuer']!, _issuerMeta),
+      );
+    }
+    if (data.containsKey('subject')) {
+      context.handle(
+        _subjectMeta,
+        subject.isAcceptableOrUnknown(data['subject']!, _subjectMeta),
+      );
+    }
+    if (data.containsKey('criado_em')) {
+      context.handle(
+        _criadoEmMeta,
+        criadoEm.isAcceptableOrUnknown(data['criado_em']!, _criadoEmMeta),
+      );
+    }
+    if (data.containsKey('atualizado_em')) {
+      context.handle(
+        _atualizadoEmMeta,
+        atualizadoEm.isAcceptableOrUnknown(
+          data['atualizado_em']!,
+          _atualizadoEmMeta,
+        ),
+      );
+    }
+    if (data.containsKey('excluido_em')) {
+      context.handle(
+        _excluidoEmMeta,
+        excluidoEm.isAcceptableOrUnknown(data['excluido_em']!, _excluidoEmMeta),
+      );
+    }
+    if (data.containsKey('veiculo_id')) {
+      context.handle(
+        _veiculoIdMeta,
+        veiculoId.isAcceptableOrUnknown(data['veiculo_id']!, _veiculoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_veiculoIdMeta);
+    }
+    if (data.containsKey('data_hora')) {
+      context.handle(
+        _dataHoraMeta,
+        dataHora.isAcceptableOrUnknown(data['data_hora']!, _dataHoraMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataHoraMeta);
+    }
+    if (data.containsKey('categoria_padrao')) {
+      context.handle(
+        _categoriaPadraoMeta,
+        categoriaPadrao.isAcceptableOrUnknown(
+          data['categoria_padrao']!,
+          _categoriaPadraoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('categoria_id')) {
+      context.handle(
+        _categoriaIdMeta,
+        categoriaId.isAcceptableOrUnknown(
+          data['categoria_id']!,
+          _categoriaIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('descricao')) {
+      context.handle(
+        _descricaoMeta,
+        descricao.isAcceptableOrUnknown(data['descricao']!, _descricaoMeta),
+      );
+    }
+    if (data.containsKey('valor_centavos')) {
+      context.handle(
+        _valorCentavosMeta,
+        valorCentavos.isAcceptableOrUnknown(
+          data['valor_centavos']!,
+          _valorCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_valorCentavosMeta);
+    }
+    if (data.containsKey('forma_pagamento')) {
+      context.handle(
+        _formaPagamentoMeta,
+        formaPagamento.isAcceptableOrUnknown(
+          data['forma_pagamento']!,
+          _formaPagamentoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('estabelecimento')) {
+      context.handle(
+        _estabelecimentoMeta,
+        estabelecimento.isAcceptableOrUnknown(
+          data['estabelecimento']!,
+          _estabelecimentoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('observacao')) {
+      context.handle(
+        _observacaoMeta,
+        observacao.isAcceptableOrUnknown(data['observacao']!, _observacaoMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DespesaLinha map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DespesaLinha(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      issuer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issuer'],
+      ),
+      subject: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject'],
+      ),
+      criadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}criado_em'],
+      )!,
+      atualizadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}atualizado_em'],
+      )!,
+      excluidoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}excluido_em'],
+      ),
+      veiculoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}veiculo_id'],
+      )!,
+      dataHora: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}data_hora'],
+      )!,
+      categoriaPadrao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}categoria_padrao'],
+      ),
+      categoriaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}categoria_id'],
+      ),
+      descricao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}descricao'],
+      ),
+      valorCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}valor_centavos'],
+      )!,
+      formaPagamento: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}forma_pagamento'],
+      ),
+      estabelecimento: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}estabelecimento'],
+      ),
+      observacao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}observacao'],
+      ),
+    );
+  }
+
+  @override
+  $DespesasTable createAlias(String alias) {
+    return $DespesasTable(attachedDatabase, alias);
+  }
+}
+
+class DespesaLinha extends DataClass implements Insertable<DespesaLinha> {
+  final String id;
+  final String? issuer;
+  final String? subject;
+  final DateTime criadoEm;
+  final DateTime atualizadoEm;
+  final DateTime? excluidoEm;
+  final String veiculoId;
+  final DateTime dataHora;
+  final String? categoriaPadrao;
+  final String? categoriaId;
+  final String? descricao;
+  final int valorCentavos;
+  final String? formaPagamento;
+  final String? estabelecimento;
+  final String? observacao;
+  const DespesaLinha({
+    required this.id,
+    this.issuer,
+    this.subject,
+    required this.criadoEm,
+    required this.atualizadoEm,
+    this.excluidoEm,
+    required this.veiculoId,
+    required this.dataHora,
+    this.categoriaPadrao,
+    this.categoriaId,
+    this.descricao,
+    required this.valorCentavos,
+    this.formaPagamento,
+    this.estabelecimento,
+    this.observacao,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || issuer != null) {
+      map['issuer'] = Variable<String>(issuer);
+    }
+    if (!nullToAbsent || subject != null) {
+      map['subject'] = Variable<String>(subject);
+    }
+    map['criado_em'] = Variable<DateTime>(criadoEm);
+    map['atualizado_em'] = Variable<DateTime>(atualizadoEm);
+    if (!nullToAbsent || excluidoEm != null) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm);
+    }
+    map['veiculo_id'] = Variable<String>(veiculoId);
+    map['data_hora'] = Variable<DateTime>(dataHora);
+    if (!nullToAbsent || categoriaPadrao != null) {
+      map['categoria_padrao'] = Variable<String>(categoriaPadrao);
+    }
+    if (!nullToAbsent || categoriaId != null) {
+      map['categoria_id'] = Variable<String>(categoriaId);
+    }
+    if (!nullToAbsent || descricao != null) {
+      map['descricao'] = Variable<String>(descricao);
+    }
+    map['valor_centavos'] = Variable<int>(valorCentavos);
+    if (!nullToAbsent || formaPagamento != null) {
+      map['forma_pagamento'] = Variable<String>(formaPagamento);
+    }
+    if (!nullToAbsent || estabelecimento != null) {
+      map['estabelecimento'] = Variable<String>(estabelecimento);
+    }
+    if (!nullToAbsent || observacao != null) {
+      map['observacao'] = Variable<String>(observacao);
+    }
+    return map;
+  }
+
+  DespesasCompanion toCompanion(bool nullToAbsent) {
+    return DespesasCompanion(
+      id: Value(id),
+      issuer: issuer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuer),
+      subject: subject == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subject),
+      criadoEm: Value(criadoEm),
+      atualizadoEm: Value(atualizadoEm),
+      excluidoEm: excluidoEm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(excluidoEm),
+      veiculoId: Value(veiculoId),
+      dataHora: Value(dataHora),
+      categoriaPadrao: categoriaPadrao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoriaPadrao),
+      categoriaId: categoriaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoriaId),
+      descricao: descricao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(descricao),
+      valorCentavos: Value(valorCentavos),
+      formaPagamento: formaPagamento == null && nullToAbsent
+          ? const Value.absent()
+          : Value(formaPagamento),
+      estabelecimento: estabelecimento == null && nullToAbsent
+          ? const Value.absent()
+          : Value(estabelecimento),
+      observacao: observacao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(observacao),
+    );
+  }
+
+  factory DespesaLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DespesaLinha(
+      id: serializer.fromJson<String>(json['id']),
+      issuer: serializer.fromJson<String?>(json['issuer']),
+      subject: serializer.fromJson<String?>(json['subject']),
+      criadoEm: serializer.fromJson<DateTime>(json['criadoEm']),
+      atualizadoEm: serializer.fromJson<DateTime>(json['atualizadoEm']),
+      excluidoEm: serializer.fromJson<DateTime?>(json['excluidoEm']),
+      veiculoId: serializer.fromJson<String>(json['veiculoId']),
+      dataHora: serializer.fromJson<DateTime>(json['dataHora']),
+      categoriaPadrao: serializer.fromJson<String?>(json['categoriaPadrao']),
+      categoriaId: serializer.fromJson<String?>(json['categoriaId']),
+      descricao: serializer.fromJson<String?>(json['descricao']),
+      valorCentavos: serializer.fromJson<int>(json['valorCentavos']),
+      formaPagamento: serializer.fromJson<String?>(json['formaPagamento']),
+      estabelecimento: serializer.fromJson<String?>(json['estabelecimento']),
+      observacao: serializer.fromJson<String?>(json['observacao']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'issuer': serializer.toJson<String?>(issuer),
+      'subject': serializer.toJson<String?>(subject),
+      'criadoEm': serializer.toJson<DateTime>(criadoEm),
+      'atualizadoEm': serializer.toJson<DateTime>(atualizadoEm),
+      'excluidoEm': serializer.toJson<DateTime?>(excluidoEm),
+      'veiculoId': serializer.toJson<String>(veiculoId),
+      'dataHora': serializer.toJson<DateTime>(dataHora),
+      'categoriaPadrao': serializer.toJson<String?>(categoriaPadrao),
+      'categoriaId': serializer.toJson<String?>(categoriaId),
+      'descricao': serializer.toJson<String?>(descricao),
+      'valorCentavos': serializer.toJson<int>(valorCentavos),
+      'formaPagamento': serializer.toJson<String?>(formaPagamento),
+      'estabelecimento': serializer.toJson<String?>(estabelecimento),
+      'observacao': serializer.toJson<String?>(observacao),
+    };
+  }
+
+  DespesaLinha copyWith({
+    String? id,
+    Value<String?> issuer = const Value.absent(),
+    Value<String?> subject = const Value.absent(),
+    DateTime? criadoEm,
+    DateTime? atualizadoEm,
+    Value<DateTime?> excluidoEm = const Value.absent(),
+    String? veiculoId,
+    DateTime? dataHora,
+    Value<String?> categoriaPadrao = const Value.absent(),
+    Value<String?> categoriaId = const Value.absent(),
+    Value<String?> descricao = const Value.absent(),
+    int? valorCentavos,
+    Value<String?> formaPagamento = const Value.absent(),
+    Value<String?> estabelecimento = const Value.absent(),
+    Value<String?> observacao = const Value.absent(),
+  }) => DespesaLinha(
+    id: id ?? this.id,
+    issuer: issuer.present ? issuer.value : this.issuer,
+    subject: subject.present ? subject.value : this.subject,
+    criadoEm: criadoEm ?? this.criadoEm,
+    atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+    excluidoEm: excluidoEm.present ? excluidoEm.value : this.excluidoEm,
+    veiculoId: veiculoId ?? this.veiculoId,
+    dataHora: dataHora ?? this.dataHora,
+    categoriaPadrao: categoriaPadrao.present
+        ? categoriaPadrao.value
+        : this.categoriaPadrao,
+    categoriaId: categoriaId.present ? categoriaId.value : this.categoriaId,
+    descricao: descricao.present ? descricao.value : this.descricao,
+    valorCentavos: valorCentavos ?? this.valorCentavos,
+    formaPagamento: formaPagamento.present
+        ? formaPagamento.value
+        : this.formaPagamento,
+    estabelecimento: estabelecimento.present
+        ? estabelecimento.value
+        : this.estabelecimento,
+    observacao: observacao.present ? observacao.value : this.observacao,
+  );
+  DespesaLinha copyWithCompanion(DespesasCompanion data) {
+    return DespesaLinha(
+      id: data.id.present ? data.id.value : this.id,
+      issuer: data.issuer.present ? data.issuer.value : this.issuer,
+      subject: data.subject.present ? data.subject.value : this.subject,
+      criadoEm: data.criadoEm.present ? data.criadoEm.value : this.criadoEm,
+      atualizadoEm: data.atualizadoEm.present
+          ? data.atualizadoEm.value
+          : this.atualizadoEm,
+      excluidoEm: data.excluidoEm.present
+          ? data.excluidoEm.value
+          : this.excluidoEm,
+      veiculoId: data.veiculoId.present ? data.veiculoId.value : this.veiculoId,
+      dataHora: data.dataHora.present ? data.dataHora.value : this.dataHora,
+      categoriaPadrao: data.categoriaPadrao.present
+          ? data.categoriaPadrao.value
+          : this.categoriaPadrao,
+      categoriaId: data.categoriaId.present
+          ? data.categoriaId.value
+          : this.categoriaId,
+      descricao: data.descricao.present ? data.descricao.value : this.descricao,
+      valorCentavos: data.valorCentavos.present
+          ? data.valorCentavos.value
+          : this.valorCentavos,
+      formaPagamento: data.formaPagamento.present
+          ? data.formaPagamento.value
+          : this.formaPagamento,
+      estabelecimento: data.estabelecimento.present
+          ? data.estabelecimento.value
+          : this.estabelecimento,
+      observacao: data.observacao.present
+          ? data.observacao.value
+          : this.observacao,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DespesaLinha(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('categoriaPadrao: $categoriaPadrao, ')
+          ..write('categoriaId: $categoriaId, ')
+          ..write('descricao: $descricao, ')
+          ..write('valorCentavos: $valorCentavos, ')
+          ..write('formaPagamento: $formaPagamento, ')
+          ..write('estabelecimento: $estabelecimento, ')
+          ..write('observacao: $observacao')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    categoriaPadrao,
+    categoriaId,
+    descricao,
+    valorCentavos,
+    formaPagamento,
+    estabelecimento,
+    observacao,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DespesaLinha &&
+          other.id == this.id &&
+          other.issuer == this.issuer &&
+          other.subject == this.subject &&
+          other.criadoEm == this.criadoEm &&
+          other.atualizadoEm == this.atualizadoEm &&
+          other.excluidoEm == this.excluidoEm &&
+          other.veiculoId == this.veiculoId &&
+          other.dataHora == this.dataHora &&
+          other.categoriaPadrao == this.categoriaPadrao &&
+          other.categoriaId == this.categoriaId &&
+          other.descricao == this.descricao &&
+          other.valorCentavos == this.valorCentavos &&
+          other.formaPagamento == this.formaPagamento &&
+          other.estabelecimento == this.estabelecimento &&
+          other.observacao == this.observacao);
+}
+
+class DespesasCompanion extends UpdateCompanion<DespesaLinha> {
+  final Value<String> id;
+  final Value<String?> issuer;
+  final Value<String?> subject;
+  final Value<DateTime> criadoEm;
+  final Value<DateTime> atualizadoEm;
+  final Value<DateTime?> excluidoEm;
+  final Value<String> veiculoId;
+  final Value<DateTime> dataHora;
+  final Value<String?> categoriaPadrao;
+  final Value<String?> categoriaId;
+  final Value<String?> descricao;
+  final Value<int> valorCentavos;
+  final Value<String?> formaPagamento;
+  final Value<String?> estabelecimento;
+  final Value<String?> observacao;
+  final Value<int> rowid;
+  const DespesasCompanion({
+    this.id = const Value.absent(),
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    this.veiculoId = const Value.absent(),
+    this.dataHora = const Value.absent(),
+    this.categoriaPadrao = const Value.absent(),
+    this.categoriaId = const Value.absent(),
+    this.descricao = const Value.absent(),
+    this.valorCentavos = const Value.absent(),
+    this.formaPagamento = const Value.absent(),
+    this.estabelecimento = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DespesasCompanion.insert({
+    required String id,
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    required String veiculoId,
+    required DateTime dataHora,
+    this.categoriaPadrao = const Value.absent(),
+    this.categoriaId = const Value.absent(),
+    this.descricao = const Value.absent(),
+    required int valorCentavos,
+    this.formaPagamento = const Value.absent(),
+    this.estabelecimento = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       veiculoId = Value(veiculoId),
+       dataHora = Value(dataHora),
+       valorCentavos = Value(valorCentavos);
+  static Insertable<DespesaLinha> custom({
+    Expression<String>? id,
+    Expression<String>? issuer,
+    Expression<String>? subject,
+    Expression<DateTime>? criadoEm,
+    Expression<DateTime>? atualizadoEm,
+    Expression<DateTime>? excluidoEm,
+    Expression<String>? veiculoId,
+    Expression<DateTime>? dataHora,
+    Expression<String>? categoriaPadrao,
+    Expression<String>? categoriaId,
+    Expression<String>? descricao,
+    Expression<int>? valorCentavos,
+    Expression<String>? formaPagamento,
+    Expression<String>? estabelecimento,
+    Expression<String>? observacao,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (issuer != null) 'issuer': issuer,
+      if (subject != null) 'subject': subject,
+      if (criadoEm != null) 'criado_em': criadoEm,
+      if (atualizadoEm != null) 'atualizado_em': atualizadoEm,
+      if (excluidoEm != null) 'excluido_em': excluidoEm,
+      if (veiculoId != null) 'veiculo_id': veiculoId,
+      if (dataHora != null) 'data_hora': dataHora,
+      if (categoriaPadrao != null) 'categoria_padrao': categoriaPadrao,
+      if (categoriaId != null) 'categoria_id': categoriaId,
+      if (descricao != null) 'descricao': descricao,
+      if (valorCentavos != null) 'valor_centavos': valorCentavos,
+      if (formaPagamento != null) 'forma_pagamento': formaPagamento,
+      if (estabelecimento != null) 'estabelecimento': estabelecimento,
+      if (observacao != null) 'observacao': observacao,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DespesasCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? issuer,
+    Value<String?>? subject,
+    Value<DateTime>? criadoEm,
+    Value<DateTime>? atualizadoEm,
+    Value<DateTime?>? excluidoEm,
+    Value<String>? veiculoId,
+    Value<DateTime>? dataHora,
+    Value<String?>? categoriaPadrao,
+    Value<String?>? categoriaId,
+    Value<String?>? descricao,
+    Value<int>? valorCentavos,
+    Value<String?>? formaPagamento,
+    Value<String?>? estabelecimento,
+    Value<String?>? observacao,
+    Value<int>? rowid,
+  }) {
+    return DespesasCompanion(
+      id: id ?? this.id,
+      issuer: issuer ?? this.issuer,
+      subject: subject ?? this.subject,
+      criadoEm: criadoEm ?? this.criadoEm,
+      atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+      excluidoEm: excluidoEm ?? this.excluidoEm,
+      veiculoId: veiculoId ?? this.veiculoId,
+      dataHora: dataHora ?? this.dataHora,
+      categoriaPadrao: categoriaPadrao ?? this.categoriaPadrao,
+      categoriaId: categoriaId ?? this.categoriaId,
+      descricao: descricao ?? this.descricao,
+      valorCentavos: valorCentavos ?? this.valorCentavos,
+      formaPagamento: formaPagamento ?? this.formaPagamento,
+      estabelecimento: estabelecimento ?? this.estabelecimento,
+      observacao: observacao ?? this.observacao,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (issuer.present) {
+      map['issuer'] = Variable<String>(issuer.value);
+    }
+    if (subject.present) {
+      map['subject'] = Variable<String>(subject.value);
+    }
+    if (criadoEm.present) {
+      map['criado_em'] = Variable<DateTime>(criadoEm.value);
+    }
+    if (atualizadoEm.present) {
+      map['atualizado_em'] = Variable<DateTime>(atualizadoEm.value);
+    }
+    if (excluidoEm.present) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm.value);
+    }
+    if (veiculoId.present) {
+      map['veiculo_id'] = Variable<String>(veiculoId.value);
+    }
+    if (dataHora.present) {
+      map['data_hora'] = Variable<DateTime>(dataHora.value);
+    }
+    if (categoriaPadrao.present) {
+      map['categoria_padrao'] = Variable<String>(categoriaPadrao.value);
+    }
+    if (categoriaId.present) {
+      map['categoria_id'] = Variable<String>(categoriaId.value);
+    }
+    if (descricao.present) {
+      map['descricao'] = Variable<String>(descricao.value);
+    }
+    if (valorCentavos.present) {
+      map['valor_centavos'] = Variable<int>(valorCentavos.value);
+    }
+    if (formaPagamento.present) {
+      map['forma_pagamento'] = Variable<String>(formaPagamento.value);
+    }
+    if (estabelecimento.present) {
+      map['estabelecimento'] = Variable<String>(estabelecimento.value);
+    }
+    if (observacao.present) {
+      map['observacao'] = Variable<String>(observacao.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DespesasCompanion(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('categoriaPadrao: $categoriaPadrao, ')
+          ..write('categoriaId: $categoriaId, ')
+          ..write('descricao: $descricao, ')
+          ..write('valorCentavos: $valorCentavos, ')
+          ..write('formaPagamento: $formaPagamento, ')
+          ..write('estabelecimento: $estabelecimento, ')
+          ..write('observacao: $observacao, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReceitasTable extends Receitas
+    with TableInfo<$ReceitasTable, ReceitaLinha> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceitasTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issuerMeta = const VerificationMeta('issuer');
+  @override
+  late final GeneratedColumn<String> issuer = GeneratedColumn<String>(
+    'issuer',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subjectMeta = const VerificationMeta(
+    'subject',
+  );
+  @override
+  late final GeneratedColumn<String> subject = GeneratedColumn<String>(
+    'subject',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _criadoEmMeta = const VerificationMeta(
+    'criadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> criadoEm = GeneratedColumn<DateTime>(
+    'criado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _atualizadoEmMeta = const VerificationMeta(
+    'atualizadoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> atualizadoEm = GeneratedColumn<DateTime>(
+    'atualizado_em',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _excluidoEmMeta = const VerificationMeta(
+    'excluidoEm',
+  );
+  @override
+  late final GeneratedColumn<DateTime> excluidoEm = GeneratedColumn<DateTime>(
+    'excluido_em',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _veiculoIdMeta = const VerificationMeta(
+    'veiculoId',
+  );
+  @override
+  late final GeneratedColumn<String> veiculoId = GeneratedColumn<String>(
+    'veiculo_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataHoraMeta = const VerificationMeta(
+    'dataHora',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dataHora = GeneratedColumn<DateTime>(
+    'data_hora',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoriaPadraoMeta = const VerificationMeta(
+    'categoriaPadrao',
+  );
+  @override
+  late final GeneratedColumn<String> categoriaPadrao = GeneratedColumn<String>(
+    'categoria_padrao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _categoriaIdMeta = const VerificationMeta(
+    'categoriaId',
+  );
+  @override
+  late final GeneratedColumn<String> categoriaId = GeneratedColumn<String>(
+    'categoria_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _descricaoMeta = const VerificationMeta(
+    'descricao',
+  );
+  @override
+  late final GeneratedColumn<String> descricao = GeneratedColumn<String>(
+    'descricao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _valorCentavosMeta = const VerificationMeta(
+    'valorCentavos',
+  );
+  @override
+  late final GeneratedColumn<int> valorCentavos = GeneratedColumn<int>(
+    'valor_centavos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _formaRecebimentoMeta = const VerificationMeta(
+    'formaRecebimento',
+  );
+  @override
+  late final GeneratedColumn<String> formaRecebimento = GeneratedColumn<String>(
+    'forma_recebimento',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _origemMeta = const VerificationMeta('origem');
+  @override
+  late final GeneratedColumn<String> origem = GeneratedColumn<String>(
+    'origem',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _observacaoMeta = const VerificationMeta(
+    'observacao',
+  );
+  @override
+  late final GeneratedColumn<String> observacao = GeneratedColumn<String>(
+    'observacao',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    categoriaPadrao,
+    categoriaId,
+    descricao,
+    valorCentavos,
+    formaRecebimento,
+    origem,
+    observacao,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receitas';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReceitaLinha> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('issuer')) {
+      context.handle(
+        _issuerMeta,
+        issuer.isAcceptableOrUnknown(data['issuer']!, _issuerMeta),
+      );
+    }
+    if (data.containsKey('subject')) {
+      context.handle(
+        _subjectMeta,
+        subject.isAcceptableOrUnknown(data['subject']!, _subjectMeta),
+      );
+    }
+    if (data.containsKey('criado_em')) {
+      context.handle(
+        _criadoEmMeta,
+        criadoEm.isAcceptableOrUnknown(data['criado_em']!, _criadoEmMeta),
+      );
+    }
+    if (data.containsKey('atualizado_em')) {
+      context.handle(
+        _atualizadoEmMeta,
+        atualizadoEm.isAcceptableOrUnknown(
+          data['atualizado_em']!,
+          _atualizadoEmMeta,
+        ),
+      );
+    }
+    if (data.containsKey('excluido_em')) {
+      context.handle(
+        _excluidoEmMeta,
+        excluidoEm.isAcceptableOrUnknown(data['excluido_em']!, _excluidoEmMeta),
+      );
+    }
+    if (data.containsKey('veiculo_id')) {
+      context.handle(
+        _veiculoIdMeta,
+        veiculoId.isAcceptableOrUnknown(data['veiculo_id']!, _veiculoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_veiculoIdMeta);
+    }
+    if (data.containsKey('data_hora')) {
+      context.handle(
+        _dataHoraMeta,
+        dataHora.isAcceptableOrUnknown(data['data_hora']!, _dataHoraMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataHoraMeta);
+    }
+    if (data.containsKey('categoria_padrao')) {
+      context.handle(
+        _categoriaPadraoMeta,
+        categoriaPadrao.isAcceptableOrUnknown(
+          data['categoria_padrao']!,
+          _categoriaPadraoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('categoria_id')) {
+      context.handle(
+        _categoriaIdMeta,
+        categoriaId.isAcceptableOrUnknown(
+          data['categoria_id']!,
+          _categoriaIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('descricao')) {
+      context.handle(
+        _descricaoMeta,
+        descricao.isAcceptableOrUnknown(data['descricao']!, _descricaoMeta),
+      );
+    }
+    if (data.containsKey('valor_centavos')) {
+      context.handle(
+        _valorCentavosMeta,
+        valorCentavos.isAcceptableOrUnknown(
+          data['valor_centavos']!,
+          _valorCentavosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_valorCentavosMeta);
+    }
+    if (data.containsKey('forma_recebimento')) {
+      context.handle(
+        _formaRecebimentoMeta,
+        formaRecebimento.isAcceptableOrUnknown(
+          data['forma_recebimento']!,
+          _formaRecebimentoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('origem')) {
+      context.handle(
+        _origemMeta,
+        origem.isAcceptableOrUnknown(data['origem']!, _origemMeta),
+      );
+    }
+    if (data.containsKey('observacao')) {
+      context.handle(
+        _observacaoMeta,
+        observacao.isAcceptableOrUnknown(data['observacao']!, _observacaoMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ReceitaLinha map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReceitaLinha(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      issuer: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issuer'],
+      ),
+      subject: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject'],
+      ),
+      criadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}criado_em'],
+      )!,
+      atualizadoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}atualizado_em'],
+      )!,
+      excluidoEm: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}excluido_em'],
+      ),
+      veiculoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}veiculo_id'],
+      )!,
+      dataHora: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}data_hora'],
+      )!,
+      categoriaPadrao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}categoria_padrao'],
+      ),
+      categoriaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}categoria_id'],
+      ),
+      descricao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}descricao'],
+      ),
+      valorCentavos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}valor_centavos'],
+      )!,
+      formaRecebimento: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}forma_recebimento'],
+      ),
+      origem: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origem'],
+      ),
+      observacao: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}observacao'],
+      ),
+    );
+  }
+
+  @override
+  $ReceitasTable createAlias(String alias) {
+    return $ReceitasTable(attachedDatabase, alias);
+  }
+}
+
+class ReceitaLinha extends DataClass implements Insertable<ReceitaLinha> {
+  final String id;
+  final String? issuer;
+  final String? subject;
+  final DateTime criadoEm;
+  final DateTime atualizadoEm;
+  final DateTime? excluidoEm;
+  final String veiculoId;
+  final DateTime dataHora;
+  final String? categoriaPadrao;
+  final String? categoriaId;
+  final String? descricao;
+  final int valorCentavos;
+  final String? formaRecebimento;
+
+  /// Quem pagou (cliente/origem).
+  final String? origem;
+  final String? observacao;
+  const ReceitaLinha({
+    required this.id,
+    this.issuer,
+    this.subject,
+    required this.criadoEm,
+    required this.atualizadoEm,
+    this.excluidoEm,
+    required this.veiculoId,
+    required this.dataHora,
+    this.categoriaPadrao,
+    this.categoriaId,
+    this.descricao,
+    required this.valorCentavos,
+    this.formaRecebimento,
+    this.origem,
+    this.observacao,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || issuer != null) {
+      map['issuer'] = Variable<String>(issuer);
+    }
+    if (!nullToAbsent || subject != null) {
+      map['subject'] = Variable<String>(subject);
+    }
+    map['criado_em'] = Variable<DateTime>(criadoEm);
+    map['atualizado_em'] = Variable<DateTime>(atualizadoEm);
+    if (!nullToAbsent || excluidoEm != null) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm);
+    }
+    map['veiculo_id'] = Variable<String>(veiculoId);
+    map['data_hora'] = Variable<DateTime>(dataHora);
+    if (!nullToAbsent || categoriaPadrao != null) {
+      map['categoria_padrao'] = Variable<String>(categoriaPadrao);
+    }
+    if (!nullToAbsent || categoriaId != null) {
+      map['categoria_id'] = Variable<String>(categoriaId);
+    }
+    if (!nullToAbsent || descricao != null) {
+      map['descricao'] = Variable<String>(descricao);
+    }
+    map['valor_centavos'] = Variable<int>(valorCentavos);
+    if (!nullToAbsent || formaRecebimento != null) {
+      map['forma_recebimento'] = Variable<String>(formaRecebimento);
+    }
+    if (!nullToAbsent || origem != null) {
+      map['origem'] = Variable<String>(origem);
+    }
+    if (!nullToAbsent || observacao != null) {
+      map['observacao'] = Variable<String>(observacao);
+    }
+    return map;
+  }
+
+  ReceitasCompanion toCompanion(bool nullToAbsent) {
+    return ReceitasCompanion(
+      id: Value(id),
+      issuer: issuer == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuer),
+      subject: subject == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subject),
+      criadoEm: Value(criadoEm),
+      atualizadoEm: Value(atualizadoEm),
+      excluidoEm: excluidoEm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(excluidoEm),
+      veiculoId: Value(veiculoId),
+      dataHora: Value(dataHora),
+      categoriaPadrao: categoriaPadrao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoriaPadrao),
+      categoriaId: categoriaId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoriaId),
+      descricao: descricao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(descricao),
+      valorCentavos: Value(valorCentavos),
+      formaRecebimento: formaRecebimento == null && nullToAbsent
+          ? const Value.absent()
+          : Value(formaRecebimento),
+      origem: origem == null && nullToAbsent
+          ? const Value.absent()
+          : Value(origem),
+      observacao: observacao == null && nullToAbsent
+          ? const Value.absent()
+          : Value(observacao),
+    );
+  }
+
+  factory ReceitaLinha.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReceitaLinha(
+      id: serializer.fromJson<String>(json['id']),
+      issuer: serializer.fromJson<String?>(json['issuer']),
+      subject: serializer.fromJson<String?>(json['subject']),
+      criadoEm: serializer.fromJson<DateTime>(json['criadoEm']),
+      atualizadoEm: serializer.fromJson<DateTime>(json['atualizadoEm']),
+      excluidoEm: serializer.fromJson<DateTime?>(json['excluidoEm']),
+      veiculoId: serializer.fromJson<String>(json['veiculoId']),
+      dataHora: serializer.fromJson<DateTime>(json['dataHora']),
+      categoriaPadrao: serializer.fromJson<String?>(json['categoriaPadrao']),
+      categoriaId: serializer.fromJson<String?>(json['categoriaId']),
+      descricao: serializer.fromJson<String?>(json['descricao']),
+      valorCentavos: serializer.fromJson<int>(json['valorCentavos']),
+      formaRecebimento: serializer.fromJson<String?>(json['formaRecebimento']),
+      origem: serializer.fromJson<String?>(json['origem']),
+      observacao: serializer.fromJson<String?>(json['observacao']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'issuer': serializer.toJson<String?>(issuer),
+      'subject': serializer.toJson<String?>(subject),
+      'criadoEm': serializer.toJson<DateTime>(criadoEm),
+      'atualizadoEm': serializer.toJson<DateTime>(atualizadoEm),
+      'excluidoEm': serializer.toJson<DateTime?>(excluidoEm),
+      'veiculoId': serializer.toJson<String>(veiculoId),
+      'dataHora': serializer.toJson<DateTime>(dataHora),
+      'categoriaPadrao': serializer.toJson<String?>(categoriaPadrao),
+      'categoriaId': serializer.toJson<String?>(categoriaId),
+      'descricao': serializer.toJson<String?>(descricao),
+      'valorCentavos': serializer.toJson<int>(valorCentavos),
+      'formaRecebimento': serializer.toJson<String?>(formaRecebimento),
+      'origem': serializer.toJson<String?>(origem),
+      'observacao': serializer.toJson<String?>(observacao),
+    };
+  }
+
+  ReceitaLinha copyWith({
+    String? id,
+    Value<String?> issuer = const Value.absent(),
+    Value<String?> subject = const Value.absent(),
+    DateTime? criadoEm,
+    DateTime? atualizadoEm,
+    Value<DateTime?> excluidoEm = const Value.absent(),
+    String? veiculoId,
+    DateTime? dataHora,
+    Value<String?> categoriaPadrao = const Value.absent(),
+    Value<String?> categoriaId = const Value.absent(),
+    Value<String?> descricao = const Value.absent(),
+    int? valorCentavos,
+    Value<String?> formaRecebimento = const Value.absent(),
+    Value<String?> origem = const Value.absent(),
+    Value<String?> observacao = const Value.absent(),
+  }) => ReceitaLinha(
+    id: id ?? this.id,
+    issuer: issuer.present ? issuer.value : this.issuer,
+    subject: subject.present ? subject.value : this.subject,
+    criadoEm: criadoEm ?? this.criadoEm,
+    atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+    excluidoEm: excluidoEm.present ? excluidoEm.value : this.excluidoEm,
+    veiculoId: veiculoId ?? this.veiculoId,
+    dataHora: dataHora ?? this.dataHora,
+    categoriaPadrao: categoriaPadrao.present
+        ? categoriaPadrao.value
+        : this.categoriaPadrao,
+    categoriaId: categoriaId.present ? categoriaId.value : this.categoriaId,
+    descricao: descricao.present ? descricao.value : this.descricao,
+    valorCentavos: valorCentavos ?? this.valorCentavos,
+    formaRecebimento: formaRecebimento.present
+        ? formaRecebimento.value
+        : this.formaRecebimento,
+    origem: origem.present ? origem.value : this.origem,
+    observacao: observacao.present ? observacao.value : this.observacao,
+  );
+  ReceitaLinha copyWithCompanion(ReceitasCompanion data) {
+    return ReceitaLinha(
+      id: data.id.present ? data.id.value : this.id,
+      issuer: data.issuer.present ? data.issuer.value : this.issuer,
+      subject: data.subject.present ? data.subject.value : this.subject,
+      criadoEm: data.criadoEm.present ? data.criadoEm.value : this.criadoEm,
+      atualizadoEm: data.atualizadoEm.present
+          ? data.atualizadoEm.value
+          : this.atualizadoEm,
+      excluidoEm: data.excluidoEm.present
+          ? data.excluidoEm.value
+          : this.excluidoEm,
+      veiculoId: data.veiculoId.present ? data.veiculoId.value : this.veiculoId,
+      dataHora: data.dataHora.present ? data.dataHora.value : this.dataHora,
+      categoriaPadrao: data.categoriaPadrao.present
+          ? data.categoriaPadrao.value
+          : this.categoriaPadrao,
+      categoriaId: data.categoriaId.present
+          ? data.categoriaId.value
+          : this.categoriaId,
+      descricao: data.descricao.present ? data.descricao.value : this.descricao,
+      valorCentavos: data.valorCentavos.present
+          ? data.valorCentavos.value
+          : this.valorCentavos,
+      formaRecebimento: data.formaRecebimento.present
+          ? data.formaRecebimento.value
+          : this.formaRecebimento,
+      origem: data.origem.present ? data.origem.value : this.origem,
+      observacao: data.observacao.present
+          ? data.observacao.value
+          : this.observacao,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceitaLinha(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('categoriaPadrao: $categoriaPadrao, ')
+          ..write('categoriaId: $categoriaId, ')
+          ..write('descricao: $descricao, ')
+          ..write('valorCentavos: $valorCentavos, ')
+          ..write('formaRecebimento: $formaRecebimento, ')
+          ..write('origem: $origem, ')
+          ..write('observacao: $observacao')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    issuer,
+    subject,
+    criadoEm,
+    atualizadoEm,
+    excluidoEm,
+    veiculoId,
+    dataHora,
+    categoriaPadrao,
+    categoriaId,
+    descricao,
+    valorCentavos,
+    formaRecebimento,
+    origem,
+    observacao,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReceitaLinha &&
+          other.id == this.id &&
+          other.issuer == this.issuer &&
+          other.subject == this.subject &&
+          other.criadoEm == this.criadoEm &&
+          other.atualizadoEm == this.atualizadoEm &&
+          other.excluidoEm == this.excluidoEm &&
+          other.veiculoId == this.veiculoId &&
+          other.dataHora == this.dataHora &&
+          other.categoriaPadrao == this.categoriaPadrao &&
+          other.categoriaId == this.categoriaId &&
+          other.descricao == this.descricao &&
+          other.valorCentavos == this.valorCentavos &&
+          other.formaRecebimento == this.formaRecebimento &&
+          other.origem == this.origem &&
+          other.observacao == this.observacao);
+}
+
+class ReceitasCompanion extends UpdateCompanion<ReceitaLinha> {
+  final Value<String> id;
+  final Value<String?> issuer;
+  final Value<String?> subject;
+  final Value<DateTime> criadoEm;
+  final Value<DateTime> atualizadoEm;
+  final Value<DateTime?> excluidoEm;
+  final Value<String> veiculoId;
+  final Value<DateTime> dataHora;
+  final Value<String?> categoriaPadrao;
+  final Value<String?> categoriaId;
+  final Value<String?> descricao;
+  final Value<int> valorCentavos;
+  final Value<String?> formaRecebimento;
+  final Value<String?> origem;
+  final Value<String?> observacao;
+  final Value<int> rowid;
+  const ReceitasCompanion({
+    this.id = const Value.absent(),
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    this.veiculoId = const Value.absent(),
+    this.dataHora = const Value.absent(),
+    this.categoriaPadrao = const Value.absent(),
+    this.categoriaId = const Value.absent(),
+    this.descricao = const Value.absent(),
+    this.valorCentavos = const Value.absent(),
+    this.formaRecebimento = const Value.absent(),
+    this.origem = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceitasCompanion.insert({
+    required String id,
+    this.issuer = const Value.absent(),
+    this.subject = const Value.absent(),
+    this.criadoEm = const Value.absent(),
+    this.atualizadoEm = const Value.absent(),
+    this.excluidoEm = const Value.absent(),
+    required String veiculoId,
+    required DateTime dataHora,
+    this.categoriaPadrao = const Value.absent(),
+    this.categoriaId = const Value.absent(),
+    this.descricao = const Value.absent(),
+    required int valorCentavos,
+    this.formaRecebimento = const Value.absent(),
+    this.origem = const Value.absent(),
+    this.observacao = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       veiculoId = Value(veiculoId),
+       dataHora = Value(dataHora),
+       valorCentavos = Value(valorCentavos);
+  static Insertable<ReceitaLinha> custom({
+    Expression<String>? id,
+    Expression<String>? issuer,
+    Expression<String>? subject,
+    Expression<DateTime>? criadoEm,
+    Expression<DateTime>? atualizadoEm,
+    Expression<DateTime>? excluidoEm,
+    Expression<String>? veiculoId,
+    Expression<DateTime>? dataHora,
+    Expression<String>? categoriaPadrao,
+    Expression<String>? categoriaId,
+    Expression<String>? descricao,
+    Expression<int>? valorCentavos,
+    Expression<String>? formaRecebimento,
+    Expression<String>? origem,
+    Expression<String>? observacao,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (issuer != null) 'issuer': issuer,
+      if (subject != null) 'subject': subject,
+      if (criadoEm != null) 'criado_em': criadoEm,
+      if (atualizadoEm != null) 'atualizado_em': atualizadoEm,
+      if (excluidoEm != null) 'excluido_em': excluidoEm,
+      if (veiculoId != null) 'veiculo_id': veiculoId,
+      if (dataHora != null) 'data_hora': dataHora,
+      if (categoriaPadrao != null) 'categoria_padrao': categoriaPadrao,
+      if (categoriaId != null) 'categoria_id': categoriaId,
+      if (descricao != null) 'descricao': descricao,
+      if (valorCentavos != null) 'valor_centavos': valorCentavos,
+      if (formaRecebimento != null) 'forma_recebimento': formaRecebimento,
+      if (origem != null) 'origem': origem,
+      if (observacao != null) 'observacao': observacao,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceitasCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? issuer,
+    Value<String?>? subject,
+    Value<DateTime>? criadoEm,
+    Value<DateTime>? atualizadoEm,
+    Value<DateTime?>? excluidoEm,
+    Value<String>? veiculoId,
+    Value<DateTime>? dataHora,
+    Value<String?>? categoriaPadrao,
+    Value<String?>? categoriaId,
+    Value<String?>? descricao,
+    Value<int>? valorCentavos,
+    Value<String?>? formaRecebimento,
+    Value<String?>? origem,
+    Value<String?>? observacao,
+    Value<int>? rowid,
+  }) {
+    return ReceitasCompanion(
+      id: id ?? this.id,
+      issuer: issuer ?? this.issuer,
+      subject: subject ?? this.subject,
+      criadoEm: criadoEm ?? this.criadoEm,
+      atualizadoEm: atualizadoEm ?? this.atualizadoEm,
+      excluidoEm: excluidoEm ?? this.excluidoEm,
+      veiculoId: veiculoId ?? this.veiculoId,
+      dataHora: dataHora ?? this.dataHora,
+      categoriaPadrao: categoriaPadrao ?? this.categoriaPadrao,
+      categoriaId: categoriaId ?? this.categoriaId,
+      descricao: descricao ?? this.descricao,
+      valorCentavos: valorCentavos ?? this.valorCentavos,
+      formaRecebimento: formaRecebimento ?? this.formaRecebimento,
+      origem: origem ?? this.origem,
+      observacao: observacao ?? this.observacao,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (issuer.present) {
+      map['issuer'] = Variable<String>(issuer.value);
+    }
+    if (subject.present) {
+      map['subject'] = Variable<String>(subject.value);
+    }
+    if (criadoEm.present) {
+      map['criado_em'] = Variable<DateTime>(criadoEm.value);
+    }
+    if (atualizadoEm.present) {
+      map['atualizado_em'] = Variable<DateTime>(atualizadoEm.value);
+    }
+    if (excluidoEm.present) {
+      map['excluido_em'] = Variable<DateTime>(excluidoEm.value);
+    }
+    if (veiculoId.present) {
+      map['veiculo_id'] = Variable<String>(veiculoId.value);
+    }
+    if (dataHora.present) {
+      map['data_hora'] = Variable<DateTime>(dataHora.value);
+    }
+    if (categoriaPadrao.present) {
+      map['categoria_padrao'] = Variable<String>(categoriaPadrao.value);
+    }
+    if (categoriaId.present) {
+      map['categoria_id'] = Variable<String>(categoriaId.value);
+    }
+    if (descricao.present) {
+      map['descricao'] = Variable<String>(descricao.value);
+    }
+    if (valorCentavos.present) {
+      map['valor_centavos'] = Variable<int>(valorCentavos.value);
+    }
+    if (formaRecebimento.present) {
+      map['forma_recebimento'] = Variable<String>(formaRecebimento.value);
+    }
+    if (origem.present) {
+      map['origem'] = Variable<String>(origem.value);
+    }
+    if (observacao.present) {
+      map['observacao'] = Variable<String>(observacao.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceitasCompanion(')
+          ..write('id: $id, ')
+          ..write('issuer: $issuer, ')
+          ..write('subject: $subject, ')
+          ..write('criadoEm: $criadoEm, ')
+          ..write('atualizadoEm: $atualizadoEm, ')
+          ..write('excluidoEm: $excluidoEm, ')
+          ..write('veiculoId: $veiculoId, ')
+          ..write('dataHora: $dataHora, ')
+          ..write('categoriaPadrao: $categoriaPadrao, ')
+          ..write('categoriaId: $categoriaId, ')
+          ..write('descricao: $descricao, ')
+          ..write('valorCentavos: $valorCentavos, ')
+          ..write('formaRecebimento: $formaRecebimento, ')
+          ..write('origem: $origem, ')
+          ..write('observacao: $observacao, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$BancoLocal extends GeneratedDatabase {
   _$BancoLocal(QueryExecutor e) : super(e);
   $BancoLocalManager get managers => $BancoLocalManager(this);
@@ -7435,6 +9883,10 @@ abstract class _$BancoLocal extends GeneratedDatabase {
       $NotificacoesLembretesTable(this);
   late final $EstadoNotificacoesEscopoTable estadoNotificacoesEscopo =
       $EstadoNotificacoesEscopoTable(this);
+  late final $CategoriasFinanceirasTable categoriasFinanceiras =
+      $CategoriasFinanceirasTable(this);
+  late final $DespesasTable despesas = $DespesasTable(this);
+  late final $ReceitasTable receitas = $ReceitasTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -7449,6 +9901,9 @@ abstract class _$BancoLocal extends GeneratedDatabase {
     lembretes,
     notificacoesLembretes,
     estadoNotificacoesEscopo,
+    categoriasFinanceiras,
+    despesas,
+    receitas,
   ];
 }
 
@@ -8176,6 +10631,7 @@ typedef $$LeiturasOdometroTableCreateCompanionBuilder =
       required String origem,
       Value<String?> abastecimentoId,
       Value<String?> manutencaoId,
+      Value<String?> despesaId,
       Value<String?> motivoCorrecao,
       Value<String?> observacao,
       Value<int> rowid,
@@ -8194,6 +10650,7 @@ typedef $$LeiturasOdometroTableUpdateCompanionBuilder =
       Value<String> origem,
       Value<String?> abastecimentoId,
       Value<String?> manutencaoId,
+      Value<String?> despesaId,
       Value<String?> motivoCorrecao,
       Value<String?> observacao,
       Value<int> rowid,
@@ -8265,6 +10722,11 @@ class $$LeiturasOdometroTableFilterComposer
 
   ColumnFilters<String> get manutencaoId => $composableBuilder(
     column: $table.manutencaoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get despesaId => $composableBuilder(
+    column: $table.despesaId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8348,6 +10810,11 @@ class $$LeiturasOdometroTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get despesaId => $composableBuilder(
+    column: $table.despesaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get motivoCorrecao => $composableBuilder(
     column: $table.motivoCorrecao,
     builder: (column) => ColumnOrderings(column),
@@ -8412,6 +10879,9 @@ class $$LeiturasOdometroTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get despesaId =>
+      $composableBuilder(column: $table.despesaId, builder: (column) => column);
+
   GeneratedColumn<String> get motivoCorrecao => $composableBuilder(
     column: $table.motivoCorrecao,
     builder: (column) => column,
@@ -8468,6 +10938,7 @@ class $$LeiturasOdometroTableTableManager
                 Value<String> origem = const Value.absent(),
                 Value<String?> abastecimentoId = const Value.absent(),
                 Value<String?> manutencaoId = const Value.absent(),
+                Value<String?> despesaId = const Value.absent(),
                 Value<String?> motivoCorrecao = const Value.absent(),
                 Value<String?> observacao = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8484,6 +10955,7 @@ class $$LeiturasOdometroTableTableManager
                 origem: origem,
                 abastecimentoId: abastecimentoId,
                 manutencaoId: manutencaoId,
+                despesaId: despesaId,
                 motivoCorrecao: motivoCorrecao,
                 observacao: observacao,
                 rowid: rowid,
@@ -8502,6 +10974,7 @@ class $$LeiturasOdometroTableTableManager
                 required String origem,
                 Value<String?> abastecimentoId = const Value.absent(),
                 Value<String?> manutencaoId = const Value.absent(),
+                Value<String?> despesaId = const Value.absent(),
                 Value<String?> motivoCorrecao = const Value.absent(),
                 Value<String?> observacao = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8518,6 +10991,7 @@ class $$LeiturasOdometroTableTableManager
                 origem: origem,
                 abastecimentoId: abastecimentoId,
                 manutencaoId: manutencaoId,
+                despesaId: despesaId,
                 motivoCorrecao: motivoCorrecao,
                 observacao: observacao,
                 rowid: rowid,
@@ -10961,6 +13435,1162 @@ typedef $$EstadoNotificacoesEscopoTableProcessedTableManager =
       EstadoNotificacoesEscopoLinha,
       PrefetchHooks Function()
     >;
+typedef $$CategoriasFinanceirasTableCreateCompanionBuilder =
+    CategoriasFinanceirasCompanion Function({
+      required String id,
+      Value<String?> issuer,
+      Value<String?> subject,
+      Value<DateTime> criadoEm,
+      Value<DateTime> atualizadoEm,
+      Value<DateTime?> excluidoEm,
+      required String tipo,
+      required String nome,
+      required String nomeNormalizado,
+      Value<bool> ativa,
+      Value<int> rowid,
+    });
+typedef $$CategoriasFinanceirasTableUpdateCompanionBuilder =
+    CategoriasFinanceirasCompanion Function({
+      Value<String> id,
+      Value<String?> issuer,
+      Value<String?> subject,
+      Value<DateTime> criadoEm,
+      Value<DateTime> atualizadoEm,
+      Value<DateTime?> excluidoEm,
+      Value<String> tipo,
+      Value<String> nome,
+      Value<String> nomeNormalizado,
+      Value<bool> ativa,
+      Value<int> rowid,
+    });
+
+class $$CategoriasFinanceirasTableFilterComposer
+    extends Composer<_$BancoLocal, $CategoriasFinanceirasTable> {
+  $$CategoriasFinanceirasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nome => $composableBuilder(
+    column: $table.nome,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nomeNormalizado => $composableBuilder(
+    column: $table.nomeNormalizado,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get ativa => $composableBuilder(
+    column: $table.ativa,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CategoriasFinanceirasTableOrderingComposer
+    extends Composer<_$BancoLocal, $CategoriasFinanceirasTable> {
+  $$CategoriasFinanceirasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nome => $composableBuilder(
+    column: $table.nome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nomeNormalizado => $composableBuilder(
+    column: $table.nomeNormalizado,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get ativa => $composableBuilder(
+    column: $table.ativa,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CategoriasFinanceirasTableAnnotationComposer
+    extends Composer<_$BancoLocal, $CategoriasFinanceirasTable> {
+  $$CategoriasFinanceirasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get issuer =>
+      $composableBuilder(column: $table.issuer, builder: (column) => column);
+
+  GeneratedColumn<String> get subject =>
+      $composableBuilder(column: $table.subject, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get criadoEm =>
+      $composableBuilder(column: $table.criadoEm, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tipo =>
+      $composableBuilder(column: $table.tipo, builder: (column) => column);
+
+  GeneratedColumn<String> get nome =>
+      $composableBuilder(column: $table.nome, builder: (column) => column);
+
+  GeneratedColumn<String> get nomeNormalizado => $composableBuilder(
+    column: $table.nomeNormalizado,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get ativa =>
+      $composableBuilder(column: $table.ativa, builder: (column) => column);
+}
+
+class $$CategoriasFinanceirasTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $CategoriasFinanceirasTable,
+          CategoriaFinanceiraLinha,
+          $$CategoriasFinanceirasTableFilterComposer,
+          $$CategoriasFinanceirasTableOrderingComposer,
+          $$CategoriasFinanceirasTableAnnotationComposer,
+          $$CategoriasFinanceirasTableCreateCompanionBuilder,
+          $$CategoriasFinanceirasTableUpdateCompanionBuilder,
+          (
+            CategoriaFinanceiraLinha,
+            BaseReferences<
+              _$BancoLocal,
+              $CategoriasFinanceirasTable,
+              CategoriaFinanceiraLinha
+            >,
+          ),
+          CategoriaFinanceiraLinha,
+          PrefetchHooks Function()
+        > {
+  $$CategoriasFinanceirasTableTableManager(
+    _$BancoLocal db,
+    $CategoriasFinanceirasTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CategoriasFinanceirasTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$CategoriasFinanceirasTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CategoriasFinanceirasTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                Value<String> tipo = const Value.absent(),
+                Value<String> nome = const Value.absent(),
+                Value<String> nomeNormalizado = const Value.absent(),
+                Value<bool> ativa = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CategoriasFinanceirasCompanion(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                tipo: tipo,
+                nome: nome,
+                nomeNormalizado: nomeNormalizado,
+                ativa: ativa,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                required String tipo,
+                required String nome,
+                required String nomeNormalizado,
+                Value<bool> ativa = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CategoriasFinanceirasCompanion.insert(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                tipo: tipo,
+                nome: nome,
+                nomeNormalizado: nomeNormalizado,
+                ativa: ativa,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $CategoriasFinanceirasTable,
+                    CategoriaFinanceiraLinha
+                  >(table),
+                  BaseReferences<
+                    _$BancoLocal,
+                    $CategoriasFinanceirasTable,
+                    CategoriaFinanceiraLinha
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CategoriasFinanceirasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $CategoriasFinanceirasTable,
+      CategoriaFinanceiraLinha,
+      $$CategoriasFinanceirasTableFilterComposer,
+      $$CategoriasFinanceirasTableOrderingComposer,
+      $$CategoriasFinanceirasTableAnnotationComposer,
+      $$CategoriasFinanceirasTableCreateCompanionBuilder,
+      $$CategoriasFinanceirasTableUpdateCompanionBuilder,
+      (
+        CategoriaFinanceiraLinha,
+        BaseReferences<
+          _$BancoLocal,
+          $CategoriasFinanceirasTable,
+          CategoriaFinanceiraLinha
+        >,
+      ),
+      CategoriaFinanceiraLinha,
+      PrefetchHooks Function()
+    >;
+typedef $$DespesasTableCreateCompanionBuilder = DespesasCompanion Function({
+  required String id,
+  Value<String?> issuer,
+  Value<String?> subject,
+  Value<DateTime> criadoEm,
+  Value<DateTime> atualizadoEm,
+  Value<DateTime?> excluidoEm,
+  required String veiculoId,
+  required DateTime dataHora,
+  Value<String?> categoriaPadrao,
+  Value<String?> categoriaId,
+  Value<String?> descricao,
+  required int valorCentavos,
+  Value<String?> formaPagamento,
+  Value<String?> estabelecimento,
+  Value<String?> observacao,
+  Value<int> rowid,
+});
+typedef $$DespesasTableUpdateCompanionBuilder = DespesasCompanion Function({
+  Value<String> id,
+  Value<String?> issuer,
+  Value<String?> subject,
+  Value<DateTime> criadoEm,
+  Value<DateTime> atualizadoEm,
+  Value<DateTime?> excluidoEm,
+  Value<String> veiculoId,
+  Value<DateTime> dataHora,
+  Value<String?> categoriaPadrao,
+  Value<String?> categoriaId,
+  Value<String?> descricao,
+  Value<int> valorCentavos,
+  Value<String?> formaPagamento,
+  Value<String?> estabelecimento,
+  Value<String?> observacao,
+  Value<int> rowid,
+});
+
+class $$DespesasTableFilterComposer
+    extends Composer<_$BancoLocal, $DespesasTable> {
+  $$DespesasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get formaPagamento => $composableBuilder(
+    column: $table.formaPagamento,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get estabelecimento => $composableBuilder(
+    column: $table.estabelecimento,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DespesasTableOrderingComposer
+    extends Composer<_$BancoLocal, $DespesasTable> {
+  $$DespesasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get formaPagamento => $composableBuilder(
+    column: $table.formaPagamento,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get estabelecimento => $composableBuilder(
+    column: $table.estabelecimento,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DespesasTableAnnotationComposer
+    extends Composer<_$BancoLocal, $DespesasTable> {
+  $$DespesasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get issuer =>
+      $composableBuilder(column: $table.issuer, builder: (column) => column);
+
+  GeneratedColumn<String> get subject =>
+      $composableBuilder(column: $table.subject, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get criadoEm =>
+      $composableBuilder(column: $table.criadoEm, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get veiculoId =>
+      $composableBuilder(column: $table.veiculoId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dataHora =>
+      $composableBuilder(column: $table.dataHora, builder: (column) => column);
+
+  GeneratedColumn<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get descricao =>
+      $composableBuilder(column: $table.descricao, builder: (column) => column);
+
+  GeneratedColumn<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get formaPagamento => $composableBuilder(
+    column: $table.formaPagamento,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get estabelecimento => $composableBuilder(
+    column: $table.estabelecimento,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => column,
+  );
+}
+
+class $$DespesasTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $DespesasTable,
+          DespesaLinha,
+          $$DespesasTableFilterComposer,
+          $$DespesasTableOrderingComposer,
+          $$DespesasTableAnnotationComposer,
+          $$DespesasTableCreateCompanionBuilder,
+          $$DespesasTableUpdateCompanionBuilder,
+          (
+            DespesaLinha,
+            BaseReferences<_$BancoLocal, $DespesasTable, DespesaLinha>,
+          ),
+          DespesaLinha,
+          PrefetchHooks Function()
+        > {
+  $$DespesasTableTableManager(_$BancoLocal db, $DespesasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DespesasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DespesasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DespesasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                Value<String> veiculoId = const Value.absent(),
+                Value<DateTime> dataHora = const Value.absent(),
+                Value<String?> categoriaPadrao = const Value.absent(),
+                Value<String?> categoriaId = const Value.absent(),
+                Value<String?> descricao = const Value.absent(),
+                Value<int> valorCentavos = const Value.absent(),
+                Value<String?> formaPagamento = const Value.absent(),
+                Value<String?> estabelecimento = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DespesasCompanion(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                categoriaPadrao: categoriaPadrao,
+                categoriaId: categoriaId,
+                descricao: descricao,
+                valorCentavos: valorCentavos,
+                formaPagamento: formaPagamento,
+                estabelecimento: estabelecimento,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                required String veiculoId,
+                required DateTime dataHora,
+                Value<String?> categoriaPadrao = const Value.absent(),
+                Value<String?> categoriaId = const Value.absent(),
+                Value<String?> descricao = const Value.absent(),
+                required int valorCentavos,
+                Value<String?> formaPagamento = const Value.absent(),
+                Value<String?> estabelecimento = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DespesasCompanion.insert(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                categoriaPadrao: categoriaPadrao,
+                categoriaId: categoriaId,
+                descricao: descricao,
+                valorCentavos: valorCentavos,
+                formaPagamento: formaPagamento,
+                estabelecimento: estabelecimento,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DespesasTable, DespesaLinha>(table),
+                  BaseReferences<_$BancoLocal, $DespesasTable, DespesaLinha>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DespesasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $DespesasTable,
+      DespesaLinha,
+      $$DespesasTableFilterComposer,
+      $$DespesasTableOrderingComposer,
+      $$DespesasTableAnnotationComposer,
+      $$DespesasTableCreateCompanionBuilder,
+      $$DespesasTableUpdateCompanionBuilder,
+      (
+        DespesaLinha,
+        BaseReferences<_$BancoLocal, $DespesasTable, DespesaLinha>,
+      ),
+      DespesaLinha,
+      PrefetchHooks Function()
+    >;
+typedef $$ReceitasTableCreateCompanionBuilder = ReceitasCompanion Function({
+  required String id,
+  Value<String?> issuer,
+  Value<String?> subject,
+  Value<DateTime> criadoEm,
+  Value<DateTime> atualizadoEm,
+  Value<DateTime?> excluidoEm,
+  required String veiculoId,
+  required DateTime dataHora,
+  Value<String?> categoriaPadrao,
+  Value<String?> categoriaId,
+  Value<String?> descricao,
+  required int valorCentavos,
+  Value<String?> formaRecebimento,
+  Value<String?> origem,
+  Value<String?> observacao,
+  Value<int> rowid,
+});
+typedef $$ReceitasTableUpdateCompanionBuilder = ReceitasCompanion Function({
+  Value<String> id,
+  Value<String?> issuer,
+  Value<String?> subject,
+  Value<DateTime> criadoEm,
+  Value<DateTime> atualizadoEm,
+  Value<DateTime?> excluidoEm,
+  Value<String> veiculoId,
+  Value<DateTime> dataHora,
+  Value<String?> categoriaPadrao,
+  Value<String?> categoriaId,
+  Value<String?> descricao,
+  Value<int> valorCentavos,
+  Value<String?> formaRecebimento,
+  Value<String?> origem,
+  Value<String?> observacao,
+  Value<int> rowid,
+});
+
+class $$ReceitasTableFilterComposer
+    extends Composer<_$BancoLocal, $ReceitasTable> {
+  $$ReceitasTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get formaRecebimento => $composableBuilder(
+    column: $table.formaRecebimento,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get origem => $composableBuilder(
+    column: $table.origem,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceitasTableOrderingComposer
+    extends Composer<_$BancoLocal, $ReceitasTable> {
+  $$ReceitasTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issuer => $composableBuilder(
+    column: $table.issuer,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subject => $composableBuilder(
+    column: $table.subject,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get criadoEm => $composableBuilder(
+    column: $table.criadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get veiculoId => $composableBuilder(
+    column: $table.veiculoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dataHora => $composableBuilder(
+    column: $table.dataHora,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get descricao => $composableBuilder(
+    column: $table.descricao,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get formaRecebimento => $composableBuilder(
+    column: $table.formaRecebimento,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get origem => $composableBuilder(
+    column: $table.origem,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceitasTableAnnotationComposer
+    extends Composer<_$BancoLocal, $ReceitasTable> {
+  $$ReceitasTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get issuer =>
+      $composableBuilder(column: $table.issuer, builder: (column) => column);
+
+  GeneratedColumn<String> get subject =>
+      $composableBuilder(column: $table.subject, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get criadoEm =>
+      $composableBuilder(column: $table.criadoEm, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get atualizadoEm => $composableBuilder(
+    column: $table.atualizadoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get excluidoEm => $composableBuilder(
+    column: $table.excluidoEm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get veiculoId =>
+      $composableBuilder(column: $table.veiculoId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dataHora =>
+      $composableBuilder(column: $table.dataHora, builder: (column) => column);
+
+  GeneratedColumn<String> get categoriaPadrao => $composableBuilder(
+    column: $table.categoriaPadrao,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoriaId => $composableBuilder(
+    column: $table.categoriaId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get descricao =>
+      $composableBuilder(column: $table.descricao, builder: (column) => column);
+
+  GeneratedColumn<int> get valorCentavos => $composableBuilder(
+    column: $table.valorCentavos,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get formaRecebimento => $composableBuilder(
+    column: $table.formaRecebimento,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get origem =>
+      $composableBuilder(column: $table.origem, builder: (column) => column);
+
+  GeneratedColumn<String> get observacao => $composableBuilder(
+    column: $table.observacao,
+    builder: (column) => column,
+  );
+}
+
+class $$ReceitasTableTableManager
+    extends
+        RootTableManager<
+          _$BancoLocal,
+          $ReceitasTable,
+          ReceitaLinha,
+          $$ReceitasTableFilterComposer,
+          $$ReceitasTableOrderingComposer,
+          $$ReceitasTableAnnotationComposer,
+          $$ReceitasTableCreateCompanionBuilder,
+          $$ReceitasTableUpdateCompanionBuilder,
+          (
+            ReceitaLinha,
+            BaseReferences<_$BancoLocal, $ReceitasTable, ReceitaLinha>,
+          ),
+          ReceitaLinha,
+          PrefetchHooks Function()
+        > {
+  $$ReceitasTableTableManager(_$BancoLocal db, $ReceitasTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceitasTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceitasTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReceitasTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                Value<String> veiculoId = const Value.absent(),
+                Value<DateTime> dataHora = const Value.absent(),
+                Value<String?> categoriaPadrao = const Value.absent(),
+                Value<String?> categoriaId = const Value.absent(),
+                Value<String?> descricao = const Value.absent(),
+                Value<int> valorCentavos = const Value.absent(),
+                Value<String?> formaRecebimento = const Value.absent(),
+                Value<String?> origem = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceitasCompanion(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                categoriaPadrao: categoriaPadrao,
+                categoriaId: categoriaId,
+                descricao: descricao,
+                valorCentavos: valorCentavos,
+                formaRecebimento: formaRecebimento,
+                origem: origem,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> issuer = const Value.absent(),
+                Value<String?> subject = const Value.absent(),
+                Value<DateTime> criadoEm = const Value.absent(),
+                Value<DateTime> atualizadoEm = const Value.absent(),
+                Value<DateTime?> excluidoEm = const Value.absent(),
+                required String veiculoId,
+                required DateTime dataHora,
+                Value<String?> categoriaPadrao = const Value.absent(),
+                Value<String?> categoriaId = const Value.absent(),
+                Value<String?> descricao = const Value.absent(),
+                required int valorCentavos,
+                Value<String?> formaRecebimento = const Value.absent(),
+                Value<String?> origem = const Value.absent(),
+                Value<String?> observacao = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceitasCompanion.insert(
+                id: id,
+                issuer: issuer,
+                subject: subject,
+                criadoEm: criadoEm,
+                atualizadoEm: atualizadoEm,
+                excluidoEm: excluidoEm,
+                veiculoId: veiculoId,
+                dataHora: dataHora,
+                categoriaPadrao: categoriaPadrao,
+                categoriaId: categoriaId,
+                descricao: descricao,
+                valorCentavos: valorCentavos,
+                formaRecebimento: formaRecebimento,
+                origem: origem,
+                observacao: observacao,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReceitasTable, ReceitaLinha>(table),
+                  BaseReferences<_$BancoLocal, $ReceitasTable, ReceitaLinha>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceitasTableProcessedTableManager =
+    ProcessedTableManager<
+      _$BancoLocal,
+      $ReceitasTable,
+      ReceitaLinha,
+      $$ReceitasTableFilterComposer,
+      $$ReceitasTableOrderingComposer,
+      $$ReceitasTableAnnotationComposer,
+      $$ReceitasTableCreateCompanionBuilder,
+      $$ReceitasTableUpdateCompanionBuilder,
+      (
+        ReceitaLinha,
+        BaseReferences<_$BancoLocal, $ReceitasTable, ReceitaLinha>,
+      ),
+      ReceitaLinha,
+      PrefetchHooks Function()
+    >;
 
 class $BancoLocalManager {
   final _$BancoLocal _db;
@@ -10986,4 +14616,10 @@ class $BancoLocalManager {
         _db,
         _db.estadoNotificacoesEscopo,
       );
+  $$CategoriasFinanceirasTableTableManager get categoriasFinanceiras =>
+      $$CategoriasFinanceirasTableTableManager(_db, _db.categoriasFinanceiras);
+  $$DespesasTableTableManager get despesas =>
+      $$DespesasTableTableManager(_db, _db.despesas);
+  $$ReceitasTableTableManager get receitas =>
+      $$ReceitasTableTableManager(_db, _db.receitas);
 }

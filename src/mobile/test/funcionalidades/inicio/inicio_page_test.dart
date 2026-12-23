@@ -161,6 +161,8 @@ void main() {
     await tester.tap(find.byKey(chaveBotaoCentral));
     await tester.pumpAndSettle();
     expect(find.text('Abastecer'), findsOneWidget);
+    expect(find.text('Registrar despesa'), findsOneWidget);
+    expect(find.text('Registrar receita'), findsOneWidget);
     expect(find.text('Atualizar odômetro'), findsOneWidget);
   });
 
